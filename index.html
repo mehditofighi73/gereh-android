@@ -115,6 +115,14 @@
             </button>
           </div>
 
+          <button class="menu-card menu-card--tutorial" type="button" data-action="tutorial">
+            <span class="menu-card__glyph" aria-hidden="true">✦</span>
+            <span class="menu-card__body">
+              <span class="menu-card__title" data-i18n="menu.tutorial">آموزش تعاملی</span>
+              <span class="menu-card__sub" data-i18n="menu.tutorial.sub">در چند دقیقه، گره‌بافی را یاد بگیر</span>
+            </span>
+            <span class="menu-card__tag" data-i18n="menu.tutorial.tag">شروع</span>
+          </button>
           <button class="menu-card menu-card--achievement" type="button" data-action="achievements">
             <span class="menu-card__glyph" aria-hidden="true">🏅</span>
             <span class="menu-card__body">
@@ -317,6 +325,16 @@
                 <span class="counter" id="game-moves">۰</span>
               </div>
             </div>
+
+            <section class="tutorial-coach" id="tutorial-coach" hidden aria-live="polite" aria-atomic="true">
+              <div class="tutorial-coach__top">
+                <span class="tutorial-coach__eyebrow" id="tutorial-progress">۱ از ۳</span>
+                <button class="tutorial-coach__skip" type="button" data-action="tutorial-skip" data-i18n="tutorial.exit">خروج از آموزش</button>
+              </div>
+              <strong class="tutorial-coach__title" id="tutorial-title"></strong>
+              <p class="tutorial-coach__copy" id="tutorial-copy"></p>
+              <div class="tutorial-coach__track" aria-hidden="true"><span></span></div>
+            </section>
 
             <div class="board" id="board-wrap">
               <canvas id="board" aria-label="board" role="img"></canvas>

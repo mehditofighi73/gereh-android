@@ -1,11 +1,14 @@
 name: Android Release
 on:
+  workflow_dispatch:
   push:
-    tags: ['v*']
+    tags:
+      - "v*"
 permissions:
   contents: write
 jobs:
   release:
+    name: Build and publish signed APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +19,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
@@ -37,7 +40,7 @@ jobs:
           GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Release signing secrets are not configured. Refusing to publish an unsigned or debug-signed APK."
+            echo "Release signing secrets are not configured. Add all four repository secrets before publishing."
             exit 1
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gereh-release.jks"

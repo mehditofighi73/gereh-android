@@ -817,3 +817,6 @@ button {
 .studio-saved-row__actions{display:flex;gap:6px;flex-shrink:0}
 .studio-saved-row__actions .btn{min-width:0;padding:7px 10px;font-size:.75rem}
 @media(max-width:380px){.studio-saved-row{align-items:flex-start;flex-direction:column}}
+
+.studio__status{padding:10px 12px;border:1px solid var(--gold-soft);border-radius:12px;background:var(--gold-soft);color:var(--ink);font-size:.82rem;line-height:1.6}
+.studio__status[hidden]{display:none}

@@ -834,3 +834,6 @@ button {
 .studio__wall-tools{display:flex;gap:5px;flex-shrink:0}
 .studio__wall-tools .icon-btn{width:32px;height:32px;min-width:32px;padding:0}
 .studio__wall-tools .icon-btn:disabled{opacity:.32;cursor:not-allowed}
+
+.studio-cell.is-light:not(.is-wall){background:var(--bg-2)}
+.studio-cell.is-dark:not(.is-wall){background:var(--panel-strong)}

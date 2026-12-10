@@ -106,3 +106,12 @@ test('obstacle edit history supports undo, redo, branching, and bounded history'
   history.commit(['5,5']);
   assert.equal(history.canUndo(), true);
 });
+
+test('custom puzzle identifiers distinguish different boards with the same seed', () => {
+  const twoColours = createStudioPuzzle({ w: 4, h: 4, colors: 2, seed: 13579, budgetMs: 1800 });
+  const threeColours = createStudioPuzzle({ w: 4, h: 4, colors: 3, seed: 13579, budgetMs: 1800 });
+  assert.equal(twoColours.ok, true, twoColours.error);
+  assert.equal(threeColours.ok, true, threeColours.error);
+  assert.notEqual(twoColours.level.id, threeColours.level.id);
+  assert.equal(decodeStudioCode(twoColours.code).level.id, twoColours.level.id);
+});

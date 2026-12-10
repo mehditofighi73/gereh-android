@@ -7,7 +7,9 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 ## Game
 
 - 60 handcrafted-by-generator levels across five chapters.
-- Daily seeded puzzle, streak tracking, and a free-play workbench.
+- Daily seeded puzzle archive with the last seven days, per-day records, and streak tracking.
+- Interactive first-play tutorial with a guided 4×4 practice board.
+- Free-play workbench and local Gereh Studio with custom puzzle creation.
 - Undo, redo, hints, move/time tracking, and three-star records.
 - Persian (RTL) and English (LTR), dark and parchment themes.
 - Eight achievements and XP progression.
@@ -81,3 +83,21 @@ scripts/           Static build and Android signing configuration
 ## License
 
 MIT. Vazirmatn is bundled at build time from the @fontsource/vazirmatn package under the SIL Open Font License.
+
+
+## Gereh v1.1.0 — in development
+
+The next release is being built as a fully offline upgrade. The development branch adds a wider offline play-and-create experience:
+
+- Generate a solvable custom board by choosing its size, colour count and obstacle pattern.
+- Tap cells to edit the obstacle layout; the board keeps its outer frame open and checks the checkerboard-parity condition required for a Hamiltonian path.
+- Undo and redo obstacle edits.
+- Play the generated puzzle, save it locally, or import/export it with a compact `G1-` share code.
+- Use Android's native share sheet when available; copy the code as a fallback.
+- Draw radial motifs in Motif Lab with rotational/reflection symmetry, edit points, undo/redo, and save/import/export `M1-` codes.
+- Convert a motif into a playable board; bounded deterministic candidate ranking prefers better-balanced layouts while the generator independently validates solvability.
+- Browse and replay the latest seven daily challenges offline, with a separate result record for each date.
+- Learn the basic mechanics in a two-colour guided tutorial with a dedicated practice puzzle.
+- Preserve saved Studio puzzles and motifs in local backups, including when restoring legacy backups.
+
+All of this runs on-device. No account, server, cloud sync, analytics, or network connection is required. A quality score is a heuristic ranking signal, not a guarantee of difficulty or fun. This work is not part of the published `v1.0.1` release until the next version is reviewed and released.

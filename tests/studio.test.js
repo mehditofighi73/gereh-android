@@ -57,6 +57,9 @@ test('custom obstacle layouts are preserved and parity-invalid layouts are rejec
   });
   assert.equal(valid.ok, true, valid.error);
   assert.deepEqual(valid.level.walls, [[1, 1]]);
+  const roundTrip = decodeStudioCode(valid.code);
+  assert.equal(roundTrip.ok, true);
+  assert.deepEqual(roundTrip.level.walls, [[1, 1]]);
 
   const invalid = createStudioPuzzle({
     w: 4, h: 4, colors: 2, wallPattern: 'none',

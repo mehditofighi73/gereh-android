@@ -364,7 +364,7 @@ export function createApp() {
         </div>
         ${newBest ? `<p style="color:var(--gold)">${t('win.newbest')}</p>` : ''}
         <div class="modal__actions">
-          <button class="btn" data-act="levels">${t('win.levels')}</button>
+          <button class="btn" data-act="levels">${mode === 'studio' ? t('studio.backToStudio') : t('win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>
           ${
             isLast
@@ -544,7 +544,7 @@ export function createApp() {
         const wall = studioWalls.has(key);
         const cell = document.createElement('button');
         cell.type = 'button';
-        cell.className = `studio-cell${wall ? ' is-wall' : ''}${frame ? ' is-frame' : ''}`;
+        cell.className = `studio-cell ${(x + y) % 2 === 0 ? 'is-light' : 'is-dark'}${wall ? ' is-wall' : ''}${frame ? ' is-frame' : ''}`;
         cell.dataset.studioCell = key;
         cell.disabled = frame;
         cell.setAttribute('aria-pressed', String(wall));
@@ -595,8 +595,11 @@ export function createApp() {
     el('studio-result').hidden = false;
     setStudioActionsDisabled(false);
     el('studio-code').value = code;
-    el('studio-summary').textContent =
-      `${i18n.num(levelDef.w)}×${i18n.num(levelDef.h)} · ${i18n.num(levelDef.colors)} ${i18n.lang === 'fa' ? 'رنگ' : 'colours'}`;
+    el('studio-summary').textContent = t('studio.summary', {
+      size: `${i18n.num(levelDef.w)}×${i18n.num(levelDef.h)}`,
+      colors: i18n.num(levelDef.colors),
+      walls: i18n.num((levelDef.walls || []).length),
+    });
   }
 
   function renderStudioSaved() {

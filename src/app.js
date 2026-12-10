@@ -1186,6 +1186,11 @@ export function createApp() {
   function applyTheme() {
     const theme = store.getSetting('theme', 'dark');
     document.documentElement.dataset.theme = theme;
+    // Tell Android WebView which native control palette is intentional; this prevents
+    // automatic darkening from inverting the app's carefully paired text/background colors.
+    document.documentElement.style.colorScheme = theme;
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f3ead9');
     el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';

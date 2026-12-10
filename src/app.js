@@ -889,6 +889,10 @@ export function createApp() {
     renderLevels(currentChapter);
     if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
     updateSoundIcon();
+    if (document.querySelector('[data-screen="studio"]').classList.contains('is-active')) {
+      renderStudioWallGrid(false);
+      if (studioCurrent) showStudioResult(studioCurrent, el('studio-code').value);
+    }
   });
   el('btn-theme').addEventListener('click', () => {
     store.setSetting('theme', store.getSetting('theme', 'dark') === 'dark' ? 'light' : 'dark');

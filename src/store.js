@@ -49,7 +49,7 @@ function normalizeBackup(backup) {
   return {
     settings: { ...DEFAULTS.settings, ...settings },
     progress: { levels, daily },
-    studio: normalizeStudioData(backup.studio),
+    studio: backup.studio === undefined ? null : normalizeStudioData(backup.studio),
   };
 }
 
@@ -158,7 +158,10 @@ export function createStore(storage = globalThis.localStorage) {
     importData(backup) {
       const normalized = normalizeBackup(backup);
       if (!normalized) return false;
-      data = normalized;
+      data = {
+        ...normalized,
+        studio: normalized.studio ?? data.studio,
+      };
       save();
       return true;
     },

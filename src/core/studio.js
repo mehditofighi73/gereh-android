@@ -251,3 +251,42 @@ export function createStudioPuzzle(config = {}) {
     return { ok: false, error: 'ساخت کد اشتراک‌گذاری ناموفق بود.' };
   }
 }
+
+/** Bounded, branch-aware history for small editor state snapshots. */
+export function createUndoHistory(initial = [], limit = 50) {
+  const maxEntries = Number.isInteger(limit) && limit > 0 ? limit : 50;
+  let current = [...initial];
+  const past = [];
+  const future = [];
+
+  return {
+    reset(value = []) {
+      current = [...value];
+      past.length = 0;
+      future.length = 0;
+    },
+    commit(value) {
+      past.push([...current]);
+      if (past.length > maxEntries) past.shift();
+      current = [...value];
+      future.length = 0;
+      return [...current];
+    },
+    undo() {
+      if (!past.length) return null;
+      future.push([...current]);
+      current = past.pop();
+      return [...current];
+    },
+    redo() {
+      if (!future.length) return null;
+      past.push([...current]);
+      if (past.length > maxEntries) past.shift();
+      current = future.pop();
+      return [...current];
+    },
+    canUndo() { return past.length > 0; },
+    canRedo() { return future.length > 0; },
+    snapshot() { return [...current]; },
+  };
+}

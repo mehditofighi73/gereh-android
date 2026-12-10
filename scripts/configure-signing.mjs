@@ -20,10 +20,10 @@ if (!gradle.includes('signingConfigs.release')) {
   } else {
     gradle = gradle.replace('android {', `android {\n    ${signingBlock}`);
   }
-  gradle = gradle.replace(/buildTypes\s*\\{\s*release\s*\\{/, match => `${match}\n            signingConfig signingConfigs.release`);
+  gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, match => `${match}\n            signingConfig signingConfigs.release`);
 }
 
-gradle = gradle.replace(/versionCode\s+\\d+/, 'versionCode 100');
+gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 100');
 gradle = gradle.replace(/versionName\s+['\"][^'\"]+['\"]/, 'versionName "1.0.0"');
 if (!gradle.includes('signingConfig signingConfigs.release')) throw new Error('Could not attach the release signing config to the release build type.');
 if (!gradle.includes('versionCode 100') || !gradle.includes('versionName "1.0.0"')) throw new Error('Could not set the Android version metadata.');

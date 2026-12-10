@@ -65,7 +65,7 @@ function normalizeStudioData(studio) {
         id: entry.id.slice(0, 80),
         name: entry.name.slice(0, 60),
         code: entry.code,
-        createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
+        createdAt: typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt)) ? entry.createdAt : '',
       })),
   };
 }
@@ -127,7 +127,9 @@ export function createStore(storage = globalThis.localStorage) {
         id: entry.id.slice(0, 80),
         name: entry.name.slice(0, 60),
         code: entry.code,
-        createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : new Date().toISOString(),
+        createdAt: typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
+          ? entry.createdAt
+          : new Date().toISOString(),
       };
       const index = data.studio.saved.findIndex((item) => item.id === clean.id);
       if (index >= 0) data.studio.saved.splice(index, 1);

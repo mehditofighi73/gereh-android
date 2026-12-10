@@ -46,4 +46,6 @@ if fatal:
 if "app.gereh.puzzle" not in adb("shell", "pm", "list", "packages"):
     raise SystemExit("Gereh package is not installed on the emulator.")
 
-print("Android emulator launch completed. Screenshot and UI hierarchy saved for inspection.")
+print("Running DOM and interaction checks inside the real Android WebView...")
+subprocess.run(["node", "scripts/android-webview-cdp-smoke.mjs"], check=True)
+print("Android WebView DOM and interaction checks passed.")

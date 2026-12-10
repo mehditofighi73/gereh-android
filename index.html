@@ -179,6 +179,31 @@
     </div>
 
     <input id="backup-file" type="file" accept="application/json,.json" hidden />
+    <script>
+      // Runs before the application module so even module-load failures are visible.
+      (() => {
+        const show = (message) => {
+          const render = () => {
+            let panel = document.getElementById('gereh-load-error');
+            if (!panel) {
+              panel = document.createElement('pre');
+              panel.id = 'gereh-load-error';
+              panel.setAttribute('role', 'alert');
+              panel.style.cssText = 'position:fixed;z-index:100000;inset:auto 10px 10px;max-height:40vh;overflow:auto;white-space:pre-wrap;padding:14px;border-radius:12px;background:#351d25;color:#fff;font:13px/1.6 monospace;direction:ltr;text-align:left';
+              document.body.appendChild(panel);
+            }
+            panel.textContent = 'Gereh startup error: ' + String(message);
+          };
+          if (document.body) render();
+          else document.addEventListener('DOMContentLoaded', render, { once: true });
+        };
+        window.addEventListener('error', (event) => {
+          if (event.target && event.target !== window) show('Resource failed: ' + (event.target.src || event.target.href || event.target.tagName));
+          else show(event.message || event.error || 'Unknown script error');
+        }, true);
+        window.addEventListener('unhandledrejection', (event) => show(event.reason?.stack || event.reason || 'Unhandled promise rejection'));
+      })();
+    </script>
     <script type="module" src="src/main.js"></script>
   </body>
 </html>

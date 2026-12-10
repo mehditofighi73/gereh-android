@@ -3,6 +3,7 @@ import { normalizeLevel } from './core/level.js';
 import { generateLevel, makeWalls } from './core/generator.js';
 import { createStudioPuzzle, decodeStudioCode, createUndoHistory } from './core/studio.js';
 import { expandMotif, encodeMotifCode, decodeMotifCode } from './core/motif.js';
+import { createPuzzleFromMotif } from './core/motif-puzzle.js';
 import { hashString, createRng } from './core/rng.js';
 import {
   createState,
@@ -937,6 +938,28 @@ export function createApp() {
     el('motif-import-code').value = '';
   }
 
+  function createPuzzleFromCurrentMotif() {
+    let code;
+    try { code = encodeMotifCode(motifDraft); } catch { motifNotice(t('motif.invalid')); return; }
+    const size = Number(el('motif-board-size').value);
+    const colors = Number(el('motif-board-colors').value);
+    const result = createPuzzleFromMotif(motifDraft, {
+      w: size, h: size, colors, seed: hashString(code), budgetMs: 500,
+    });
+    if (!result.ok) {
+      motifNotice(result.error || t('motif.convertError'));
+      return;
+    }
+    el('studio-size').value = String(size);
+    el('studio-colors').value = String(colors);
+    el('studio-walls').value = 'none';
+    renderStudioWallGrid(true);
+    showStudioResult(result.level, result.code);
+    renderStudioSaved();
+    showScreen('studio');
+    studioNotice(t('motif.converted'));
+  }
+
   function openMotifLab() {
     renderSavedMotifs();
     renderMotifPreview();
@@ -1255,6 +1278,8 @@ export function createApp() {
       commitMotifPoints([]);
     } else if (action === 'motif-remove-point') {
       removeSelectedMotifPoint();
+    } else if (action === 'motif-convert') {
+      createPuzzleFromCurrentMotif();
     } else if (action === 'motif-save') {
       saveMotif();
     } else if (action === 'motif-copy') {

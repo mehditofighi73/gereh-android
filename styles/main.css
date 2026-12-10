@@ -852,3 +852,4 @@ button {
 .motif__toggle{flex-direction:row;align-items:center;gap:9px;padding-top:24px}
 .motif__toggle input{accent-color:var(--gold);width:18px;height:18px}
 .motif__preview:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.motif__seed-point.is-selected{fill:var(--gold);stroke:var(--ink);stroke-width:1.6}

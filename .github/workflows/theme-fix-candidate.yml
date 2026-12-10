@@ -21,7 +21,7 @@ jobs:
       - name: Checkout requested source
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Validate release signing secrets
         env:
@@ -90,15 +90,15 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")
-          echo "$BADGING" | grep -F "package: name='app.gereh.puzzle' versionCode='10100' versionName='1.1.0'"
-          cp "$APK" gereh-v1.1.0-android-candidate.apk
-          sha256sum gereh-v1.1.0-android-candidate.apk > gereh-v1.1.0-android-candidate.apk.sha256
+          echo "$BADGING" | grep -F "package: name='app.gereh.puzzle' versionCode='10101' versionName='1.1.1'"
+          cp "$APK" gereh-v1.1.1-android-candidate.apk
+          sha256sum gereh-v1.1.1-android-candidate.apk > gereh-v1.1.1-android-candidate.apk.sha256
 
       - name: Upload candidate APK (no public release)
         uses: actions/upload-artifact@v4
         with:
-          name: gereh-v1.1.0-android-candidate
+          name: gereh-v1.1.1-android-candidate
           path: |
-            gereh-v1.1.0-android-candidate.apk
-            gereh-v1.1.0-android-candidate.apk.sha256
+            gereh-v1.1.1-android-candidate.apk
+            gereh-v1.1.1-android-candidate.apk.sha256
           retention-days: 30

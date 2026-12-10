@@ -471,7 +471,7 @@ export function createApp() {
 
   /* ── daily & sandbox ─────────────────────────────── */
   const dailyKey = (date = new Date()) => getDailyKey(date);
-  const dailyKeyOffset = (offset) => getDailyKeyOffset(offset);
+  const dailyKeyOffset = (offset, baseDate = new Date()) => getDailyKeyOffset(offset, baseDate);
   const dailyDef = (key = dailyKey()) => createDailyLevel(key);
 
   function renderDailyHub() {
@@ -479,9 +479,10 @@ export function createApp() {
     list.replaceChildren();
     const streak = store.dailyStreak();
     el('daily-streak').textContent = t('daily.streakValue', { count: i18n.num(streak) });
-    const today = dailyKey();
+    const baseDate = new Date();
+    const today = dailyKey(baseDate);
     for (let offset = 0; offset > -7; offset--) {
-      const key = dailyKeyOffset(offset);
+      const key = dailyKeyOffset(offset, baseDate);
       const record = store.dailyResult(key);
       const button = document.createElement('button');
       button.type = 'button';
@@ -1167,9 +1168,7 @@ export function createApp() {
     if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
     updateSoundIcon();
     if (document.querySelector('[data-screen="daily"]').classList.contains('is-active')) {
-      renderMenu();
-      showScreen('menu');
-      return true;
+      renderDailyHub();
     }
     if (document.querySelector('[data-screen="studio"]').classList.contains('is-active')) {
       renderStudioWallGrid(false);
@@ -1384,7 +1383,13 @@ export function createApp() {
     }
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
       if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
+      else if (mode === 'daily') { openDailyHub(); }
       else { renderLevels(); showScreen('levels'); }
+      return true;
+    }
+    if (document.querySelector('[data-screen="daily"]').classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
       return true;
     }
     if (document.querySelector('[data-screen="studio"]').classList.contains('is-active')) {

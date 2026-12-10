@@ -57,6 +57,7 @@ export function createApp() {
   let studioWallsEdited = false;
   const studioWallHistory = createUndoHistory();
   let motifDraft = { schema: 1, symmetry: 8, reflect: true, color: '#d6a84b', width: 3, points: [[0.35, 0.2], [0.7, 0.55], [0.45, 0.82]] };
+  let motifSelectedPoint = null;
   const motifHistory = createUndoHistory([JSON.stringify(motifDraft.points)], 40);
 
   /* ── helpers ─────────────────────────────────────── */
@@ -779,9 +780,11 @@ export function createApp() {
           }));
         }
         const seed = paths[0];
-        for (const [x, y] of seed) {
+        for (let index = 0; index < seed.length; index++) {
+          const [x, y] = seed[index];
           svg.appendChild(make('circle', {
-            cx: x * 100, cy: y * 100, r: 1.7, class: 'motif__seed-point',
+            cx: x * 100, cy: y * 100, r: motifSelectedPoint === index ? 2.8 : 1.7,
+            class: `motif__seed-point${motifSelectedPoint === index ? ' is-selected' : ''}`,
           }));
         }
       } catch { /* An incomplete draft remains editable; only valid motifs render. */ }
@@ -789,6 +792,7 @@ export function createApp() {
     el('motif-point-count').textContent = t('motif.points', { count: i18n.num(motifDraft.points.length) });
     el('motif-undo').disabled = !motifHistory.canUndo();
     el('motif-redo').disabled = !motifHistory.canRedo();
+    el('motif-remove-point').disabled = motifSelectedPoint === null;
     let code = '';
     try { code = encodeMotifCode(motifDraft); } catch { /* Wait for a valid seed. */ }
     el('motif-code').value = code;
@@ -799,6 +803,7 @@ export function createApp() {
   }
 
   function commitMotifPoints(points) {
+    motifSelectedPoint = null;
     motifDraft.points = points.slice(0, 40).map(([radius, angle]) => [radius, angle]);
     motifHistory.commit(JSON.stringify(motifDraft.points));
     renderMotifPreview();
@@ -814,6 +819,7 @@ export function createApp() {
 
   function restoreMotifPoints(snapshot) {
     if (snapshot === null) return;
+    motifSelectedPoint = null;
     try {
       const points = JSON.parse(snapshot);
       if (!Array.isArray(points)) return;
@@ -824,6 +830,12 @@ export function createApp() {
 
   function undoMotif() { restoreMotifPoints(motifHistory.undo()); }
   function redoMotif() { restoreMotifPoints(motifHistory.redo()); }
+  function removeSelectedMotifPoint() {
+    if (motifSelectedPoint === null) return;
+    const next = motifDraft.points.filter((_, index) => index !== motifSelectedPoint);
+    commitMotifPoints(next);
+    motifNotice(t('motif.pointRemoved'));
+  }
 
   function renderSavedMotifs() {
     const list = el('motif-saved-list');
@@ -871,6 +883,7 @@ export function createApp() {
     const decoded = decodeMotifCode(code);
     if (!decoded.ok) { motifNotice(t('motif.invalid')); return; }
     motifDraft = decoded.motif;
+    motifSelectedPoint = null;
     el('motif-symmetry').value = String(motifDraft.symmetry);
     el('motif-reflect').checked = motifDraft.reflect;
     el('motif-color').value = motifDraft.color;
@@ -1130,7 +1143,6 @@ export function createApp() {
     }
   });
   el('motif-preview').addEventListener('click', (event) => {
-    if (motifDraft.points.length >= 40) { motifNotice(t('motif.invalid')); return; }
     const rect = el('motif-preview').getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const x = (event.clientX - rect.left) / rect.width;
@@ -1140,7 +1152,33 @@ export function createApp() {
     const sector = (Math.PI * 2) / motifDraft.symmetry;
     const angle = Math.atan2(dy, dx);
     const fraction = (angle + sector / 2) / sector;
-    if (radius < 0.08 || radius > 0.95 || fraction <= 0.02 || fraction >= 0.98) return;
+    const hit = motifDraft.points.findIndex(([r, a]) => {
+      const theta = -sector / 2 + a * sector;
+      const px = 0.5 + r * Math.cos(theta) * 0.5;
+      const py = 0.5 + r * Math.sin(theta) * 0.5;
+      return Math.hypot(px - x, py - y) < 0.065;
+    });
+    if (motifSelectedPoint !== null) {
+      if (radius < 0.08 || radius > 0.95 || fraction <= 0.02 || fraction >= 0.98) {
+        motifSelectedPoint = null;
+        renderMotifPreview();
+        return;
+      }
+      const next = motifDraft.points.map((point, index) => index === motifSelectedPoint
+        ? [Number(radius.toFixed(4)), Number(fraction.toFixed(4))]
+        : point);
+      commitMotifPoints(next);
+      motifNotice(t('motif.pointMoved'));
+      return;
+    }
+    if (hit >= 0) {
+      motifSelectedPoint = hit;
+      renderMotifPreview();
+      motifNotice(t('motif.pointSelected'));
+      return;
+    }
+    if (motifDraft.points.length >= 40 || radius < 0.08 || radius > 0.95 ||
+        fraction <= 0.02 || fraction >= 0.98) return;
     commitMotifPoints([...motifDraft.points, [Number(radius.toFixed(4)), Number(fraction.toFixed(4))]]);
   });
   el('studio-size').addEventListener('change', () => {
@@ -1198,6 +1236,8 @@ export function createApp() {
       redoMotif();
     } else if (action === 'motif-clear') {
       commitMotifPoints([]);
+    } else if (action === 'motif-remove-point') {
+      removeSelectedMotifPoint();
     } else if (action === 'motif-save') {
       saveMotif();
     } else if (action === 'motif-copy') {

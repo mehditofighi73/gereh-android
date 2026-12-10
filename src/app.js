@@ -4,6 +4,7 @@ import { generateLevel, makeWalls } from './core/generator.js';
 import { createStudioPuzzle, decodeStudioCode, createUndoHistory } from './core/studio.js';
 import { expandMotif, encodeMotifCode, decodeMotifCode } from './core/motif.js';
 import { createPuzzleFromMotif } from './core/motif-puzzle.js';
+import { getDailyKey, getDailyKeyOffset, createDailyLevel } from './core/daily.js';
 import { hashString, createRng } from './core/rng.js';
 import {
   createState,
@@ -469,37 +470,9 @@ export function createApp() {
   }
 
   /* ── daily & sandbox ─────────────────────────────── */
-  function dailyKey(date = new Date()) {
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  }
-
-  function dailyKeyOffset(offset) {
-    const date = new Date();
-    date.setHours(12, 0, 0, 0);
-    date.setDate(date.getDate() + offset);
-    return dailyKey(date);
-  }
-
-  function dailyDef(key = dailyKey()) {
-    const def = generateLevel({
-      w: 6,
-      h: 6,
-      colors: 5,
-      wallPattern: 'corners',
-      seed: hashString(key),
-      budgetMs: 800,
-    });
-    if (!def) return null;
-    return {
-      id: 'daily-' + key,
-      chapter: 0,
-      name: { fa: 'روزنگارِ ' + key, en: 'Daily ' + key },
-      colors: 5,
-      difficulty: 3,
-      ...def,
-    };
-  }
+  const dailyKey = (date = new Date()) => getDailyKey(date);
+  const dailyKeyOffset = (offset) => getDailyKeyOffset(offset);
+  const dailyDef = (key = dailyKey()) => createDailyLevel(key);
 
   function renderDailyHub() {
     const list = el('daily-list');

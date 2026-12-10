@@ -7,9 +7,12 @@ const pid = run(['shell', 'pidof', '-s', 'app.gereh.puzzle']);
 if (!pid) throw new Error('Could not find the running Gereh Android process.');
 run(['forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`]);
 
-const targets = await fetch('http://127.0.0.1:9222/json').then((r) => r.json());
-const target = targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+const targets = await fetch('http://127.0.0.1:9222/json', { signal: AbortSignal.timeout(5000) }).then((r) => r.json());
+console.log('Android WebView CDP targets:', JSON.stringify(targets.map(({type,url,title,id}) => ({type,url,title,id}))));
+const target = targets.find((item) => item.type === 'page' && /https?:\\/\\/localhost/.test(item.url) && item.webSocketDebuggerUrl)
+  || targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
 if (!target) throw new Error('Android WebView exposed no debuggable page: ' + JSON.stringify(targets));
+console.log('Selected WebView target:', target.url, target.title);
 
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
@@ -45,7 +48,7 @@ function send(method, params = {}) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`CDP command timed out: ${method}`));
-    }, 5000);
+    }, 10000);
     pending.set(id, { resolve, reject, timer });
     ws.send(JSON.stringify({ id, method, params }));
   });

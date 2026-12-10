@@ -52,8 +52,8 @@ jobs:
             echo "Release signing secrets are not configured. Add all four repository secrets before publishing."
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gereh-release.jks"
-          node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gereh-release.p12"
+          node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.p12"
       - name: Generate Android app icons
         run: |
           python3 -m pip install --user Pillow CairoSVG

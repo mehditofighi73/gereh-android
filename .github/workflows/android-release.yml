@@ -1,0 +1,64 @@
+name: Android Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.jks
+          GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Release signing secrets are not configured. Refusing to publish an unsigned or debug-signed APK."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gereh-release.jks"
+          node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.jks"
+      - name: Generate Android app icons
+        run: |
+          python3 -m pip install --user Pillow CairoSVG
+          python3 scripts/generate-android-icons.py
+      - name: Build signed APK
+        run: cd android && ./gradlew assembleRelease
+      - name: Verify APK signature
+        run: "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
+      - name: Prepare release files
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk gereh-${GITHUB_REF_NAME}-android.apk
+          sha256sum gereh-${GITHUB_REF_NAME}-android.apk > gereh-${GITHUB_REF_NAME}-android-apk.sha256
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: gereh ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            gereh-${{ github.ref_name }}-android.apk
+            gereh-${{ github.ref_name }}-android-apk.sha256

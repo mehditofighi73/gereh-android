@@ -607,7 +607,7 @@ export function createApp() {
     }
   }
 
-  function showStudioResult(levelDef, code) {
+  function showStudioResult(levelDef, code, quality = null) {
     studioCurrent = levelDef;
     el('studio-result').hidden = false;
     setStudioActionsDisabled(false);
@@ -617,6 +617,9 @@ export function createApp() {
       colors: i18n.num(levelDef.colors),
       walls: i18n.num((levelDef.walls || []).length),
     });
+    if (quality) {
+      el('studio-summary').textContent += ` · ${t('studio.quality')}: ${t(`studio.quality.${quality.label}`)} (${i18n.num(quality.score)}/۱۰۰)`;
+    }
     renderStudioPuzzlePreview(levelDef);
   }
 
@@ -972,7 +975,7 @@ export function createApp() {
     el('studio-colors').value = String(colors);
     el('studio-walls').value = 'none';
     renderStudioWallGrid(true);
-    showStudioResult(result.level, result.code);
+    showStudioResult(result.level, result.code, result.quality);
     renderStudioSaved();
     showScreen('studio');
     studioNotice(t('motif.converted'));

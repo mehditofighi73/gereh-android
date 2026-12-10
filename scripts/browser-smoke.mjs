@@ -50,7 +50,7 @@ try {
   await page.locator('#btn-settings').tap();
   if (await page.locator('#modal').isHidden()) throw new Error('Settings button did not open the modal.');
 
-  await page.locator('.modal__scrim').tap();
+  await page.locator('.modal__scrim').tap({ position: { x: 5, y: 5 } });
   if (!(await page.locator('#modal').isHidden())) throw new Error('Modal scrim did not close the modal.');
 
   await page.locator('[data-action="daily"]').tap();
@@ -75,7 +75,7 @@ try {
 
   await page.locator('[data-action="achievements"]').tap();
   if (await page.locator('#modal').isHidden()) throw new Error('Achievements button did not open its modal.');
-  await page.locator('.modal__scrim').tap();
+  await page.locator('.modal__scrim').tap({ position: { x: 5, y: 5 } });
   if (!(await page.locator('#modal').isHidden())) throw new Error('Achievements modal scrim did not work.');
 
   if (pageErrors.length) throw new Error('Browser runtime errors:\n' + pageErrors.join('\n'));

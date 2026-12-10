@@ -93,9 +93,12 @@ export function createStore(storage = globalThis.localStorage) {
 
   function save() {
     try {
-      storage?.setItem(KEY, JSON.stringify(data));
+      if (!storage?.setItem) return false;
+      storage.setItem(KEY, JSON.stringify(data));
+      return true;
     } catch {
-      // Storage can be unavailable in private browsing; gameplay remains available.
+      // Storage can be unavailable or full; gameplay remains available.
+      return false;
     }
   }
 
@@ -131,18 +134,24 @@ export function createStore(storage = globalThis.localStorage) {
           ? entry.createdAt
           : new Date().toISOString(),
       };
-      const index = data.studio.saved.findIndex((item) => item.id === clean.id);
-      if (index >= 0) data.studio.saved.splice(index, 1);
-      data.studio.saved.unshift(clean);
-      data.studio.saved = data.studio.saved.slice(0, 30);
-      save();
+      const previous = data.studio.saved;
+      data.studio.saved = [clean, ...previous.filter((item) => item.id !== clean.id)].slice(0, 30);
+      if (!save()) {
+        data.studio.saved = previous;
+        return false;
+      }
       return true;
     },
     removeStudioLevel(id) {
-      const before = data.studio.saved.length;
-      data.studio.saved = data.studio.saved.filter((item) => item.id !== id);
-      if (data.studio.saved.length !== before) save();
-      return data.studio.saved.length !== before;
+      const previous = data.studio.saved;
+      const next = previous.filter((item) => item.id !== id);
+      if (next.length === previous.length) return false;
+      data.studio.saved = next;
+      if (!save()) {
+        data.studio.saved = previous;
+        return false;
+      }
+      return true;
     },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
     recordDaily(dateKey, result) {

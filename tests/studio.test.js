@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { LEVELS } from '../src/data/levels.js';
 import {
   createStudioPuzzle,
+  createUndoHistory,
   decodeStudioCode,
   encodeStudioCode,
   validateStudioLevel,
@@ -89,4 +90,19 @@ test('Studio generator explains that only square boards are supported', () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.error, /مربعی/);
+});
+
+test('obstacle edit history supports undo, redo, branching, and bounded history', () => {
+  const history = createUndoHistory(['1,1'], 2);
+  history.commit(['1,1', '2,2']);
+  history.commit(['2,2']);
+  assert.deepEqual(history.undo(), ['1,1', '2,2']);
+  assert.deepEqual(history.undo(), ['1,1']);
+  assert.equal(history.canUndo(), false);
+  assert.deepEqual(history.redo(), ['1,1', '2,2']);
+  history.commit(['3,3']);
+  assert.equal(history.canRedo(), false);
+  history.commit(['4,4']);
+  history.commit(['5,5']);
+  assert.equal(history.canUndo(), true);
 });

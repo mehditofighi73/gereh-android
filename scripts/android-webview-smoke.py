@@ -7,6 +7,18 @@ import xml.etree.ElementTree as ET
 OUT = Path("artifacts/android-webview")
 OUT.mkdir(parents=True, exist_ok=True)
 
+# Verify the built web bundle was actually copied into the Android APK input.
+native_public = Path("android/app/src/main/assets/public")
+dist_public = Path("dist")
+for label, folder in (("native-public", native_public), ("dist-public", dist_public)):
+    files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file()) if folder.exists() else []
+    (OUT / f"{label}-files.txt").write_text("\\n".join(files), encoding="utf-8")
+    print(f"{label}: exists={folder.exists()} files={len(files)}")
+if (native_public / "index.html").exists():
+    (OUT / "native-index.html").write_text((native_public / "index.html").read_text(encoding="utf-8"), encoding="utf-8")
+if Path("capacitor.config.json").exists():
+    (OUT / "capacitor.config.json").write_text(Path("capacitor.config.json").read_text(encoding="utf-8"), encoding="utf-8")
+
 def adb(*args, check=True, binary=False):
     result = subprocess.run(["adb", *args], capture_output=True, text=not binary)
     if check and result.returncode:

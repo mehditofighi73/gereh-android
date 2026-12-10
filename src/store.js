@@ -5,6 +5,7 @@ const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true },
   progress: { levels: {}, daily: {} },
+  studio: { saved: [] },
 };
 
 function clone(value) {
@@ -48,6 +49,24 @@ function normalizeBackup(backup) {
   return {
     settings: { ...DEFAULTS.settings, ...settings },
     progress: { levels, daily },
+    studio: normalizeStudioData(backup.studio),
+  };
+}
+
+function normalizeStudioData(studio) {
+  const saved = Array.isArray(studio?.saved) ? studio.saved : [];
+  return {
+    saved: saved
+      .filter((entry) => entry && typeof entry.id === 'string' &&
+        typeof entry.name === 'string' && typeof entry.code === 'string' &&
+        /^G1-[A-Za-z0-9_-]+$/.test(entry.code) && entry.code.length <= 4096)
+      .slice(0, 30)
+      .map((entry) => ({
+        id: entry.id.slice(0, 80),
+        name: entry.name.slice(0, 60),
+        code: entry.code,
+        createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
+      })),
   };
 }
 
@@ -64,6 +83,7 @@ export function createStore(storage = globalThis.localStorage) {
           levels: (parsed.progress && parsed.progress.levels) || {},
           daily: (parsed.progress && parsed.progress.daily) || {},
         },
+        studio: normalizeStudioData(parsed.studio),
       };
       migrated = !storage?.getItem(KEY);
     }
@@ -97,6 +117,30 @@ export function createStore(storage = globalThis.localStorage) {
       data.progress.levels[id] = next;
       save();
       return { record: next, newBest: prev.bestTime == null || result.time < prev.bestTime };
+    },
+    savedStudioLevels() { return clone(data.studio.saved); },
+    saveStudioLevel(entry) {
+      if (!entry || typeof entry.id !== 'string' || typeof entry.name !== 'string' ||
+          typeof entry.code !== 'string' || !/^G1-[A-Za-z0-9_-]+$/.test(entry.code) ||
+          entry.code.length > 4096) return false;
+      const clean = {
+        id: entry.id.slice(0, 80),
+        name: entry.name.slice(0, 60),
+        code: entry.code,
+        createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : new Date().toISOString(),
+      };
+      const index = data.studio.saved.findIndex((item) => item.id === clean.id);
+      if (index >= 0) data.studio.saved.splice(index, 1);
+      data.studio.saved.unshift(clean);
+      data.studio.saved = data.studio.saved.slice(0, 30);
+      save();
+      return true;
+    },
+    removeStudioLevel(id) {
+      const before = data.studio.saved.length;
+      data.studio.saved = data.studio.saved.filter((item) => item.id !== id);
+      if (data.studio.saved.length !== before) save();
+      return data.studio.saved.length !== before;
     },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
     recordDaily(dateKey, result) {

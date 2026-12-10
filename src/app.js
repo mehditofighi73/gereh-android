@@ -54,6 +54,8 @@ export function createApp() {
   let studioWalls = new Set();
   let studioGridReady = false;
   let studioWallsEdited = false;
+  let studioWallHistory = [];
+  let studioWallRedo = [];
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -528,6 +530,8 @@ export function createApp() {
     if (reset || !studioGridReady) {
       studioWalls = new Set(makeWalls(size, size, pattern, createRng(0x47455245)).map(([x, y]) => `${x},${y}`));
       studioWallsEdited = false;
+      studioWallHistory = [];
+      studioWallRedo = [];
       studioGridReady = true;
     }
     const grid = el('studio-wall-grid');
@@ -554,6 +558,31 @@ export function createApp() {
       }
     }
     el('studio-wall-count').textContent = t('studio.wallCount', { count: i18n.num(studioWalls.size) });
+    el('studio-wall-undo').disabled = studioWallHistory.length === 0;
+    el('studio-wall-redo').disabled = studioWallRedo.length === 0;
+  }
+
+  function undoStudioWalls() {
+    if (!studioWallHistory.length) return;
+    studioWallRedo.push([...studioWalls]);
+    studioWalls = new Set(studioWallHistory.pop());
+    studioWallHistory.push([...studioWalls]);
+    if (studioWallHistory.length > 50) studioWallHistory.shift();
+    studioWallRedo = [];
+    studioWallsEdited = true;
+    studioCurrent = null;
+    el('studio-result').hidden = true;
+    renderStudioWallGrid(false);
+  }
+
+  function redoStudioWalls() {
+    if (!studioWallRedo.length) return;
+    studioWallHistory.push([...studioWalls]);
+    studioWalls = new Set(studioWallRedo.pop());
+    studioWallsEdited = true;
+    studioCurrent = null;
+    el('studio-result').hidden = true;
+    renderStudioWallGrid(false);
   }
 
   function showStudioResult(levelDef, code) {
@@ -917,6 +946,10 @@ export function createApp() {
       renderStudioSaved();
       renderStudioWallGrid(false);
       showScreen('studio');
+    } else if (action === 'studio-wall-undo') {
+      undoStudioWalls();
+    } else if (action === 'studio-wall-redo') {
+      redoStudioWalls();
     } else if (action === 'studio-generate') {
       generateStudioPuzzle();
     } else if (action === 'studio-play') {

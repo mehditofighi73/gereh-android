@@ -585,9 +585,15 @@ export function createApp() {
     renderStudioWallGrid(false);
   }
 
+  function setStudioActionsDisabled(disabled) {
+    ['studio-play-btn', 'studio-save-btn', 'studio-copy-btn', 'studio-share-btn']
+      .forEach((id) => { el(id).disabled = disabled; });
+  }
+
   function showStudioResult(levelDef, code) {
     studioCurrent = levelDef;
     el('studio-result').hidden = false;
+    setStudioActionsDisabled(false);
     el('studio-code').value = code;
     el('studio-summary').textContent =
       `${i18n.num(levelDef.w)}×${i18n.num(levelDef.h)} · ${i18n.num(levelDef.colors)} ${i18n.lang === 'fa' ? 'رنگ' : 'colours'}`;
@@ -649,8 +655,12 @@ export function createApp() {
       studioCurrent = null;
       el('studio-result').hidden = false;
       el('studio-code').value = '';
-      el('studio-summary').textContent = result.error || t('studio.generateError');
-      studioNotice(i18n.lang === 'fa' ? result.error : 'Could not generate this board. Try a smaller size or fewer colours.');
+      setStudioActionsDisabled(true);
+      const errorMessage = i18n.lang === 'fa'
+        ? (result.error || t('studio.generateError'))
+        : 'Could not generate this board. Try a smaller size or fewer colours.';
+      el('studio-summary').textContent = errorMessage;
+      studioNotice(errorMessage);
       return;
     }
     if (!studioWallsEdited) {
@@ -679,6 +689,8 @@ export function createApp() {
     el('studio-size').value = String(decoded.level.w);
     el('studio-walls').value = decoded.level.wallPattern || 'none';
     studioWalls = new Set((decoded.level.walls || []).map(([x, y]) => `${x},${y}`));
+    studioWallHistory = [];
+    studioWallRedo = [];
     studioWallsEdited = true;
     studioGridReady = true;
     renderStudioWallGrid(false);

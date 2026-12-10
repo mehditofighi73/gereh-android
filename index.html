@@ -146,6 +146,7 @@
               <h2 data-i18n="studio.title">استودیوی گره</h2>
             </div>
             <p class="studio__intro" data-i18n="studio.subtitle">از دل هندسه، یک معمای تازه بساز.</p>
+            <button class="btn btn--ghost studio__generate" type="button" data-action="motif-lab" data-i18n="motif.open">آزمایشگاه نقش هندسی</button>
             <div class="studio__status" id="studio-status" role="status" aria-live="polite" hidden></div>
             <section class="studio__panel">
               <div class="studio__controls">
@@ -207,6 +208,69 @@
             <section class="studio__saved">
               <h3 data-i18n="studio.saved">معماهای ذخیره‌شده</h3>
               <div id="studio-saved-list" class="studio__saved-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ── MOTIF LAB ────────────────────────────────────── -->
+        <section class="screen" data-screen="motif">
+          <div class="studio motif-lab">
+            <div class="levels__head">
+              <button class="icon-btn" type="button" data-action="motif-back" data-i18n-aria-label="motif.back" aria-label="Back to Studio">→</button>
+              <h2 data-i18n="motif.title">آزمایشگاه نقش</h2>
+            </div>
+            <p class="studio__intro" data-i18n="motif.subtitle">یک قطعه بساز؛ تقارن، نقش کامل را می‌سازد.</p>
+            <div class="studio__status" id="motif-status" role="status" aria-live="polite" hidden></div>
+            <section class="studio__panel">
+              <div class="studio__controls">
+                <label class="studio__field"><span data-i18n="motif.symmetry">تقارن چرخشی</span>
+                  <select id="motif-symmetry">
+                    <option value="5">۵ پر</option><option value="8" selected>۸ پر</option><option value="10">۱۰ پر</option>
+                  </select>
+                </label>
+                <label class="studio__field"><span data-i18n="motif.color">رنگ خط</span>
+                  <select id="motif-color">
+                    <option value="#d6a84b" data-i18n="motif.gold">طلایی</option>
+                    <option value="#4fa6a0" data-i18n="motif.teal">فیروزه‌ای</option>
+                    <option value="#c96d70" data-i18n="motif.ruby">یاقوتی</option>
+                    <option value="#d9d4c7" data-i18n="motif.ivory">استخوانی</option>
+                  </select>
+                </label>
+                <label class="studio__field"><span data-i18n="motif.width">ضخامت خط</span>
+                  <input id="motif-width" type="range" min="1" max="8" value="3" />
+                </label>
+                <label class="studio__field motif__toggle"><input id="motif-reflect" type="checkbox" checked /> <span data-i18n="motif.reflect">بازتاب آینه‌ای</span></label>
+              </div>
+              <div class="motif__preview-wrap">
+                <svg id="motif-preview" class="motif__preview" viewBox="0 0 100 100" role="img" data-i18n-aria-label="motif.preview" aria-label="Live geometric motif preview">
+                  <circle cx="50" cy="50" r="47" class="motif__guide"/>
+                </svg>
+              </div>
+              <div class="motif__toolbar">
+                <span id="motif-point-count" class="motif__count"></span>
+                <div class="studio__wall-tools">
+                  <button class="icon-btn" id="motif-undo" type="button" data-action="motif-undo" data-i18n-title="motif.undo" aria-label="Undo">↶</button>
+                  <button class="icon-btn" id="motif-redo" type="button" data-action="motif-redo" data-i18n-title="motif.redo" aria-label="Redo">↷</button>
+                  <button class="icon-btn" type="button" data-action="motif-clear" data-i18n-title="motif.clear" aria-label="Clear">⌫</button>
+                </div>
+              </div>
+              <p class="motif__hint" data-i18n="motif.hint">داخل قطاع روشن لمس کن تا نقطه اضافه شود؛ نقطه‌ها به‌ترتیب به هم وصل می‌شوند.</p>
+              <div class="studio__actions">
+                <button class="btn btn--primary" type="button" data-action="motif-save" data-i18n="motif.save">ذخیره نقش</button>
+                <button class="btn btn--ghost" type="button" data-action="motif-copy" data-i18n="motif.copy">کپی کد نقش</button>
+              </div>
+              <label class="studio__field"><span data-i18n="motif.code">کد نقش</span>
+                <textarea id="motif-code" class="studio__code" rows="2" readonly dir="ltr"></textarea>
+              </label>
+            </section>
+            <section class="studio__panel">
+              <h3 data-i18n="motif.importTitle">واردکردن نقش</h3>
+              <textarea id="motif-import-code" class="studio__code" rows="2" dir="ltr" data-i18n-placeholder="motif.importPlaceholder" placeholder="کد M1 را وارد کن…"></textarea>
+              <button class="btn btn--ghost studio__import" type="button" data-action="motif-import" data-i18n="motif.import">بازکردن نقش</button>
+            </section>
+            <section class="studio__saved">
+              <h3 data-i18n="motif.saved">نقش‌های ذخیره‌شده</h3>
+              <div id="motif-saved-list" class="studio__saved-list"></div>
             </section>
           </div>
         </section>

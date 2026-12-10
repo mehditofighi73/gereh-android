@@ -1,10 +1,7 @@
 name: Gereh Android Release
 on:
-  workflow_dispatch:
   push:
     tags:
-      - "v*"
-    branches:
       - "v*"
 permissions:
   contents: write
@@ -74,28 +71,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk gereh-${GITHUB_REF_NAME}-android.apk
           sha256sum gereh-${GITHUB_REF_NAME}-android.apk > gereh-${GITHUB_REF_NAME}-android-apk.sha256
-      - name: Upload signed APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: gereh-${{ github.ref_name }}-android
-          path: |
-            gereh-${{ github.ref_name }}-android.apk
-            gereh-${{ github.ref_name }}-android-apk.sha256
-          retention-days: 30
-      - name: Publish GitHub release from version branch
-        if: startsWith(github.ref, 'refs/heads/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "gereh-${GITHUB_REF_NAME}-android.apk" \
-            "gereh-${GITHUB_REF_NAME}-android-apk.sha256" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --target "${GITHUB_SHA}" \
-            --title "gereh ${GITHUB_REF_NAME}" \
-            --generate-notes
-      - name: Publish GitHub release from version tag
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           name: gereh ${{ github.ref_name }}

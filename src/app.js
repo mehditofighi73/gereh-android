@@ -1,8 +1,8 @@
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
-import { generateLevel } from './core/generator.js';
+import { generateLevel, makeWalls } from './core/generator.js';
 import { createStudioPuzzle, decodeStudioCode } from './core/studio.js';
-import { hashString } from './core/rng.js';
+import { hashString, createRng } from './core/rng.js';
 import {
   createState,
   pressCell,
@@ -51,6 +51,9 @@ export function createApp() {
   let currentChapter = 1;
   let won = false;
   let studioCurrent = null;
+  let studioWalls = new Set();
+  let studioGridReady = false;
+  let studioWallsEdited = false;
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -519,6 +522,40 @@ export function createApp() {
     studioNotice.timer = setTimeout(() => { status.hidden = true; }, 2800);
   }
 
+  function renderStudioWallGrid(reset = false) {
+    const size = Number(el('studio-size').value);
+    const pattern = el('studio-walls').value;
+    if (reset || !studioGridReady) {
+      studioWalls = new Set(makeWalls(size, size, pattern, createRng(0x47455245)).map(([x, y]) => `${x},${y}`));
+      studioWallsEdited = false;
+      studioGridReady = true;
+    }
+    const grid = el('studio-wall-grid');
+    grid.style.gridTemplateColumns = `repeat(${size}, minmax(0, 1fr))`;
+    grid.replaceChildren();
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const key = `${x},${y}`;
+        const frame = x === 0 || y === 0 || x === size - 1 || y === size - 1;
+        const wall = studioWalls.has(key);
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = `studio-cell${wall ? ' is-wall' : ''}${frame ? ' is-frame' : ''}`;
+        cell.dataset.studioCell = key;
+        cell.disabled = frame;
+        cell.setAttribute('aria-pressed', String(wall));
+        cell.setAttribute('aria-label', frame
+          ? (i18n.lang === 'fa' ? 'حاشیهٔ ثابت' : 'Fixed frame')
+          : wall
+            ? (i18n.lang === 'fa' ? 'مانع' : 'Obstacle')
+            : (i18n.lang === 'fa' ? 'خانهٔ آزاد' : 'Open cell'));
+        cell.textContent = wall ? '✦' : '';
+        grid.appendChild(cell);
+      }
+    }
+    el('studio-wall-count').textContent = t('studio.wallCount', { count: i18n.num(studioWalls.size) });
+  }
+
   function showStudioResult(levelDef, code) {
     studioCurrent = levelDef;
     el('studio-result').hidden = false;
@@ -575,7 +612,10 @@ export function createApp() {
     const colors = Number(el('studio-colors').value);
     const wallPattern = el('studio-walls').value;
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
-    const result = createStudioPuzzle({ w: size, h: size, colors, wallPattern, seed, budgetMs: 1800 });
+    const walls = studioWallsEdited
+      ? [...studioWalls].map((cell) => cell.split(',').map(Number))
+      : undefined;
+    const result = createStudioPuzzle({ w: size, h: size, colors, wallPattern, seed, budgetMs: 1800, walls });
     if (!result.ok) {
       studioCurrent = null;
       el('studio-result').hidden = false;
@@ -583,6 +623,10 @@ export function createApp() {
       el('studio-summary').textContent = result.error || t('studio.generateError');
       studioNotice(i18n.lang === 'fa' ? result.error : 'Could not generate this board. Try a smaller size or fewer colours.');
       return;
+    }
+    if (!studioWallsEdited) {
+      studioWalls = new Set(result.level.walls.map(([x, y]) => `${x},${y}`));
+      renderStudioWallGrid(false);
     }
     showStudioResult(result.level, result.code);
     studioNotice(t('studio.generated'));
@@ -810,6 +854,36 @@ export function createApp() {
     }
   });
   el('btn-settings').addEventListener('click', openSettings);
+  el('studio-size').addEventListener('change', () => {
+    studioCurrent = null;
+    el('studio-result').hidden = true;
+    renderStudioWallGrid(true);
+  });
+  el('studio-walls').addEventListener('change', () => {
+    studioCurrent = null;
+    el('studio-result').hidden = true;
+    renderStudioWallGrid(true);
+  });
+  el('studio-wall-grid').addEventListener('click', (event) => {
+    const cell = event.target.closest('[data-studio-cell]');
+    if (!cell || cell.disabled) return;
+    const [x, y] = cell.dataset.studioCell.split(',').map(Number);
+    const size = Number(el('studio-size').value);
+    const key = `${x},${y}`;
+    if (studioWalls.has(key)) {
+      studioWalls.delete(key);
+    } else {
+      if (studioWalls.size >= Math.floor(size * size / 3)) {
+        studioNotice(t('studio.tooManyWalls'));
+        return;
+      }
+      studioWalls.add(key);
+    }
+    studioWallsEdited = true;
+    studioCurrent = null;
+    el('studio-result').hidden = true;
+    renderStudioWallGrid(false);
+  });
 
   document.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-action]');
@@ -817,6 +891,7 @@ export function createApp() {
     const action = trigger.dataset.action;
     if (action === 'studio') {
       renderStudioSaved();
+      renderStudioWallGrid(false);
       showScreen('studio');
     } else if (action === 'studio-generate') {
       generateStudioPuzzle();

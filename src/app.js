@@ -917,8 +917,14 @@ export function createApp() {
     if (!field.value) return;
     field.focus();
     field.select();
-    try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(field.value); } catch { /* Manual selection remains available. */ }
-    motifNotice(t('motif.copied'));
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(field.value);
+        motifNotice(t('motif.copied'));
+        return;
+      }
+    } catch { /* Manual selection remains available. */ }
+    motifNotice(t('motif.copyFallback'));
   }
 
   function importMotif() {

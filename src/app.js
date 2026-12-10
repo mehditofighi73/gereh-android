@@ -601,7 +601,7 @@ export function createApp() {
       const isWall = walls.has(index);
       const hasDot = dots.has(index);
       cell.className = `studio-preview-cell ${(index % levelDef.w + Math.floor(index / levelDef.w)) % 2 ? 'is-dark' : 'is-light'}${isWall ? ' is-wall' : ''}${hasDot ? ' is-dot' : ''}`;
-      cell.textContent = isWall ? '✦' : hasDot ? '●' : '';
+      cell.textContent = isWall ? '✦' : '';
       if (hasDot) cell.style.setProperty('--preview-dot-color', STRAND_COLORS[dots.get(index)] || STRAND_COLORS[0]);
       grid.appendChild(cell);
     }

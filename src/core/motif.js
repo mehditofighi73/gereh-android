@@ -51,9 +51,11 @@ function transformSeed(points, symmetry, reflected, sectorIndex) {
   const cosine = Math.cos(rotation);
   const sine = Math.sin(rotation);
   return points.map(([radius, fraction]) => {
-    const angle = -sector / 2 + (reflected ? 1 - fraction : fraction) * sector + rotation;
-    const x = 0.5 + radius * Math.cos(angle) * 0.5;
-    const y = 0.5 + radius * Math.sin(angle) * 0.5;
+    const angle = -sector / 2 + (reflected ? 1 - fraction : fraction) * sector;
+    const seedX = radius * Math.cos(angle) * 0.5;
+    const seedY = radius * Math.sin(angle) * 0.5;
+    const x = 0.5 + seedX * cosine - seedY * sine;
+    const y = 0.5 + seedX * sine + seedY * cosine;
     // Keep coordinates stable for SVG rendering and deterministic tests.
     return [Number(x.toFixed(6)), Number(y.toFixed(6))];
   });

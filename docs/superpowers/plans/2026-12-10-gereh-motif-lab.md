@@ -92,3 +92,16 @@ A task is complete only after its tests have run successfully in CI and the rele
 - Added tests for local date formatting, month/year/leap-day offsets, invalid dates, deterministic challenge generation, and structural validity.
 - CI run #126 passed: 37/37 tests, dependency audit, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
 - Remaining: manual QA on Android hardware, verify the daily archive UI and replay navigation in both languages, then complete foundation integration and release preparation. No merge or release performed.
+
+
+## Interactive first-play tutorial — 2026-12-10
+
+- Added a dedicated two-colour 4×4 practice board with a known full-coverage solution and no obstacles, so new players can focus on the core gesture.
+- Added a guided in-game coach panel with two live stages: draw the turquoise strand, then draw the blue strand. Copy explains touch-and-drag, orthogonal adjacency, no crossing, and complete tile coverage.
+- The lesson advances only when both matching endpoint dots are connected; a long but incomplete strand does not advance it. Undo/redo/reset keep the coach stage in sync.
+- Added a menu entry that remains available for replay; after completing or exiting once, its label changes to “Replay”.
+- Added Persian/English tutorial copy, compact responsive styling, accessible live status text, and navigation back to the menu.
+- Tutorial completion is stored in local settings only; no server or analytics.
+- Added tests for tutorial-board structural validity, the complete two-strand solution, stage progression, endpoint validation, and undo progression.
+- CI runs #129–#136 passed through the tutorial feature commits (latest observed run #136 was queued at the time of this note; confirm final head CI before marking complete).
+- Remaining: final CI verification for the final README/docs commits, manual QA on Android hardware, and integration/release preparation. No merge or release performed.

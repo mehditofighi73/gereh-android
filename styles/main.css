@@ -820,3 +820,13 @@ button {
 
 .studio__status{padding:10px 12px;border:1px solid var(--gold-soft);border-radius:12px;background:var(--gold-soft);color:var(--ink);font-size:.82rem;line-height:1.6}
 .studio__status[hidden]{display:none}
+
+.studio__wall-editor{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.studio__wall-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink-soft);font-size:.76rem;line-height:1.6}
+.studio__wall-heading small{white-space:nowrap;color:var(--gold);font-variant-numeric:tabular-nums}
+.studio__wall-grid{display:grid;gap:4px;width:min(100%,280px);margin:10px auto 0}
+.studio-cell{display:grid;place-items:center;aspect-ratio:1;min-width:0;padding:0;border:1px solid var(--line-strong);border-radius:7px;background:var(--bg-2);color:var(--gold);font-size:.75rem;line-height:1}
+.studio-cell.is-wall{border-color:var(--gold);background:var(--gold-soft)}
+.studio-cell.is-frame{opacity:.42;cursor:not-allowed;border-style:dashed}
+.studio-cell:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.studio-cell:disabled{pointer-events:none}

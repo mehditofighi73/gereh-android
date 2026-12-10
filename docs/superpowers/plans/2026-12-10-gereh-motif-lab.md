@@ -60,3 +60,13 @@ A task is complete only after its tests have run successfully in CI and the rele
 - Review: self-review completed against the design and plan. A duplicate-point editing edge case, one-point visibility after deletion, explicit history snapshot decoding, and clipboard fallback messaging were corrected.
 - Remaining before release: manual QA on a physical Android device; integrate this feature after the parent Studio foundation PR; update package version/lockfile at release preparation; build and sign the final APK with the existing keystore. Motif-to-playable-puzzle conversion remains future work.
 - Pull request #2 remains draft and targets `feat/v1.1.0-foundation`; it has not been merged. No APK or release was published.
+
+
+## Motif-to-puzzle conversion execution — 2026-12-10
+
+- Added `src/core/motif-puzzle.js`: rasterizes expanded motif strokes onto the interior of a square grid, balances candidate obstacle cells across checkerboard parity, and tries progressively smaller obstacle sets.
+- Every candidate is passed to the existing Studio generator. The conversion returns success only when the generator produces a validated level with a Hamiltonian solution and a portable `G1-` code.
+- Added board-size and colour-count controls to Motif Lab, plus a one-tap conversion action. Successful conversion opens the normal Studio result flow so the player can play, save, copy, or share it.
+- Documented that the radial-to-square-grid mapping is approximate and that invalid layouts are rejected rather than silently altered into an unrelated puzzle.
+- CI run #103 passed: 32/32 tests, dependency audit, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
+- Remaining: manual QA on Android hardware; inspect visual quality of projected obstacle patterns; final integration with PR #1; release preparation and signed APK build. No merge or release performed.

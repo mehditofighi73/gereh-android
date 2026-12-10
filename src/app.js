@@ -647,6 +647,12 @@ export function createApp() {
     const code = el('studio-import-code').value.trim();
     const decoded = decodeStudioCode(code);
     if (!decoded.ok) { studioNotice(t('studio.invalid')); return; }
+    el('studio-size').value = String(decoded.level.w);
+    el('studio-walls').value = decoded.level.wallPattern || 'none';
+    studioWalls = new Set((decoded.level.walls || []).map(([x, y]) => `${x},${y}`));
+    studioWallsEdited = true;
+    studioGridReady = true;
+    renderStudioWallGrid(false);
     showStudioResult(decoded.level, code);
     studioNotice(t('studio.generated'));
   }
@@ -660,6 +666,24 @@ export function createApp() {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(field.value);
     } catch { /* Selected text remains available for manual copy. */ }
     studioNotice(t('studio.copied'));
+  }
+
+  async function shareStudioCode() {
+    const code = el('studio-code').value;
+    if (!code) return;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: i18n.lang === 'fa' ? 'گره | معمای من' : 'Gereh | My puzzle',
+          text: code,
+        });
+        studioNotice(t('studio.shared'));
+        return;
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+      }
+    }
+    await copyStudioCode();
   }
 
   function openAchievements() {
@@ -901,6 +925,8 @@ export function createApp() {
       saveStudioPuzzle();
     } else if (action === 'studio-copy') {
       copyStudioCode();
+    } else if (action === 'studio-share') {
+      shareStudioCode();
     } else if (action === 'studio-import') {
       importStudioPuzzle();
     } else if (action === 'play') {

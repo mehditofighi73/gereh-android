@@ -77,4 +77,8 @@ test('share-code validation rejects duplicate and border obstacle cells', () => 
   const border = structuredClone(LEVELS[0]);
   border.walls = [[0, 1]];
   assert.equal(validateStudioLevel(border).valid, false);
+
+  const rectangular = structuredClone(LEVELS[0]);
+  rectangular.h = 5;
+  assert.equal(validateStudioLevel(rectangular).valid, false);
 });

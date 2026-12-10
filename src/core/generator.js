@@ -289,7 +289,8 @@ export function generateLevel(opts) {
   const multiDot = new Set(opts.multiDot || []);
   const deadline = Date.now() + budgetMs;
 
-  for (let wallTry = 0; wallTry < 12; wallTry++) {
+  const wallTryLimit = Array.isArray(opts.walls) ? 1 : 12;
+  for (let wallTry = 0; wallTry < wallTryLimit; wallTry++) {
     if (Date.now() > deadline) return null;
     const wallCells = Array.isArray(opts.walls) ? opts.walls : makeWalls(w, h, wallPattern, rng);
     const wallSet = new Set(wallCells.map(([x, y]) => cellIndex(w, x, y)));

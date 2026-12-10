@@ -16,7 +16,7 @@ import {
 } from './core/state.js';
 import { checkSolved } from './core/validate.js';
 import { createRenderer } from './render/renderer.js';
-import { THEMES } from './render/theme.js';
+import { THEMES, STRAND_COLORS } from './render/theme.js';
 import { createI18n } from './i18n.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
@@ -602,7 +602,7 @@ export function createApp() {
       const hasDot = dots.has(index);
       cell.className = `studio-preview-cell ${(index % levelDef.w + Math.floor(index / levelDef.w)) % 2 ? 'is-dark' : 'is-light'}${isWall ? ' is-wall' : ''}${hasDot ? ' is-dot' : ''}`;
       cell.textContent = isWall ? '✦' : hasDot ? '●' : '';
-      if (hasDot) cell.dataset.colour = String(dots.get(index));
+      if (hasDot) cell.style.setProperty('--preview-dot-color', STRAND_COLORS[dots.get(index)] || STRAND_COLORS[0]);
       grid.appendChild(cell);
     }
   }

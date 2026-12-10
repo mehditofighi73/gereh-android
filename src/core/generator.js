@@ -280,6 +280,7 @@ function cutIntoSegments(path, K, rng, minLens) {
  * @param {string} opts.wallPattern   one of WALL_PATTERNS
  * @param {number[]} opts.prefill     colour indices that start pre-painted
  * @param {number[]} opts.multiDot    colour indices that get a third dot
+ * @param {Array<[number, number]>} opts.walls exact custom obstacle coordinates; when supplied, parity is validated without moving walls
  */
 export function generateLevel(opts) {
   const { w, h, colors, wallPattern = 'none', seed = 1, budgetMs = 500 } = opts;

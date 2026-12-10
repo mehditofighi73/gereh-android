@@ -6,6 +6,7 @@ const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true },
   progress: { levels: {}, daily: {} },
   studio: { saved: [] },
+  motif: { saved: [] },
 };
 
 function clone(value) {
@@ -50,6 +51,7 @@ function normalizeBackup(backup) {
     settings: { ...DEFAULTS.settings, ...settings },
     progress: { levels, daily },
     studio: backup.studio === undefined ? null : normalizeStudioData(backup.studio),
+    motif: backup.motif === undefined ? null : normalizeMotifData(backup.motif),
   };
 }
 
@@ -60,6 +62,23 @@ function normalizeStudioData(studio) {
       .filter((entry) => entry && typeof entry.id === 'string' &&
         typeof entry.name === 'string' && typeof entry.code === 'string' &&
         /^G1-[A-Za-z0-9_-]+$/.test(entry.code) && entry.code.length <= 4096)
+      .slice(0, 30)
+      .map((entry) => ({
+        id: entry.id.slice(0, 80),
+        name: entry.name.slice(0, 60),
+        code: entry.code,
+        createdAt: typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt)) ? entry.createdAt : '',
+      })),
+  };
+}
+
+function normalizeMotifData(motif) {
+  const saved = Array.isArray(motif?.saved) ? motif.saved : [];
+  return {
+    saved: saved
+      .filter((entry) => entry && typeof entry.id === 'string' &&
+        typeof entry.name === 'string' && typeof entry.code === 'string' &&
+        /^M1-[A-Za-z0-9_-]+$/.test(entry.code) && entry.code.length <= 2048)
       .slice(0, 30)
       .map((entry) => ({
         id: entry.id.slice(0, 80),
@@ -84,6 +103,7 @@ export function createStore(storage = globalThis.localStorage) {
           daily: (parsed.progress && parsed.progress.daily) || {},
         },
         studio: normalizeStudioData(parsed.studio),
+        motif: normalizeMotifData(parsed.motif),
       };
       migrated = !storage?.getItem(KEY);
     }
@@ -122,6 +142,38 @@ export function createStore(storage = globalThis.localStorage) {
       return { record: next, newBest: prev.bestTime == null || result.time < prev.bestTime };
     },
     savedStudioLevels() { return clone(data.studio.saved); },
+    savedMotifs() { return clone(data.motif.saved); },
+    saveMotif(entry) {
+      if (!entry || typeof entry.id !== 'string' || typeof entry.name !== 'string' ||
+          typeof entry.code !== 'string' || !/^M1-[A-Za-z0-9_-]+$/.test(entry.code) ||
+          entry.code.length > 2048) return false;
+      const clean = {
+        id: entry.id.slice(0, 80),
+        name: entry.name.slice(0, 60),
+        code: entry.code,
+        createdAt: typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
+          ? entry.createdAt
+          : new Date().toISOString(),
+      };
+      const previous = data.motif.saved;
+      data.motif.saved = [clean, ...previous.filter((item) => item.id !== clean.id)].slice(0, 30);
+      if (!save()) {
+        data.motif.saved = previous;
+        return false;
+      }
+      return true;
+    },
+    removeMotif(id) {
+      const previous = data.motif.saved;
+      const next = previous.filter((item) => item.id !== id);
+      if (next.length === previous.length) return false;
+      data.motif.saved = next;
+      if (!save()) {
+        data.motif.saved = previous;
+        return false;
+      }
+      return true;
+    },
     saveStudioLevel(entry) {
       if (!entry || typeof entry.id !== 'string' || typeof entry.name !== 'string' ||
           typeof entry.code !== 'string' || !/^G1-[A-Za-z0-9_-]+$/.test(entry.code) ||
@@ -172,6 +224,7 @@ export function createStore(storage = globalThis.localStorage) {
       data = {
         ...normalized,
         studio: normalized.studio ?? data.studio,
+        motif: normalized.motif ?? data.motif,
       };
       save();
       return true;

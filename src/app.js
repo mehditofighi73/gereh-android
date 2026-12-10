@@ -678,7 +678,12 @@ export function createApp() {
       code: el('studio-code').value,
       createdAt: new Date().toISOString(),
     };
-    if (store.saveStudioLevel(entry)) { renderStudioSaved(); studioNotice(t('studio.savedOk')); }
+    if (store.saveStudioLevel(entry)) {
+      renderStudioSaved();
+      studioNotice(t('studio.savedOk'));
+    } else {
+      studioNotice(t('studio.saveError'));
+    }
   }
 
   function importStudioPuzzle() {

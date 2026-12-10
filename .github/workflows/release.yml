@@ -73,7 +73,16 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk gereh-${GITHUB_REF_NAME}-android.apk
           sha256sum gereh-${GITHUB_REF_NAME}-android.apk > gereh-${GITHUB_REF_NAME}-android-apk.sha256
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gereh-${{ github.ref_name }}-android
+          path: |
+            gereh-${{ github.ref_name }}-android.apk
+            gereh-${{ github.ref_name }}-android-apk.sha256
+          retention-days: 30
       - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: gereh ${{ github.ref_name }}

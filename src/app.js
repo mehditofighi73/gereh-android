@@ -590,6 +590,23 @@ export function createApp() {
       .forEach((id) => { el(id).disabled = disabled; });
   }
 
+  function renderStudioPuzzlePreview(levelDef) {
+    const grid = el('studio-preview-grid');
+    grid.replaceChildren();
+    grid.style.gridTemplateColumns = `repeat(${levelDef.w}, minmax(0, 1fr))`;
+    const walls = new Set((levelDef.walls || []).map(([x, y]) => y * levelDef.w + x));
+    const dots = new Map((levelDef.dots || []).map(([x, y, color]) => [y * levelDef.w + x, color]));
+    for (let index = 0; index < levelDef.w * levelDef.h; index++) {
+      const cell = document.createElement('span');
+      const isWall = walls.has(index);
+      const hasDot = dots.has(index);
+      cell.className = `studio-preview-cell ${(index % levelDef.w + Math.floor(index / levelDef.w)) % 2 ? 'is-dark' : 'is-light'}${isWall ? ' is-wall' : ''}${hasDot ? ' is-dot' : ''}`;
+      cell.textContent = isWall ? '✦' : hasDot ? '●' : '';
+      if (hasDot) cell.dataset.colour = String(dots.get(index));
+      grid.appendChild(cell);
+    }
+  }
+
   function showStudioResult(levelDef, code) {
     studioCurrent = levelDef;
     el('studio-result').hidden = false;
@@ -600,6 +617,7 @@ export function createApp() {
       colors: i18n.num(levelDef.colors),
       walls: i18n.num((levelDef.walls || []).length),
     });
+    renderStudioPuzzlePreview(levelDef);
   }
 
   function renderStudioSaved() {

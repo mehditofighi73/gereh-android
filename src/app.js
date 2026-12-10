@@ -824,7 +824,9 @@ export function createApp() {
     if (snapshot === null) return;
     motifSelectedPoint = null;
     try {
-      const points = JSON.parse(snapshot);
+      const serialized = Array.isArray(snapshot) ? snapshot[0] : snapshot;
+      if (typeof serialized !== 'string') return;
+      const points = JSON.parse(serialized);
       if (!Array.isArray(points)) return;
       motifDraft.points = points;
       renderMotifPreview();

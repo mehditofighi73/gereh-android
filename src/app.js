@@ -41,6 +41,7 @@ export function createApp() {
   let level = null;
   let state = null;
   let mode = 'campaign';
+  let activeDailyKey = null;
   let levelIndex = 0;
   let raf = null;
   let lastFrame = 0;
@@ -177,6 +178,7 @@ export function createApp() {
     if (!def) return;
     levelIndex = index;
     mode = kind;
+    if (kind !== 'daily') activeDailyKey = null;
     level = normalizeLevel(def);
     state = createState(level);
     won = false;
@@ -345,7 +347,7 @@ export function createApp() {
       const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars });
       newBest = res.newBest;
     } else if (mode === 'daily') {
-      const key = dailyKey();
+      const key = activeDailyKey || dailyKey();
       const prev = store.dailyResult(key);
       const better = !prev || elapsed < prev.time;
       store.recordDaily(key, { done: true, time: better ? elapsed : prev.time, moves: state.moves });
@@ -353,7 +355,9 @@ export function createApp() {
     }
 
     const prevResult = mode === 'campaign' && def ? store.levelResult(def.id) : null;
-    const bestTime = prevResult ? prevResult.bestTime : elapsed;
+    const bestTime = mode === 'daily'
+      ? (store.dailyResult(activeDailyKey || dailyKey())?.time ?? elapsed)
+      : (prevResult ? prevResult.bestTime : elapsed);
 
     setTimeout(() => {
       const isLast = mode !== 'daily' && (mode !== 'campaign' || levelIndex >= LEVELS.length - 1);
@@ -382,6 +386,8 @@ export function createApp() {
         if (mode === 'studio') {
           renderStudioSaved();
           showScreen('studio');
+        } else if (mode === 'daily') {
+          openDailyHub();
         } else {
           renderLevels();
           showScreen('levels');
@@ -396,8 +402,7 @@ export function createApp() {
         nextBtn.addEventListener('click', () => {
           closeModal();
           if (mode === 'daily') {
-            showScreen('menu');
-            renderMenu();
+            openDailyHub();
           } else {
             startLevel(levelIndex + 1, 'campaign');
           }
@@ -464,14 +469,19 @@ export function createApp() {
   }
 
   /* ── daily & sandbox ─────────────────────────────── */
-  function dailyKey() {
-    const d = new Date();
+  function dailyKey(date = new Date()) {
     const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
-  function dailyDef() {
-    const key = dailyKey();
+  function dailyKeyOffset(offset) {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() + offset);
+    return dailyKey(date);
+  }
+
+  function dailyDef(key = dailyKey()) {
     const def = generateLevel({
       w: 6,
       h: 6,
@@ -491,12 +501,49 @@ export function createApp() {
     };
   }
 
-  function startDaily() {
-    const def = dailyDef();
+  function renderDailyHub() {
+    const list = el('daily-list');
+    list.replaceChildren();
+    const streak = store.dailyStreak();
+    el('daily-streak').textContent = t('daily.streakValue', { count: i18n.num(streak) });
+    const today = dailyKey();
+    for (let offset = 0; offset > -7; offset--) {
+      const key = dailyKeyOffset(offset);
+      const record = store.dailyResult(key);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'daily-entry' + (record?.done ? ' is-complete' : '') + (key === today ? ' is-today' : '');
+      const [year, month, day] = key.split('-').map(Number);
+      const date = new Date(year, month - 1, day, 12);
+      const locale = i18n.lang === 'fa' ? 'fa-IR' : 'en-US';
+      const dateLabel = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date);
+      const title = document.createElement('strong');
+      title.textContent = key === today ? t('daily.today') : dateLabel;
+      const dateText = document.createElement('small');
+      dateText.textContent = key;
+      const status = document.createElement('span');
+      status.className = 'daily-entry__status';
+      status.textContent = record?.done
+        ? `${t('daily.completed')} · ${formatTime(record.time || 0)}`
+        : t('daily.notDone');
+      button.append(title, dateText, status);
+      button.addEventListener('click', () => startDaily(key));
+      list.appendChild(button);
+    }
+  }
+
+  function openDailyHub() {
+    renderDailyHub();
+    showScreen('daily');
+  }
+
+  function startDaily(key = dailyKey()) {
+    const def = dailyDef(key);
     if (!def) {
       toastMessage('toast.start');
       return;
     }
+    activeDailyKey = key;
     startLevel(-1, 'daily', def);
   }
 
@@ -1146,6 +1193,11 @@ export function createApp() {
     renderLevels(currentChapter);
     if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
     updateSoundIcon();
+    if (document.querySelector('[data-screen="daily"]').classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
+      return true;
+    }
     if (document.querySelector('[data-screen="studio"]').classList.contains('is-active')) {
       renderStudioWallGrid(false);
       if (studioCurrent) showStudioResult(studioCurrent, el('studio-code').value);
@@ -1329,7 +1381,7 @@ export function createApp() {
       renderLevels();
       showScreen('levels');
     } else if (action === 'daily') {
-      startDaily();
+      openDailyHub();
     } else if (action === 'sandbox') {
       startSandbox();
     } else if (action === 'achievements') {
@@ -1339,6 +1391,7 @@ export function createApp() {
       showScreen('menu');
     } else if (action === 'back-to-levels') {
       if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
+      else if (mode === 'daily') { openDailyHub(); }
       else { renderLevels(); showScreen('levels'); }
     } else if (action === 'undo') {
       doUndo();

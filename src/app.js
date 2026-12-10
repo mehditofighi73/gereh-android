@@ -944,7 +944,7 @@ export function createApp() {
     const size = Number(el('motif-board-size').value);
     const colors = Number(el('motif-board-colors').value);
     const result = createPuzzleFromMotif(motifDraft, {
-      w: size, h: size, colors, seed: hashString(code), budgetMs: 500,
+      w: size, h: size, colors, seed: hashString(code), budgetMs: 1200,
     });
     if (!result.ok) {
       motifNotice(result.error || t('motif.convertError'));

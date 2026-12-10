@@ -1347,8 +1347,18 @@ export function createApp() {
   });
 
   document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-action]');
-    if (!trigger) return;
+    // WebViews can retarget delegated clicks to nested SVG/text descendants.
+    // Resolve the actionable ancestor through the composed path first, then
+    // fall back to a guarded closest() lookup instead of assuming target is Element.
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    const trigger = path.find((node) =>
+      node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches('[data-action]')
+    ) || (
+      event.target && event.target.nodeType === 1
+        ? event.target.closest?.('[data-action]')
+        : event.target?.parentElement?.closest?.('[data-action]')
+    );
+    if (!trigger || !document.contains(trigger)) return;
     const action = trigger.dataset.action;
     if (action === 'studio') {
       renderStudioSaved();

@@ -81,3 +81,17 @@ scripts/           Static build and Android signing configuration
 ## License
 
 MIT. Vazirmatn is bundled at build time from the @fontsource/vazirmatn package under the SIL Open Font License.
+
+
+## Gereh v1.1.0 — in development
+
+The next release is being built as a fully offline upgrade. The development branch adds the first Gereh Studio workflow:
+
+- Generate a solvable custom board by choosing its size, colour count and obstacle pattern.
+- Tap cells to edit the obstacle layout; the board keeps its outer frame open and checks the checkerboard-parity condition required for a Hamiltonian path.
+- Undo and redo obstacle edits.
+- Play the generated puzzle, save it locally, or import/export it with a compact `G1-` share code.
+- Use Android's native share sheet when available; copy the code as a fallback.
+- Preserve saved Studio puzzles in local backups, including when restoring a legacy backup created before Studio existed.
+
+All of this runs on-device. No account, server, cloud sync, analytics, or network connection is required. This work is not part of the published `v1.0.1` release until the next version is reviewed and released.

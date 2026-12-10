@@ -837,3 +837,18 @@ button {
 
 .studio-cell.is-light:not(.is-wall){background:var(--bg-2)}
 .studio-cell.is-dark:not(.is-wall){background:var(--panel-strong)}
+
+/* ── Motif Lab ─────────────────────────────────────── */
+.motif-lab{gap:12px}
+.motif__preview-wrap{width:min(100%,360px);margin:14px auto 8px;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--bg-2)}
+.motif__preview{display:block;width:100%;height:auto;aspect-ratio:1;overflow:visible;touch-action:manipulation;cursor:crosshair}
+.motif__guide{fill:none;stroke:var(--line-strong);stroke-width:.35;stroke-dasharray:1.5 2}
+.motif__wedge{fill:var(--gold-soft);stroke:var(--line-strong);stroke-width:.45;stroke-dasharray:1.5 1.5}
+.motif__path{fill:none;stroke:var(--motif-color,var(--gold));stroke-width:var(--motif-width,3);stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.motif__seed-point{fill:var(--ink);stroke:var(--gold);stroke-width:1.1;vector-effect:non-scaling-stroke}
+.motif__toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.motif__count{font-size:.78rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.motif__hint{margin:8px 0 0;color:var(--ink-faint);font-size:.78rem;line-height:1.7}
+.motif__toggle{flex-direction:row;align-items:center;gap:9px;padding-top:24px}
+.motif__toggle input{accent-color:var(--gold);width:18px;height:18px}
+.motif__preview:focus-visible{outline:2px solid var(--gold);outline-offset:3px}

@@ -51,7 +51,7 @@ jobs:
       - name: Build signed APK
         run: cd android && ./gradlew assembleRelease
       - name: Verify APK signature
-        run: "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
+        run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
       - name: Prepare release files
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk gereh-${GITHUB_REF_NAME}-android.apk

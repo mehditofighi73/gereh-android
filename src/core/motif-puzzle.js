@@ -1,6 +1,7 @@
 import { expandMotif, validateMotif } from './motif.js';
 import { createStudioPuzzle } from './studio.js';
 import { hashString } from './rng.js';
+import { scorePuzzleQuality } from './puzzle-quality.js';
 
 function rasterizeSegment(a, b, w, h, output) {
   const x0 = Math.round(1 + a[0] * (w - 3));
@@ -69,26 +70,44 @@ export function createPuzzleFromMotif(rawMotif, options = {}) {
 
   const maxPairs = Math.min(7, even.length, odd.length, Math.floor((w * h) / 8));
   const deadline = Date.now() + budgetMs;
-  for (let pairs = maxPairs; pairs >= 1; pairs--) {
-    const remaining = deadline - Date.now();
-    if (remaining < 100) break;
-    const selected = [...pickEvenly(even, pairs), ...pickEvenly(odd, pairs)];
-    const result = createStudioPuzzle({
-      w, h, colors, wallPattern: 'none',
-      walls: selected,
-      seed: (seed + pairs * 97) >>> 0,
-      budgetMs: Math.min(250, remaining),
-    });
-    if (result.ok) {
-      return {
-        ...result,
-        motif: {
-          symmetry: checked.motif.symmetry,
-          reflect: checked.motif.reflect,
-          obstacleCount: selected.length,
-        },
-      };
+  let best = null;
+  let attempts = 0;
+  // Search a small deterministic candidate set. Never exceed the overall
+  // conversion budget, and keep the best valid board rather than the first.
+  for (let pairs = maxPairs; pairs >= 1 && attempts < 8; pairs--) {
+    for (let variant = 0; variant < 2 && attempts < 8; variant++) {
+      const remaining = deadline - Date.now();
+      if (remaining < 110) break;
+      const selected = [...pickEvenly(even, pairs), ...pickEvenly(odd, pairs)];
+      const result = createStudioPuzzle({
+        w, h, colors, wallPattern: 'none',
+        walls: selected,
+        seed: (seed + pairs * 97 + variant * 7919) >>> 0,
+        budgetMs: Math.min(170, remaining - 20),
+      });
+      attempts++;
+      if (!result.ok) continue;
+      const quality = scorePuzzleQuality(result.level);
+      if (!best || quality > best.quality) best = { ...result, quality, selected };
+      if (quality >= 82) break;
     }
+    if (best?.quality >= 82 || Date.now() >= deadline - 110) break;
+  }
+
+  if (best) {
+    return {
+      ...best,
+      quality: {
+        score: best.quality,
+        label: best.quality >= 78 ? 'excellent' : best.quality >= 62 ? 'good' : 'playable',
+        attempts,
+      },
+      motif: {
+        symmetry: checked.motif.symmetry,
+        reflect: checked.motif.reflect,
+        obstacleCount: best.selected.length,
+      },
+    };
   }
 
   return {

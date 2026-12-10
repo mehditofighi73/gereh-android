@@ -242,7 +242,7 @@
                 <label class="studio__field motif__toggle"><input id="motif-reflect" type="checkbox" checked /> <span data-i18n="motif.reflect">بازتاب آینه‌ای</span></label>
               </div>
               <div class="motif__preview-wrap">
-                <svg id="motif-preview" class="motif__preview" viewBox="0 0 100 100" role="img" data-i18n-aria-label="motif.preview" aria-label="Live geometric motif preview">
+                <svg id="motif-preview" class="motif__preview" viewBox="0 0 100 100" role="button" tabindex="0" data-i18n-aria-label="motif.preview" aria-label="Live geometric motif preview">
                   <circle cx="50" cy="50" r="47" class="motif__guide"/>
                 </svg>
               </div>
@@ -255,6 +255,7 @@
                 </div>
               </div>
               <p class="motif__hint" data-i18n="motif.hint">داخل قطاع روشن لمس کن تا نقطه اضافه شود؛ نقطه‌ها به‌ترتیب به هم وصل می‌شوند.</p>
+              <button class="btn btn--ghost" type="button" data-action="motif-add-point" data-i18n="motif.addPoint">افزودن نقطه</button>
               <div class="studio__actions">
                 <button class="btn btn--primary" type="button" data-action="motif-save" data-i18n="motif.save">ذخیره نقش</button>
                 <button class="btn btn--ghost" type="button" data-action="motif-copy" data-i18n="motif.copy">کپی کد نقش</button>

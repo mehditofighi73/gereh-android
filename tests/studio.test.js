@@ -65,3 +65,13 @@ test('custom obstacle layouts are preserved and parity-invalid layouts are rejec
   assert.equal(invalid.ok, false);
   assert.match(invalid.error, /توازن/);
 });
+
+test('share-code validation rejects duplicate and border obstacle cells', () => {
+  const source = structuredClone(LEVELS[0]);
+  source.walls = [[1, 1], [1, 1]];
+  assert.equal(validateStudioLevel(source).valid, false);
+
+  const border = structuredClone(LEVELS[0]);
+  border.walls = [[0, 1]];
+  assert.equal(validateStudioLevel(border).valid, false);
+});

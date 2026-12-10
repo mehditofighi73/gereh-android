@@ -52,3 +52,13 @@ test('saved puzzle collection is bounded and rejects malformed entries', () => {
   }
   assert.equal(store.savedStudioLevels().length, 30);
 });
+
+test('Studio save reports storage failures without losing the in-memory list', () => {
+  const failingStorage = {
+    getItem() { return null; },
+    setItem() { throw new Error('quota exceeded'); },
+  };
+  const store = createStore(failingStorage);
+  assert.equal(store.saveStudioLevel(savedPuzzle), false);
+  assert.deepEqual(store.savedStudioLevels(), []);
+});

@@ -19,6 +19,7 @@ try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   const page = await context.newPage();
+  page.setDefaultTimeout(7000);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.stack || error.message));
   page.on('console', (message) => {
@@ -31,15 +32,18 @@ try {
 
   const activeScreen = async () => page.locator('.screen.is-active').getAttribute('data-screen');
   if (await activeScreen() !== 'menu') throw new Error('Initial menu screen is not active.');
+  console.log('PASS boot + initial menu');
 
   await page.locator('[data-action="levels"]').tap();
   if (await activeScreen() !== 'levels') throw new Error('Levels button did not navigate to the levels screen.');
+  console.log('PASS levels navigation');
 
   await page.locator('[data-action="back-to-menu"]').first().tap();
   if (await activeScreen() !== 'menu') throw new Error('Back-to-menu button did not navigate to the menu.');
 
   await page.locator('[data-action="play"]').tap();
   if (await activeScreen() !== 'game') throw new Error('Play button did not open the game screen.');
+  console.log('PASS gameplay + canvas');
 
   const board = await page.locator('#board').evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
   if (board.width < 100 || board.height < 100) throw new Error('Game board canvas was not initialized.');
@@ -54,15 +58,19 @@ try {
   if (!(await page.locator('#modal').isHidden())) throw new Error('Modal close button did not close the modal.');
 
   await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();
+  console.log('PASS return to menu');
 
   await page.locator('[data-action="daily"]').tap();
   if (await activeScreen() !== 'daily') throw new Error('Daily archive button did not open the daily screen.');
+  console.log('PASS daily archive');
   await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();
 
   await page.locator('[data-action="studio"]').tap();
   if (await activeScreen() !== 'studio') throw new Error('Studio button did not open the studio screen.');
+  console.log('PASS studio');
   await page.locator('[data-action="motif-lab"]').tap();
   if (await activeScreen() !== 'motif') throw new Error('Motif Lab button did not open the motif screen.');
+  console.log('PASS motif lab');
   await page.locator('[data-action="motif-add-point"]').tap();
   if (!((await page.locator('#motif-point-count').innerText()).trim())) throw new Error('Motif point counter did not update.');
   await page.locator('[data-action="motif-back"]').tap();

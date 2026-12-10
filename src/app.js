@@ -1170,6 +1170,12 @@ export function createApp() {
       return Math.hypot(px - x, py - y) < 0.065;
     });
     if (motifSelectedPoint !== null) {
+      if (hit >= 0 && hit !== motifSelectedPoint) {
+        motifSelectedPoint = hit;
+        renderMotifPreview();
+        motifNotice(t('motif.pointSelected'));
+        return;
+      }
       if (radius < 0.08 || radius > 0.95 || fraction <= 0.02 || fraction >= 0.98) {
         motifSelectedPoint = null;
         renderMotifPreview();

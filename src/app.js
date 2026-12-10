@@ -779,15 +779,18 @@ export function createApp() {
             class: 'motif__path',
           }));
         }
-        const seed = paths[0];
-        for (let index = 0; index < seed.length; index++) {
-          const [x, y] = seed[index];
-          svg.appendChild(make('circle', {
-            cx: x * 100, cy: y * 100, r: motifSelectedPoint === index ? 2.8 : 1.7,
-            class: `motif__seed-point${motifSelectedPoint === index ? ' is-selected' : ''}`,
-          }));
-        }
       } catch { /* An incomplete draft remains editable; only valid motifs render. */ }
+    }
+    const seedSector = (Math.PI * 2) / motifDraft.symmetry;
+    for (let index = 0; index < motifDraft.points.length; index++) {
+      const [radius, fraction] = motifDraft.points[index];
+      const angle = -seedSector / 2 + fraction * seedSector;
+      const x = 0.5 + radius * Math.cos(angle) * 0.5;
+      const y = 0.5 + radius * Math.sin(angle) * 0.5;
+      svg.appendChild(make('circle', {
+        cx: x * 100, cy: y * 100, r: motifSelectedPoint === index ? 2.8 : 1.7,
+        class: `motif__seed-point${motifSelectedPoint === index ? ' is-selected' : ''}`,
+      }));
     }
     el('motif-point-count').textContent = t('motif.points', { count: i18n.num(motifDraft.points.length) });
     el('motif-undo').disabled = !motifHistory.canUndo();

@@ -698,8 +698,17 @@ export function createApp() {
   el('btn-settings').addEventListener('click', openSettings);
 
   document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-action]');
-    if (!trigger) return;
+    // Resolve the actionable element from the composed event path. This is
+    // more robust in Android WebView when taps originate on nested SVG/text.
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    const trigger = path.find((node) =>
+      node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches('[data-action]')
+    ) || (
+      event.target && event.target.nodeType === 1
+        ? event.target.closest?.('[data-action]')
+        : event.target?.parentElement?.closest?.('[data-action]')
+    );
+    if (!trigger || !document.contains(trigger)) return;
     const action = trigger.dataset.action;
     if (action === 'play') {
       startLevel(nextLevelIndex(), 'campaign');

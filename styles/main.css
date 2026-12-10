@@ -853,3 +853,10 @@ button {
 .motif__toggle input{accent-color:var(--gold);width:18px;height:18px}
 .motif__preview:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .motif__seed-point.is-selected{fill:var(--gold);stroke:var(--ink);stroke-width:1.6}
+
+.studio__preview-grid{display:grid;gap:3px;width:min(100%,340px);aspect-ratio:1;margin:14px auto;padding:7px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.studio-preview-cell{display:grid;place-items:center;min-width:0;min-height:0;border-radius:4px;background:rgba(255,255,255,.055);font-size:clamp(9px,2.4vw,16px);color:var(--ink-soft)}
+.studio-preview-cell.is-light{background:rgba(255,255,255,.11)}
+.studio-preview-cell.is-dark{background:rgba(0,0,0,.12)}
+.studio-preview-cell.is-wall{background:var(--wall,rgba(0,0,0,.38));color:var(--ink-soft)}
+.studio-preview-cell.is-dot::after{content:'';display:block;width:52%;aspect-ratio:1;border-radius:50%;background:var(--preview-dot-color,#d6a84b);box-shadow:0 0 0 2px rgba(255,255,255,.14)}

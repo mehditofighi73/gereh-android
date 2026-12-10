@@ -618,7 +618,7 @@ export function createApp() {
       walls: i18n.num((levelDef.walls || []).length),
     });
     if (quality) {
-      el('studio-summary').textContent += ` · ${t('studio.quality')}: ${t(`studio.quality.${quality.label}`)} (${i18n.num(quality.score)}/۱۰۰)`;
+      el('studio-summary').textContent += ` · ${t('studio.quality')}: ${t(`studio.quality.${quality.label}`)} ${t('studio.quality.score', { score: i18n.num(quality.score) })}`;
     }
     renderStudioPuzzlePreview(levelDef);
   }

@@ -20,7 +20,7 @@ export async function triggerHaptic(kind = 'light') {
 export async function initializeNative(app) {
   if (!isNative()) return;
   try {
-    await StatusBar.setStyle({ style: Style.Light });
+    await StatusBar.setStyle({ style: Style.Dark });
     await StatusBar.setBackgroundColor({ color: '#0b1120' });
   } catch {
     // Android 15+ enforces edge-to-edge status-bar behavior.

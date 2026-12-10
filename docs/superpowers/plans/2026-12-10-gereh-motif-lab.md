@@ -49,3 +49,14 @@ Files: `README.md`, `package.json`, `package-lock.json` only if version metadata
 
 ## Completion contract
 A task is complete only after its tests have run successfully in CI and the relevant output has been inspected. The full plan is complete only when all tests and production/offline/Android checks pass and a separate final review has been performed.
+
+
+## Execution record — 2026-12-10
+
+- Task 1 — Pure symmetry geometry: complete. Rotation matrix, reflection, schema validation, bounded point input, and M1 code round-trip are implemented and covered by tests.
+- Task 2 — Local motif persistence: complete. Up to 30 motifs persist locally, failed writes roll back, and backups preserve compatibility with older data.
+- Task 3 — Motif Lab screen: complete for this slice. Touch/keyboard point insertion, point selection/reposition/removal, symmetry, reflection, palette, line weight, undo/redo, clear, save/load, and code import/export are wired into the app.
+- Task 4 — Documentation and CI: complete for this slice. README and this plan updated; CI run #96 passed all 29 tests, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
+- Review: self-review completed against the design and plan. A duplicate-point editing edge case, one-point visibility after deletion, explicit history snapshot decoding, and clipboard fallback messaging were corrected.
+- Remaining before release: manual QA on a physical Android device; integrate this feature after the parent Studio foundation PR; update package version/lockfile at release preparation; build and sign the final APK with the existing keystore. Motif-to-playable-puzzle conversion remains future work.
+- Pull request #2 remains draft and targets `feat/v1.1.0-foundation`; it has not been merged. No APK or release was published.

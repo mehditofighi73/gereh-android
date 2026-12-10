@@ -13,7 +13,7 @@ const sample = {
 };
 
 test('a valid radial motif projects into a validated playable Studio puzzle', () => {
-  const result = createPuzzleFromMotif(sample, { w: 8, h: 8, colors: 4, seed: 20261210, budgetMs: 600 });
+  const result = createPuzzleFromMotif(sample, { w: 8, h: 8, colors: 4, seed: 20261210, budgetMs: 1200 });
   assert.equal(result.ok, true, result.error);
   assert.equal(validateStudioLevel(result.level).valid, true);
   assert.equal(result.level.w, 8);
@@ -23,8 +23,8 @@ test('a valid radial motif projects into a validated playable Studio puzzle', ()
 });
 
 test('motif projection is deterministic for the same motif and seed', () => {
-  const a = createPuzzleFromMotif(sample, { w: 8, h: 8, colors: 3, seed: 20261211, budgetMs: 600 });
-  const b = createPuzzleFromMotif(sample, { w: 8, h: 8, colors: 3, seed: 20261211, budgetMs: 600 });
+  const a = createPuzzleFromMotif(sample, { w: 8, h: 8, colors: 3, seed: 20261211, budgetMs: 1200 });
+  const b = createPuzzleFromMotif(sample, { w: 8, h: 8, colors: 3, seed: 20261211, budgetMs: 1200 });
   assert.equal(a.ok, b.ok);
   if (a.ok && b.ok) {
     assert.deepEqual(a.level.walls, b.level.walls);

@@ -21,9 +21,8 @@ export async function initializeNative(app) {
   if (!isNative()) return;
   try {
     await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0b1120' });
   } catch {
-    // Android 15+ enforces edge-to-edge status-bar behavior.
+    // System bars are controlled by Android edge-to-edge on newer releases.
   }
   await App.addListener('backButton', () => {
     if (!app.handleBack()) App.exitApp();

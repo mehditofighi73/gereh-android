@@ -12,6 +12,7 @@ jobs:
         run: |
           cat gereh-source.part-* | base64 --decode | tar -xJf -
           rm gereh-source.part-*
+          rm -f .github/workflows/ci.yml .github/workflows/android-release.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -22,9 +23,8 @@ jobs:
           npm run build
       - name: Commit expanded source tree
         run: |
-          rm .github/workflows/bootstrap.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Add gereh Android app source and build workflows"
+          git add -A -- . ':!.github/workflows/*'
+          git commit -m "Add gereh Android app source and build configuration"
           git push

@@ -1,6 +1,7 @@
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
+import { createStudioPuzzle, decodeStudioCode } from './core/studio.js';
 import { hashString } from './core/rng.js';
 import {
   createState,
@@ -49,6 +50,7 @@ export function createApp() {
   let lastErrorAt = 0;
   let currentChapter = 1;
   let won = false;
+  let studioCurrent = null;
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -345,7 +347,7 @@ export function createApp() {
     const bestTime = prevResult ? prevResult.bestTime : elapsed;
 
     setTimeout(() => {
-      const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
+      const isLast = mode !== 'daily' && (mode !== 'campaign' || levelIndex >= LEVELS.length - 1);
       openModal(`
         <h3>${t('win.title')}</h3>
         <p>${t('win.sub')}</p>
@@ -502,6 +504,103 @@ export function createApp() {
       difficulty: 1,
       ...def,
     });
+  }
+
+  function showStudioResult(levelDef, code) {
+    studioCurrent = levelDef;
+    el('studio-result').hidden = false;
+    el('studio-code').value = code;
+    el('studio-summary').textContent =
+      `${i18n.num(levelDef.w)}×${i18n.num(levelDef.h)} · ${i18n.num(levelDef.colors)} ${i18n.lang === 'fa' ? 'رنگ' : 'colours'}`;
+  }
+
+  function renderStudioSaved() {
+    const list = el('studio-saved-list');
+    list.replaceChildren();
+    const saved = store.savedStudioLevels();
+    if (!saved.length) {
+      const empty = document.createElement('p');
+      empty.className = 'studio__empty';
+      empty.textContent = t('studio.noSaved');
+      list.appendChild(empty);
+      return;
+    }
+    for (const entry of saved) {
+      const row = document.createElement('article');
+      row.className = 'studio-saved-row';
+      const body = document.createElement('div');
+      body.className = 'studio-saved-row__body';
+      const title = document.createElement('strong');
+      title.textContent = entry.name;
+      const meta = document.createElement('small');
+      meta.textContent = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString(i18n.lang === 'fa' ? 'fa-IR' : 'en-US') : '';
+      body.append(title, meta);
+      const actions = document.createElement('div');
+      actions.className = 'studio-saved-row__actions';
+      const play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'btn btn--ghost';
+      play.textContent = t('studio.playSaved');
+      play.addEventListener('click', () => {
+        const decoded = decodeStudioCode(entry.code);
+        if (!decoded.ok) { toastMessage('studio.invalid'); return; }
+        startLevel(-1, 'studio', decoded.level);
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn--ghost';
+      remove.textContent = t('studio.removeSaved');
+      remove.addEventListener('click', () => { store.removeStudioLevel(entry.id); renderStudioSaved(); });
+      actions.append(play, remove);
+      row.append(body, actions);
+      list.appendChild(row);
+    }
+  }
+
+  function generateStudioPuzzle() {
+    const size = Number(el('studio-size').value);
+    const colors = Number(el('studio-colors').value);
+    const wallPattern = el('studio-walls').value;
+    const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    const result = createStudioPuzzle({ w: size, h: size, colors, wallPattern, seed, budgetMs: 1800 });
+    if (!result.ok) {
+      el('studio-result').hidden = true;
+      toastMessage('studio.generateError');
+      el('studio-summary').textContent = result.error || t('studio.generateError');
+      return;
+    }
+    showStudioResult(result.level, result.code);
+    toastMessage('studio.generated');
+  }
+
+  function saveStudioPuzzle() {
+    if (!studioCurrent) return;
+    const entry = {
+      id: studioCurrent.id,
+      name: i18n.lang === 'fa' ? 'گرهٔ من' : 'My knot',
+      code: el('studio-code').value,
+      createdAt: new Date().toISOString(),
+    };
+    if (store.saveStudioLevel(entry)) { renderStudioSaved(); toastMessage('studio.savedOk'); }
+  }
+
+  function importStudioPuzzle() {
+    const code = el('studio-import-code').value.trim();
+    const decoded = decodeStudioCode(code);
+    if (!decoded.ok) { toastMessage('studio.invalid'); return; }
+    showStudioResult(decoded.level, code);
+    toastMessage('studio.generated');
+  }
+
+  async function copyStudioCode() {
+    const field = el('studio-code');
+    if (!field.value) return;
+    field.focus();
+    field.select();
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(field.value);
+    } catch { /* Selected text remains available for manual copy. */ }
+    toastMessage('studio.copied');
   }
 
   function openAchievements() {
@@ -701,7 +800,20 @@ export function createApp() {
     const trigger = event.target.closest('[data-action]');
     if (!trigger) return;
     const action = trigger.dataset.action;
-    if (action === 'play') {
+    if (action === 'studio') {
+      renderStudioSaved();
+      showScreen('studio');
+    } else if (action === 'studio-generate') {
+      generateStudioPuzzle();
+    } else if (action === 'studio-play') {
+      if (studioCurrent) startLevel(-1, 'studio', studioCurrent);
+    } else if (action === 'studio-save') {
+      saveStudioPuzzle();
+    } else if (action === 'studio-copy') {
+      copyStudioCode();
+    } else if (action === 'studio-import') {
+      importStudioPuzzle();
+    } else if (action === 'play') {
       startLevel(nextLevelIndex(), 'campaign');
     } else if (action === 'levels') {
       renderLevels();
@@ -716,8 +828,8 @@ export function createApp() {
       renderMenu();
       showScreen('menu');
     } else if (action === 'back-to-levels') {
-      renderLevels();
-      showScreen('levels');
+      if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
+      else { renderLevels(); showScreen('levels'); }
     } else if (action === 'undo') {
       doUndo();
     } else if (action === 'redo') {
@@ -735,8 +847,8 @@ export function createApp() {
       return true;
     }
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
-      renderLevels();
-      showScreen('levels');
+      if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
+      else { renderLevels(); showScreen('levels'); }
       return true;
     }
     if (document.querySelector('[data-screen="levels"]').classList.contains('is-active')) {

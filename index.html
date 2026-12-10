@@ -106,6 +106,13 @@
                 <span class="menu-card__sub" data-i18n="menu.sandbox.sub">آزادانه بکش و بازی کن</span>
               </span>
             </button>
+            <button class="menu-card" type="button" data-action="studio">
+              <span class="menu-card__glyph" aria-hidden="true">✧</span>
+              <span class="menu-card__body">
+                <span class="menu-card__title" data-i18n="menu.studio">استودیوی گره</span>
+                <span class="menu-card__sub" data-i18n="menu.studio.sub">بساز، بازی کن، به اشتراک بگذار</span>
+              </span>
+            </button>
           </div>
 
           <button class="menu-card menu-card--achievement" type="button" data-action="achievements">
@@ -129,6 +136,65 @@
           <div class="chapter-tabs" id="chapter-tabs" role="tablist"></div>
           <div class="chapter-note" id="chapter-note"></div>
           <div class="level-grid" id="level-grid"></div>
+        </section>
+
+        <!-- ── GEREH STUDIO ─────────────────────────────────── -->
+        <section class="screen" data-screen="studio">
+          <div class="studio">
+            <div class="levels__head">
+              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <h2 data-i18n="studio.title">استودیوی گره</h2>
+            </div>
+            <p class="studio__intro" data-i18n="studio.subtitle">از دل هندسه، یک معمای تازه بساز.</p>
+            <section class="studio__panel">
+              <div class="studio__controls">
+                <label class="studio__field"><span data-i18n="studio.size">اندازهٔ صفحه</span>
+                  <select id="studio-size">
+                    <option value="4" data-i18n="studio.board4">۴ × ۴</option>
+                    <option value="5" data-i18n="studio.board5">۵ × ۵</option>
+                    <option value="6" selected data-i18n="studio.board6">۶ × ۶</option>
+                    <option value="7" data-i18n="studio.board7">۷ × ۷</option>
+                  </select>
+                </label>
+                <label class="studio__field"><span data-i18n="studio.colors">تعداد رنگ‌ها</span>
+                  <select id="studio-colors">
+                    <option value="2">2</option><option value="3">3</option>
+                    <option value="4" selected>4</option><option value="5">5</option><option value="6">6</option>
+                  </select>
+                </label>
+                <label class="studio__field studio__field--wide"><span data-i18n="studio.walls">الگوی مانع</span>
+                  <select id="studio-walls">
+                    <option value="none" data-i18n="studio.wall.none">بدون مانع</option>
+                    <option value="cross" data-i18n="studio.wall.cross">صلیبی</option>
+                    <option value="corners" data-i18n="studio.wall.corners">گوشه‌ها</option>
+                    <option value="diamond" data-i18n="studio.wall.diamond">لوزی</option>
+                    <option value="scatter" data-i18n="studio.wall.scatter">پراکنده</option>
+                  </select>
+                </label>
+              </div>
+              <button class="btn btn--primary studio__generate" type="button" data-action="studio-generate" data-i18n="studio.generate">ساخت معما</button>
+            </section>
+            <section class="studio__panel studio__result" id="studio-result" hidden>
+              <div class="studio__result-head"><strong id="studio-summary"></strong><span class="studio__spark" aria-hidden="true">✦</span></div>
+              <label class="studio__field"><span data-i18n="studio.codeLabel">کد اشتراک‌گذاری</span>
+                <textarea id="studio-code" class="studio__code" readonly rows="3" dir="ltr"></textarea>
+              </label>
+              <div class="studio__actions">
+                <button class="btn btn--primary" type="button" data-action="studio-play" data-i18n="studio.play">شروع بازی</button>
+                <button class="btn btn--ghost" type="button" data-action="studio-save" data-i18n="studio.save">ذخیره روی دستگاه</button>
+                <button class="btn btn--ghost" type="button" data-action="studio-copy" data-i18n="studio.copy">کپی کد</button>
+              </div>
+            </section>
+            <section class="studio__panel">
+              <h3 data-i18n="studio.importTitle">ورود کد معما</h3>
+              <textarea id="studio-import-code" class="studio__code" rows="2" dir="ltr" data-i18n-placeholder="studio.importPlaceholder" placeholder="کد G1 را اینجا وارد کن…"></textarea>
+              <button class="btn btn--ghost studio__import" type="button" data-action="studio-import" data-i18n="studio.import">باز کردن معما</button>
+            </section>
+            <section class="studio__saved">
+              <h3 data-i18n="studio.saved">معماهای ذخیره‌شده</h3>
+              <div id="studio-saved-list" class="studio__saved-list"></div>
+            </section>
+          </div>
         </section>
 
         <!-- ── GAME ─────────────────────────────────────────── -->

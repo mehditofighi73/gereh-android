@@ -2,6 +2,7 @@ import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel, makeWalls } from './core/generator.js';
 import { createStudioPuzzle, decodeStudioCode, createUndoHistory } from './core/studio.js';
+import { expandMotif, encodeMotifCode, decodeMotifCode } from './core/motif.js';
 import { hashString, createRng } from './core/rng.js';
 import {
   createState,
@@ -55,6 +56,8 @@ export function createApp() {
   let studioGridReady = false;
   let studioWallsEdited = false;
   const studioWallHistory = createUndoHistory();
+  let motifDraft = { schema: 1, symmetry: 8, reflect: true, color: '#d6a84b', width: 3, points: [[0.35, 0.2], [0.7, 0.55], [0.45, 0.82]] };
+  const motifHistory = createUndoHistory([JSON.stringify(motifDraft.points)], 40);
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -736,6 +739,178 @@ export function createApp() {
     await copyStudioCode();
   }
 
+
+  function motifNotice(message) {
+    const status = el('motif-status');
+    status.textContent = message;
+    status.hidden = false;
+    clearTimeout(motifNotice.timer);
+    motifNotice.timer = setTimeout(() => { status.hidden = true; }, 2600);
+  }
+
+  function renderMotifPreview() {
+    const svg = el('motif-preview');
+    svg.replaceChildren();
+    const ns = 'http://www.w3.org/2000/svg';
+    const make = (name, attrs = {}) => {
+      const node = document.createElementNS(ns, name);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+      return node;
+    };
+    svg.style.setProperty('--motif-color', motifDraft.color);
+    svg.style.setProperty('--motif-width', String(motifDraft.width));
+    svg.appendChild(make('circle', { cx: 50, cy: 50, r: 47, class: 'motif__guide' }));
+    const sector = (Math.PI * 2) / motifDraft.symmetry;
+    const start = -sector / 2;
+    const end = sector / 2;
+    const x1 = 50 + 47 * Math.cos(start), y1 = 50 + 47 * Math.sin(start);
+    const x2 = 50 + 47 * Math.cos(end), y2 = 50 + 47 * Math.sin(end);
+    svg.appendChild(make('path', {
+      d: `M50 50 L${x1} ${y1} A47 47 0 0 1 ${x2} ${y2} Z`,
+      class: 'motif__wedge',
+    }));
+    if (motifDraft.points.length >= 2) {
+      try {
+        const paths = expandMotif(motifDraft);
+        for (const path of paths) {
+          svg.appendChild(make('polyline', {
+            points: path.map(([x, y]) => `${x * 100},${y * 100}`).join(' '),
+            class: 'motif__path',
+          }));
+        }
+        const seed = paths[0];
+        for (const [x, y] of seed) {
+          svg.appendChild(make('circle', {
+            cx: x * 100, cy: y * 100, r: 1.7, class: 'motif__seed-point',
+          }));
+        }
+      } catch { /* An incomplete draft remains editable; only valid motifs render. */ }
+    }
+    el('motif-point-count').textContent = t('motif.points', { count: i18n.num(motifDraft.points.length) });
+    el('motif-undo').disabled = !motifHistory.canUndo();
+    el('motif-redo').disabled = !motifHistory.canRedo();
+    let code = '';
+    try { code = encodeMotifCode(motifDraft); } catch { /* Wait for a valid seed. */ }
+    el('motif-code').value = code;
+    const saveButton = document.querySelector('[data-action="motif-save"]');
+    if (saveButton) saveButton.disabled = !code;
+    const copyButton = document.querySelector('[data-action="motif-copy"]');
+    if (copyButton) copyButton.disabled = !code;
+  }
+
+  function commitMotifPoints(points) {
+    motifDraft.points = points.slice(0, 40).map(([radius, angle]) => [radius, angle]);
+    motifHistory.commit(JSON.stringify(motifDraft.points));
+    renderMotifPreview();
+  }
+
+  function restoreMotifPoints(snapshot) {
+    if (snapshot === null) return;
+    try {
+      const points = JSON.parse(snapshot);
+      if (!Array.isArray(points)) return;
+      motifDraft.points = points;
+      renderMotifPreview();
+    } catch { /* Ignore corrupt local editor history. */ }
+  }
+
+  function undoMotif() { restoreMotifPoints(motifHistory.undo()); }
+  function redoMotif() { restoreMotifPoints(motifHistory.redo()); }
+
+  function renderSavedMotifs() {
+    const list = el('motif-saved-list');
+    list.replaceChildren();
+    const saved = store.savedMotifs();
+    if (!saved.length) {
+      const empty = document.createElement('p');
+      empty.className = 'studio__empty';
+      empty.textContent = t('motif.noSaved');
+      list.appendChild(empty);
+      return;
+    }
+    for (const entry of saved) {
+      const row = document.createElement('article');
+      row.className = 'studio-saved-row';
+      const body = document.createElement('div');
+      body.className = 'studio-saved-row__body';
+      const title = document.createElement('strong');
+      title.textContent = entry.name;
+      const meta = document.createElement('small');
+      meta.textContent = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString(i18n.lang === 'fa' ? 'fa-IR' : 'en-US') : '';
+      body.append(title, meta);
+      const actions = document.createElement('div');
+      actions.className = 'studio-saved-row__actions';
+      const load = document.createElement('button');
+      load.type = 'button';
+      load.className = 'btn btn--ghost';
+      load.textContent = t('motif.load');
+      load.addEventListener('click', () => loadMotif(entry.code));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn--ghost';
+      remove.textContent = t('motif.remove');
+      remove.addEventListener('click', () => {
+        if (store.removeMotif(entry.id)) renderSavedMotifs();
+        else motifNotice(t('motif.saveError'));
+      });
+      actions.append(load, remove);
+      row.append(body, actions);
+      list.appendChild(row);
+    }
+  }
+
+  function loadMotif(code) {
+    const decoded = decodeMotifCode(code);
+    if (!decoded.ok) { motifNotice(t('motif.invalid')); return; }
+    motifDraft = decoded.motif;
+    el('motif-symmetry').value = String(motifDraft.symmetry);
+    el('motif-reflect').checked = motifDraft.reflect;
+    el('motif-color').value = motifDraft.color;
+    el('motif-width').value = String(motifDraft.width);
+    motifHistory.reset([JSON.stringify(motifDraft.points)]);
+    renderMotifPreview();
+    motifNotice(t('motif.loaded'));
+  }
+
+  function saveMotif() {
+    let code;
+    try { code = encodeMotifCode(motifDraft); } catch { motifNotice(t('motif.invalid')); return; }
+    const id = `motif-${hashString(code).toString(16)}`;
+    const entry = {
+      id,
+      name: i18n.lang === 'fa' ? 'نقش من' : 'My motif',
+      code,
+      createdAt: new Date().toISOString(),
+    };
+    if (store.saveMotif(entry)) {
+      renderSavedMotifs();
+      motifNotice(t('motif.savedOk'));
+    } else motifNotice(t('motif.saveError'));
+  }
+
+  async function copyMotifCode() {
+    const field = el('motif-code');
+    if (!field.value) return;
+    field.focus();
+    field.select();
+    try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(field.value); } catch { /* Manual selection remains available. */ }
+    motifNotice(t('motif.copied'));
+  }
+
+  function importMotif() {
+    const code = el('motif-import-code').value.trim();
+    const decoded = decodeMotifCode(code);
+    if (!decoded.ok) { motifNotice(t('motif.invalid')); return; }
+    loadMotif(code);
+    el('motif-import-code').value = '';
+  }
+
+  function openMotifLab() {
+    renderSavedMotifs();
+    renderMotifPreview();
+    showScreen('motif');
+  }
+
   function openAchievements() {
     const summary = store.achievementSummary();
     const rows = summary.achievements.map((achievement) => {
@@ -899,6 +1074,10 @@ export function createApp() {
       renderStudioWallGrid(false);
       if (studioCurrent) showStudioResult(studioCurrent, el('studio-code').value);
     }
+    if (document.querySelector('[data-screen="motif"]').classList.contains('is-active')) {
+      renderMotifPreview();
+      renderSavedMotifs();
+    }
   });
   el('btn-theme').addEventListener('click', () => {
     store.setSetting('theme', store.getSetting('theme', 'dark') === 'dark' ? 'light' : 'dark');
@@ -932,6 +1111,24 @@ export function createApp() {
     }
   });
   el('btn-settings').addEventListener('click', openSettings);
+  el('motif-symmetry').addEventListener('change', () => { motifDraft.symmetry = Number(el('motif-symmetry').value); renderMotifPreview(); });
+  el('motif-reflect').addEventListener('change', () => { motifDraft.reflect = el('motif-reflect').checked; renderMotifPreview(); });
+  el('motif-color').addEventListener('change', () => { motifDraft.color = el('motif-color').value; renderMotifPreview(); });
+  el('motif-width').addEventListener('input', () => { motifDraft.width = Number(el('motif-width').value); renderMotifPreview(); });
+  el('motif-preview').addEventListener('click', (event) => {
+    if (motifDraft.points.length >= 40) { motifNotice(t('motif.invalid')); return; }
+    const rect = el('motif-preview').getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    const dx = x - 0.5, dy = y - 0.5;
+    const radius = Math.hypot(dx, dy) * 2;
+    const sector = (Math.PI * 2) / motifDraft.symmetry;
+    const angle = Math.atan2(dy, dx);
+    const fraction = (angle + sector / 2) / sector;
+    if (radius < 0.08 || radius > 0.95 || fraction <= 0.02 || fraction >= 0.98) return;
+    commitMotifPoints([...motifDraft.points, [Number(radius.toFixed(4)), Number(fraction.toFixed(4))]]);
+  });
   el('studio-size').addEventListener('change', () => {
     studioCurrent = null;
     el('studio-result').hidden = true;
@@ -974,6 +1171,23 @@ export function createApp() {
       renderStudioSaved();
       renderStudioWallGrid(false);
       showScreen('studio');
+    } else if (action === 'motif-lab') {
+      openMotifLab();
+    } else if (action === 'motif-back') {
+      renderStudioSaved();
+      showScreen('studio');
+    } else if (action === 'motif-undo') {
+      undoMotif();
+    } else if (action === 'motif-redo') {
+      redoMotif();
+    } else if (action === 'motif-clear') {
+      commitMotifPoints([]);
+    } else if (action === 'motif-save') {
+      saveMotif();
+    } else if (action === 'motif-copy') {
+      copyMotifCode();
+    } else if (action === 'motif-import') {
+      importMotif();
     } else if (action === 'studio-wall-undo') {
       undoStudioWalls();
     } else if (action === 'studio-wall-redo') {

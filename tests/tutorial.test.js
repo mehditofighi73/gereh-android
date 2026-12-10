@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTutorialLevel, getTutorialStage } from '../src/core/tutorial.js';
 import { normalizeLevel, validateLevel } from '../src/core/level.js';
-import { createState, pressCell, dragTo, endStroke } from '../src/core/state.js';
+import { createState, pressCell, dragTo, endStroke, undo } from '../src/core/state.js';
 import { checkSolved } from '../src/core/validate.js';
 
 test('tutorial board is a valid 4x4 two-colour full-coverage puzzle', () => {
@@ -28,4 +28,22 @@ test('tutorial advances only after each matching strand is fully connected', () 
   endStroke(state);
   assert.equal(getTutorialStage(state), 3);
   assert.equal(checkSolved(state).solved, true);
+});
+
+test('tutorial does not advance for a long strand that misses its matching endpoint', () => {
+  const state = {
+    strands: [[0, 1, 2, 3, 7, 6, 5, 9], []],
+    dotCells: [[0, 4], [8, 12]],
+  };
+  assert.equal(getTutorialStage(state), 1);
+});
+
+test('undoing a completed first strand returns the tutorial to its first stage', () => {
+  const state = createState(normalizeLevel(createTutorialLevel()));
+  pressCell(state, 0);
+  for (const cell of [1, 2, 3, 7, 6, 5, 4]) dragTo(state, cell);
+  endStroke(state);
+  assert.equal(getTutorialStage(state), 2);
+  assert.equal(undo(state), true);
+  assert.equal(getTutorialStage(state), 1);
 });

@@ -1,5 +1,6 @@
 import { generateLevel, WALL_PATTERNS } from './generator.js';
 import { normalizeLevel, validateLevel } from './level.js';
+import { hashString } from './rng.js';
 
 export const STUDIO_CODE_PREFIX = 'G1-';
 export const MAX_STUDIO_CODE_LENGTH = 4096;
@@ -112,6 +113,22 @@ export function validateStudioLevel(raw) {
   }
 }
 
+
+function studioLevelId(level, seed) {
+  const signature = {
+    w: level.w,
+    h: level.h,
+    colors: level.colors,
+    walls: level.walls ?? [],
+    dots: level.dots,
+    solution: level.solution,
+    prefill: level.prefill ?? {},
+    wallPattern: level.wallPattern ?? 'none',
+    seed: seed >>> 0,
+  };
+  return `studio-${(seed >>> 0).toString(16)}-${hashString(JSON.stringify(signature)).toString(16)}`;
+}
+
 function toBase64Url(value) {
   const bytes = new TextEncoder().encode(value);
   let binary = '';
@@ -167,7 +184,7 @@ export function decodeStudioCode(code) {
       ok: true,
       level: {
         ...checked.level,
-        id: `studio-${seed.toString(16)}`,
+        id: studioLevelId(payload, seed),
         chapter: 0,
         name: { fa: 'گرهِ واردشده', en: 'Imported Knot' },
         seed,
@@ -234,7 +251,6 @@ export function createStudioPuzzle(config = {}) {
   if (!generated) return { ok: false, error: 'ساخت این ترکیب در زمان مجاز ممکن نشد؛ اندازه یا تعداد رنگ‌ها را کمتر کن.' };
 
   const level = {
-    id: `studio-${(seed || 1).toString(16)}`,
     chapter: 0,
     name: { fa: 'گرهِ استودیو', en: 'Studio Knot' },
     colors,
@@ -242,6 +258,7 @@ export function createStudioPuzzle(config = {}) {
     seed: seed || 1,
     ...generated,
   };
+  level.id = studioLevelId(level, seed || 1);
   const checked = validateStudioLevel(level);
   if (!checked.valid) return { ok: false, error: 'معمای تولیدشده از آزمون اعتبارسنجی عبور نکرد.' };
 

@@ -280,6 +280,7 @@ function cutIntoSegments(path, K, rng, minLens) {
  * @param {string} opts.wallPattern   one of WALL_PATTERNS
  * @param {number[]} opts.prefill     colour indices that start pre-painted
  * @param {number[]} opts.multiDot    colour indices that get a third dot
+ * @param {Array<[number, number]>} opts.walls exact custom obstacle coordinates; when supplied, parity is validated without moving walls
  */
 export function generateLevel(opts) {
   const { w, h, colors, wallPattern = 'none', seed = 1, budgetMs = 500 } = opts;
@@ -288,9 +289,10 @@ export function generateLevel(opts) {
   const multiDot = new Set(opts.multiDot || []);
   const deadline = Date.now() + budgetMs;
 
-  for (let wallTry = 0; wallTry < 12; wallTry++) {
+  const wallTryLimit = Array.isArray(opts.walls) ? 1 : 12;
+  for (let wallTry = 0; wallTry < wallTryLimit; wallTry++) {
     if (Date.now() > deadline) return null;
-    const wallCells = makeWalls(w, h, wallPattern, rng);
+    const wallCells = Array.isArray(opts.walls) ? opts.walls : makeWalls(w, h, wallPattern, rng);
     const wallSet = new Set(wallCells.map(([x, y]) => cellIndex(w, x, y)));
     let free = freeCells(w, h, wallSet);
 
@@ -312,7 +314,11 @@ export function generateLevel(opts) {
       }
     }
     if (isolated) continue;
-    if (!balanceParity(w, h, wallSet, free)) continue;
+    if (Array.isArray(opts.walls)) {
+      if (Math.abs(parityDiff(w, h, wallSet)) > 1) continue;
+    } else if (!balanceParity(w, h, wallSet, free)) {
+      continue;
+    }
     free = freeCells(w, h, wallSet); // the balancer may have moved a wall
     if (!isConnected(w, h, free, wallSet)) continue;
 

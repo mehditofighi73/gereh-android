@@ -31,6 +31,7 @@ const STRINGS = {
     'studio.backToStudio': 'بازگشت به استودیو',
     'studio.wallCount': '{count} مانع',
     'studio.undoWalls': 'برگشت تغییر مانع‌ها',
+    'studio.wallGrid': 'چیدمان موانع',
     'studio.redoWalls': 'انجام دوباره تغییر مانع‌ها',
     'studio.tooManyWalls': 'تعداد موانع بیش از حد است.',
     'studio.wall.none': 'بدون مانع',
@@ -177,6 +178,7 @@ const STRINGS = {
     'studio.backToStudio': 'Back to Studio',
     'studio.wallCount': '{count} obstacles',
     'studio.undoWalls': 'Undo obstacle edit',
+    'studio.wallGrid': 'Obstacle layout',
     'studio.redoWalls': 'Redo obstacle edit',
     'studio.tooManyWalls': 'Too many obstacles for this board.',
     'studio.wall.none': 'No obstacles',
@@ -336,6 +338,9 @@ export function createI18n(store) {
     });
     root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
       el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+      el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
     });
     const label = document.getElementById('lang-label');
     if (label) label.textContent = lang === 'fa' ? 'EN' : 'فا';

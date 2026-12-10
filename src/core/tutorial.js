@@ -22,11 +22,12 @@ export function createTutorialLevel() {
   };
 }
 
-/** Return the first incomplete lesson stage, or 3 when the exercise is solved. */
+/** Return the first incomplete lesson stage, or 3 only when every tile is covered. */
 export function getTutorialStage(state) {
   if (!state) return 1;
   const firstComplete = state.dotCells[0].every((dot) => state.strands[0].includes(dot));
   const secondComplete = state.dotCells[1].every((dot) => state.strands[1].includes(dot));
-  if (firstComplete && secondComplete) return 3;
+  const boardCovered = state.occupancy && state.occupancy.every((owner) => owner >= 0);
+  if (firstComplete && secondComplete && boardCovered) return 3;
   return firstComplete ? 2 : 1;
 }

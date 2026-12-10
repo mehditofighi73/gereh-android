@@ -1,7 +1,7 @@
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel, makeWalls } from './core/generator.js';
-import { createStudioPuzzle, decodeStudioCode } from './core/studio.js';
+import { createStudioPuzzle, decodeStudioCode, createUndoHistory } from './core/studio.js';
 import { hashString, createRng } from './core/rng.js';
 import {
   createState,
@@ -54,8 +54,7 @@ export function createApp() {
   let studioWalls = new Set();
   let studioGridReady = false;
   let studioWallsEdited = false;
-  let studioWallHistory = [];
-  let studioWallRedo = [];
+  const studioWallHistory = createUndoHistory();
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -530,8 +529,7 @@ export function createApp() {
     if (reset || !studioGridReady) {
       studioWalls = new Set(makeWalls(size, size, pattern, createRng(0x47455245)).map(([x, y]) => `${x},${y}`));
       studioWallsEdited = false;
-      studioWallHistory = [];
-      studioWallRedo = [];
+      studioWallHistory.reset([...studioWalls]);
       studioGridReady = true;
     }
     const grid = el('studio-wall-grid');
@@ -558,17 +556,14 @@ export function createApp() {
       }
     }
     el('studio-wall-count').textContent = t('studio.wallCount', { count: i18n.num(studioWalls.size) });
-    el('studio-wall-undo').disabled = studioWallHistory.length === 0;
-    el('studio-wall-redo').disabled = studioWallRedo.length === 0;
+    el('studio-wall-undo').disabled = !studioWallHistory.canUndo();
+    el('studio-wall-redo').disabled = !studioWallHistory.canRedo();
   }
 
   function undoStudioWalls() {
-    if (!studioWallHistory.length) return;
-    studioWallRedo.push([...studioWalls]);
-    studioWalls = new Set(studioWallHistory.pop());
-    studioWallHistory.push([...studioWalls]);
-    if (studioWallHistory.length > 50) studioWallHistory.shift();
-    studioWallRedo = [];
+    const previous = studioWallHistory.undo();
+    if (!previous) return;
+    studioWalls = new Set(previous);
     studioWallsEdited = true;
     studioCurrent = null;
     el('studio-result').hidden = true;
@@ -576,9 +571,9 @@ export function createApp() {
   }
 
   function redoStudioWalls() {
-    if (!studioWallRedo.length) return;
-    studioWallHistory.push([...studioWalls]);
-    studioWalls = new Set(studioWallRedo.pop());
+    const next = studioWallHistory.redo();
+    if (!next) return;
+    studioWalls = new Set(next);
     studioWallsEdited = true;
     studioCurrent = null;
     el('studio-result').hidden = true;
@@ -668,6 +663,7 @@ export function createApp() {
     }
     if (!studioWallsEdited) {
       studioWalls = new Set(result.level.walls.map(([x, y]) => `${x},${y}`));
+      studioWallHistory.reset([...studioWalls]);
       renderStudioWallGrid(false);
     }
     showStudioResult(result.level, result.code);
@@ -692,8 +688,7 @@ export function createApp() {
     el('studio-size').value = String(decoded.level.w);
     el('studio-walls').value = decoded.level.wallPattern || 'none';
     studioWalls = new Set((decoded.level.walls || []).map(([x, y]) => `${x},${y}`));
-    studioWallHistory = [];
-    studioWallRedo = [];
+    studioWallHistory.reset([...studioWalls]);
     studioWallsEdited = true;
     studioGridReady = true;
     renderStudioWallGrid(false);
@@ -942,15 +937,18 @@ export function createApp() {
     const [x, y] = cell.dataset.studioCell.split(',').map(Number);
     const size = Number(el('studio-size').value);
     const key = `${x},${y}`;
-    if (studioWalls.has(key)) {
-      studioWalls.delete(key);
+    const nextWalls = new Set(studioWalls);
+    if (nextWalls.has(key)) {
+      nextWalls.delete(key);
     } else {
-      if (studioWalls.size >= Math.floor(size * size / 3)) {
+      if (nextWalls.size >= Math.floor(size * size / 3)) {
         studioNotice(t('studio.tooManyWalls'));
         return;
       }
-      studioWalls.add(key);
+      nextWalls.add(key);
     }
+    studioWallHistory.commit([...nextWalls]);
+    studioWalls = nextWalls;
     studioWallsEdited = true;
     studioCurrent = null;
     el('studio-result').hidden = true;

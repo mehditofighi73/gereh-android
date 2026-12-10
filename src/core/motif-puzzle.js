@@ -43,7 +43,7 @@ export function createPuzzleFromMotif(rawMotif, options = {}) {
   const w = Number(options.w ?? 8);
   const h = Number(options.h ?? 8);
   const colors = Number(options.colors ?? 4);
-  const budgetMs = Number(options.budgetMs ?? 250);
+  const budgetMs = Number(options.budgetMs ?? 1200);
   const seed = Number.isInteger(options.seed) ? options.seed >>> 0 : hashString(JSON.stringify(checked.motif));
 
   if (!Number.isInteger(w) || w < 4 || w > 8 || w !== h ||
@@ -68,25 +68,26 @@ export function createPuzzleFromMotif(rawMotif, options = {}) {
   }
 
   const maxPairs = Math.min(7, even.length, odd.length, Math.floor((w * h) / 8));
+  const deadline = Date.now() + budgetMs;
   for (let pairs = maxPairs; pairs >= 1; pairs--) {
+    const remaining = deadline - Date.now();
+    if (remaining < 100) break;
     const selected = [...pickEvenly(even, pairs), ...pickEvenly(odd, pairs)];
-    for (let retry = 0; retry < 2; retry++) {
-      const result = createStudioPuzzle({
-        w, h, colors, wallPattern: 'none',
-        walls: selected,
-        seed: (seed + pairs * 97 + retry * 7919) >>> 0,
-        budgetMs,
-      });
-      if (result.ok) {
-        return {
-          ...result,
-          motif: {
-            symmetry: checked.motif.symmetry,
-            reflect: checked.motif.reflect,
-            obstacleCount: selected.length,
-          },
-        };
-      }
+    const result = createStudioPuzzle({
+      w, h, colors, wallPattern: 'none',
+      walls: selected,
+      seed: (seed + pairs * 97) >>> 0,
+      budgetMs: Math.min(250, remaining),
+    });
+    if (result.ok) {
+      return {
+        ...result,
+        motif: {
+          symmetry: checked.motif.symmetry,
+          reflect: checked.motif.reflect,
+          obstacleCount: selected.length,
+        },
+      };
     }
   }
 

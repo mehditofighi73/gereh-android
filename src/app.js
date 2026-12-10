@@ -804,6 +804,14 @@ export function createApp() {
     renderMotifPreview();
   }
 
+  function addMotifPoint() {
+    if (motifDraft.points.length >= 40) { motifNotice(t('motif.invalid')); return; }
+    const index = motifDraft.points.length + 1;
+    const radius = 0.15 + 0.78 * ((index * 0.61803398875) % 1);
+    const angle = 0.04 + 0.92 * ((index * 0.41421356237) % 1);
+    commitMotifPoints([...motifDraft.points, [Number(radius.toFixed(4)), Number(angle.toFixed(4))]]);
+  }
+
   function restoreMotifPoints(snapshot) {
     if (snapshot === null) return;
     try {
@@ -1115,6 +1123,12 @@ export function createApp() {
   el('motif-reflect').addEventListener('change', () => { motifDraft.reflect = el('motif-reflect').checked; renderMotifPreview(); });
   el('motif-color').addEventListener('change', () => { motifDraft.color = el('motif-color').value; renderMotifPreview(); });
   el('motif-width').addEventListener('input', () => { motifDraft.width = Number(el('motif-width').value); renderMotifPreview(); });
+  el('motif-preview').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      addMotifPoint();
+    }
+  });
   el('motif-preview').addEventListener('click', (event) => {
     if (motifDraft.points.length >= 40) { motifNotice(t('motif.invalid')); return; }
     const rect = el('motif-preview').getBoundingClientRect();
@@ -1176,6 +1190,8 @@ export function createApp() {
     } else if (action === 'motif-back') {
       renderStudioSaved();
       showScreen('studio');
+    } else if (action === 'motif-add-point') {
+      addMotifPoint();
     } else if (action === 'motif-undo') {
       undoMotif();
     } else if (action === 'motif-redo') {

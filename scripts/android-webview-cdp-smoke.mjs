@@ -9,7 +9,7 @@ run(['forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`]);
 
 const targets = await fetch('http://127.0.0.1:9222/json', { signal: AbortSignal.timeout(5000) }).then((r) => r.json());
 console.log('Android WebView CDP targets:', JSON.stringify(targets.map(({type,url,title,id}) => ({type,url,title,id}))));
-const target = targets.find((item) => item.type === 'page' && /https?:\\/\\/localhost/.test(item.url) && item.webSocketDebuggerUrl)
+const target = targets.find((item) => item.type === 'page' && (item.url.startsWith('https://localhost') || item.url.startsWith('http://localhost')) && item.webSocketDebuggerUrl)
   || targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
 if (!target) throw new Error('Android WebView exposed no debuggable page: ' + JSON.stringify(targets));
 console.log('Selected WebView target:', target.url, target.title);

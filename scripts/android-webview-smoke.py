@@ -20,7 +20,8 @@ if Path("capacitor.config.json").exists():
     (OUT / "capacitor.config.json").write_text(Path("capacitor.config.json").read_text(encoding="utf-8"), encoding="utf-8")
 
 def adb(*args, check=True, binary=False):
-    result = subprocess.run(["adb", *args], capture_output=True, text=not binary)
+    print("ADB:", " ".join(args), flush=True)
+    result = subprocess.run(["adb", *args], capture_output=True, text=not binary, timeout=25)
     if check and result.returncode:
         raise RuntimeError(f"adb {' '.join(args)} failed: {result.stderr if not binary else result.returncode}")
     return result.stdout
@@ -36,7 +37,7 @@ time.sleep(10)
 adb("shell", "uiautomator", "dump", "/sdcard/gereh-window.xml", check=False)
 ui = adb("exec-out", "cat", "/sdcard/gereh-window.xml", check=False)
 (OUT / "ui-hierarchy.xml").write_text(ui or "", encoding="utf-8")
-shot = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True)
+shot = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=25)
 if shot.returncode == 0 and shot.stdout:
     (OUT / "android-home.png").write_bytes(shot.stdout)
 

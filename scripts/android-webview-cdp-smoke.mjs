@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
+import { writeFile, mkdir } from 'node:fs/promises';
 
 const run = (args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 10000 }).trim();
 const hardStop = setTimeout(() => { console.error('CDP smoke hard timeout'); process.exit(2); }, 45000);
@@ -7,62 +7,111 @@ const pid = run(['shell', 'pidof', '-s', 'app.gereh.puzzle']);
 if (!pid) throw new Error('Could not find the running Gereh Android process.');
 run(['forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`]);
 
-console.log('CDP: connecting to Android WebView...');
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 5000 });
-console.log('CDP: connected.');
-try {
-  const pages = browser.contexts().flatMap((context) => context.pages());
-  if (!pages.length) throw new Error('Android WebView exposed no debuggable page.');
-  const page = pages[0];
-  page.setDefaultTimeout(7000);
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.stack || error.message));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+const targets = await fetch('http://127.0.0.1:9222/json').then((r) => r.json());
+const target = targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+if (!target) throw new Error('Android WebView exposed no debuggable page: ' + JSON.stringify(targets));
 
-  const snapshot = await page.evaluate(() => ({
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('WebView CDP socket open timed out.')), 5000);
+  ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+  ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('WebView CDP socket failed to open.')); }, { once: true });
+});
+
+let nextId = 0;
+const pending = new Map();
+const runtimeErrors = [];
+ws.addEventListener('message', (event) => {
+  const message = JSON.parse(event.data);
+  if (message.method === 'Runtime.exceptionThrown') runtimeErrors.push(message.params.exceptionDetails.text);
+  if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+    runtimeErrors.push(message.params.args.map((arg) => arg.value || arg.description || '').join(' '));
+  }
+  if (message.id && pending.has(message.id)) {
+    const item = pending.get(message.id);
+    pending.delete(message.id);
+    clearTimeout(item.timer);
+    if (message.error) item.reject(new Error(message.error.message));
+    else item.resolve(message.result || {});
+  }
+});
+
+function send(method, params = {}) {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, 5000);
+    pending.set(id, { resolve, reject, timer });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const response = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (response.exceptionDetails) throw new Error(response.exceptionDetails.text);
+  return response.result?.value;
+}
+async function tap(selector) {
+  const point = await evaluate(`(() => { const e=document.querySelector(${JSON.stringify(selector)}); if(!e) return null; const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  if (!point) throw new Error('Android WebView could not find tappable element: ' + selector);
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: point.x, y: point.y, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+}
+async function screenshot(name) {
+  const result = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  await mkdir('artifacts/android-webview', { recursive: true });
+  await writeFile(`artifacts/android-webview/${name}`, Buffer.from(result.data, 'base64'));
+}
+
+try {
+  await send('Runtime.enable');
+  await send('Page.enable');
+  const snapshot = await evaluate(`(() => ({
     url: location.href,
     readyState: document.readyState,
     title: document.title,
-    hasDocumentElement: Boolean(document.documentElement),
-    hasHead: Boolean(document.head),
-    hasBody: Boolean(document.body),
-    bodyText: document.body?.innerText?.slice(0, 1000) || '',
-    appRoot: document.querySelector('#app')?.innerText?.slice(0, 1000) || '',
-    appBooted: Boolean(window.__gereh),
+    hasDocumentElement: !!document.documentElement,
+    hasHead: !!document.head,
+    hasBody: !!document.body,
+    bodyText: document.body?.innerText?.slice(0,1000) || '',
+    appRoot: document.querySelector('#app')?.innerText?.slice(0,1000) || '',
+    appBooted: !!window.__gereh,
     bootStatus: window.__gerehBootStatus || null,
-    bootError: window.__gerehBootError || null,
+    bootError: window.__gerehBootError || window.__gerehRuntimeError || null,
     activeScreen: document.querySelector('.screen.is-active')?.getAttribute('data-screen') || null,
-    scriptSources: [...document.scripts].map((item) => item.src),
-    styleSheets: document.styleSheets.length,
-  }));
+    scriptSources: [...document.scripts].map(x => x.src),
+    styleSheets: document.styleSheets.length
+  }))()`);
   console.log('=== Android WebView DOM snapshot ===');
   console.log(JSON.stringify(snapshot, null, 2));
-  console.log('CDP: initial DOM snapshot captured.');
+  await screenshot('cdp-initial.png');
 
   if (!snapshot.hasDocumentElement || !snapshot.hasBody) throw new Error('WebView document did not commit.');
   if (!snapshot.appBooted) throw new Error('Gereh app JavaScript did not initialize in Android WebView.');
   if (snapshot.activeScreen !== 'menu') throw new Error(`Unexpected initial screen: ${snapshot.activeScreen}`);
 
-  await page.locator('[data-action="levels"]').click();
-  if (await page.locator('.screen.is-active').getAttribute('data-screen') !== 'levels') {
-    throw new Error('Android WebView levels button did not respond.');
-  }
-  await page.locator('.screen.is-active [data-action="back-to-menu"]').click();
-  await page.locator('[data-action="play"]').click();
-  if (await page.locator('.screen.is-active').getAttribute('data-screen') !== 'game') {
-    throw new Error('Android WebView play button did not respond.');
-  }
-  console.log('CDP: game screen reached.');
-  await page.locator('[data-action="back-to-levels"]').click();
-  await page.locator('.screen.is-active [data-action="back-to-menu"]').click();
-  await page.locator('#btn-settings').click();
-  if (await page.locator('#modal').isHidden()) throw new Error('Android WebView settings button did not open.');
-  await page.locator('.modal__close').click();
-  if (!(await page.locator('#modal').isHidden())) throw new Error('Android WebView modal close did not work.');
+  await tap('[data-action="levels"]');
+  let active = await evaluate("document.querySelector('.screen.is-active')?.getAttribute('data-screen')");
+  if (active !== 'levels') throw new Error('Android WebView levels button did not respond: ' + active);
+  await tap('.screen.is-active [data-action="back-to-menu"]');
+  await tap('[data-action="play"]');
+  active = await evaluate("document.querySelector('.screen.is-active')?.getAttribute('data-screen')");
+  if (active !== 'game') throw new Error('Android WebView play button did not respond: ' + active);
+  await screenshot('cdp-game.png');
+  await tap('[data-action="back-to-levels"]');
+  await tap('.screen.is-active [data-action="back-to-menu"]');
+  await tap('#btn-settings');
+  const modalOpen = await evaluate("!document.querySelector('#modal').hidden");
+  if (!modalOpen) throw new Error('Android WebView settings button did not open.');
+  await tap('.modal__close');
+  const modalClosed = await evaluate("document.querySelector('#modal').hidden");
+  if (!modalClosed) throw new Error('Android WebView modal close did not work.');
 
-  if (errors.length) throw new Error('Android WebView JavaScript errors:\\n' + errors.join('\\n'));
+  if (runtimeErrors.length) throw new Error('Android WebView JavaScript errors:\\n' + runtimeErrors.join('\\n'));
   console.log('PASS: real Android WebView boot, levels, play, back navigation and settings controls.');
-  clearTimeout(hardStop);
 } finally {
-  await browser.close();
+  clearTimeout(hardStop);
+  ws.close();
 }

@@ -170,6 +170,8 @@ export function createStudioPuzzle(config = {}) {
   const wallPattern = config.wallPattern ?? 'none';
   const seed = Number(config.seed) >>> 0;
   const budgetMs = Number(config.budgetMs ?? 1200);
+  const hasCustomWalls = config.walls !== undefined;
+  let customWalls;
 
   if (!isInt(w, MIN_SIZE, MAX_SIZE) || !isInt(h, MIN_SIZE, MAX_SIZE) ||
       !isInt(colors, MIN_COLORS, MAX_COLORS) || !WALL_PATTERNS.includes(wallPattern) ||
@@ -177,7 +179,41 @@ export function createStudioPuzzle(config = {}) {
     return { ok: false, error: 'تنظیمات معما معتبر نیست.' };
   }
 
-  const generated = generateLevel({ w, h, colors, wallPattern, seed: seed || 1, budgetMs });
+  if (hasCustomWalls) {
+    if (!Array.isArray(config.walls) || config.walls.length > Math.floor(w * h / 3)) {
+      return { ok: false, error: 'تعداد موانع خارج از محدوده است.' };
+    }
+    const seen = new Set();
+    customWalls = [];
+    for (const cell of config.walls) {
+      if (!Array.isArray(cell) || cell.length !== 2 ||
+          !isInt(cell[0], 1, w - 2) || !isInt(cell[1], 1, h - 2)) {
+        return { ok: false, error: 'مانع‌ها باید داخل قاب صفحه باشند.' };
+      }
+      const key = cell[1] * w + cell[0];
+      if (seen.has(key)) return { ok: false, error: 'موانع تکراری هستند.' };
+      seen.add(key);
+      customWalls.push([cell[0], cell[1]]);
+    }
+    if (w * h - customWalls.length < colors * 2) {
+      return { ok: false, error: 'خانهٔ آزاد برای تعداد رنگ‌ها کافی نیست.' };
+    }
+    let parity = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (seen.has(y * w + x)) continue;
+        parity += (x + y) % 2 === 0 ? 1 : -1;
+      }
+    }
+    if (Math.abs(parity) > 1) {
+      return { ok: false, error: 'چیدمان مانع‌ها باید توازن خانه‌های روشن و تیره را حفظ کند.' };
+    }
+  }
+
+  const generated = generateLevel({
+    w, h, colors, wallPattern, seed: seed || 1, budgetMs,
+    ...(hasCustomWalls ? { walls: customWalls } : {}),
+  });
   if (!generated) return { ok: false, error: 'ساخت این ترکیب در زمان مجاز ممکن نشد؛ اندازه یا تعداد رنگ‌ها را کمتر کن.' };
 
   const level = {

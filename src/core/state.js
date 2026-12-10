@@ -1,0 +1,232 @@
+import { areAdjacent } from './grid.js';
+
+/**
+ * Runtime game state.
+ *
+ * A colour's strand is an ordered list of cells. Its first cell is always one
+ * of that colour's dots (the anchor). Strands grow from the tip, and a stroke
+ * always begins on a dot — pressing never mutates anything, so a stray tap can
+ * never destroy a finished line.
+ */
+export function createState(level) {
+  const state = {
+    level,
+    w: level.w,
+    h: level.h,
+    colors: level.colors,
+    walls: level.walls,
+    dots: level.dots,
+    dotCells: level.dotCells,
+    prefill: level.prefill,
+    strands: level.prefill.map((p) => p.slice()),
+    occupancy: new Int16Array(level.w * level.h).fill(-1),
+    history: [],
+    future: [],
+    moves: 0,
+    pending: null,
+    solved: false,
+  };
+  rebuildOccupancy(state);
+  return state;
+}
+
+export function rebuildOccupancy(state) {
+  state.occupancy.fill(-1);
+  for (let c = 0; c < state.colors; c++) {
+    for (const cell of state.strands[c]) state.occupancy[cell] = c;
+  }
+}
+
+export function cloneStrands(strands) {
+  return strands.map((s) => s.slice());
+}
+
+function snapshot(state) {
+  return { strands: cloneStrands(state.strands), moves: state.moves };
+}
+
+function pushHistory(state) {
+  state.history.push(snapshot(state));
+  if (state.history.length > 250) state.history.shift();
+  state.future.length = 0;
+}
+
+export function undo(state) {
+  if (!state.history.length) return false;
+  const snap = state.history.pop();
+  state.future.push(snapshot(state));
+  state.strands = cloneStrands(snap.strands);
+  state.moves = snap.moves;
+  state.pending = null;
+  state.solved = false;
+  rebuildOccupancy(state);
+  return true;
+}
+
+export function redo(state) {
+  if (!state.future.length) return false;
+  const snap = state.future.pop();
+  state.history.push(snapshot(state));
+  state.strands = cloneStrands(snap.strands);
+  state.moves = snap.moves;
+  state.pending = null;
+  state.solved = false;
+  rebuildOccupancy(state);
+  return true;
+}
+
+export function resetStrands(state) {
+  pushHistory(state);
+  state.strands = state.prefill.map((p) => p.slice());
+  state.moves = 0;
+  state.pending = null;
+  state.solved = false;
+  rebuildOccupancy(state);
+}
+
+export function cellOwner(state, cell) {
+  return state.occupancy[cell];
+}
+
+export function missingDots(state, color) {
+  const set = new Set(state.strands[color]);
+  return state.dotCells[color].filter((d) => !set.has(d));
+}
+
+export function isColorComplete(state, color) {
+  return missingDots(state, color).length === 0;
+}
+
+export function colorAtCell(state, cell) {
+  if (state.dots[cell] >= 0) return state.dots[cell];
+  const owner = state.occupancy[cell];
+  return owner >= 0 ? owner : -1;
+}
+
+/**
+ * Press the board. Nothing is mutated yet — the strand is only rewritten once
+ * the player actually drags.
+ */
+export function pressCell(state, cell) {
+  if (cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
+  if (state.walls[cell]) return { ok: false, reason: 'wall' };
+  const color = colorAtCell(state, cell);
+  if (color < 0) return { ok: false, reason: 'empty' };
+  state.pending = { color, cell, started: undefined };
+  return { ok: true, color };
+}
+
+function targetProblem(state, color, cell) {
+  if (state.walls[cell]) return 'wall';
+  const dotOwner = state.dots[cell];
+  if (dotOwner >= 0 && dotOwner !== color) return 'foreign-dot';
+  for (let c = 0; c < state.colors; c++) {
+    if (c === color) continue;
+    if (state.prefill[c] && state.prefill[c].includes(cell)) return 'locked-inlay';
+  }
+  return null;
+}
+
+function applyStart(state, pending) {
+  const { color, cell } = pending;
+  const prefill = state.prefill[color];
+  if (prefill && prefill.length) {
+    state.strands[color] = prefill.slice();
+    return prefill[prefill.length - 1];
+  }
+  const strand = state.strands[color];
+  const j = strand.indexOf(cell);
+  if (j === -1) {
+    // Starting on a dot that is not on the strand yet.
+    state.strands[color] = [cell];
+  } else if (j === 0) {
+    // Already anchored here — a finished line restarts from this dot.
+    if (isColorComplete(state, color)) state.strands[color] = [cell];
+  } else {
+    const isDot = state.dots[cell] === color;
+    if (isDot) {
+      // Grabbed the far dot: redraw the line from this end.
+      state.strands[color] = [cell];
+    } else {
+      // Grabbed the middle of a line: keep the anchored prefix.
+      state.strands[color] = strand.slice(0, j + 1);
+    }
+  }
+  const s = state.strands[color];
+  return s[s.length - 1];
+}
+
+/** Drag to a cell. */
+export function dragTo(state, cell) {
+  const pending = state.pending;
+  if (!pending) return { ok: false, reason: 'no-stroke' };
+  if (cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
+  const color = pending.color;
+
+  if (!pending.started) {
+    // Still on the pressed cell — wait for a real movement.
+    if (cell === pending.cell) return { ok: true, noop: true };
+
+    const prefill = state.prefill[color];
+    const origin = prefill && prefill.length ? prefill[prefill.length - 1] : pending.cell;
+    if (cell !== origin) {
+      if (!areAdjacent(state.w, origin, cell)) return { ok: false, reason: 'not-adjacent' };
+      const problem = targetProblem(state, color, cell);
+      if (problem) return { ok: false, reason: problem };
+    }
+
+    pushHistory(state);
+    applyStart(state, pending);
+    pending.started = true;
+  }
+
+  const strand = state.strands[color];
+  const tip = strand[strand.length - 1];
+
+  if (cell === tip) return { ok: true, noop: true };
+  if (!areAdjacent(state.w, tip, cell)) return { ok: false, reason: 'not-adjacent' };
+  if (state.walls[cell]) return { ok: false, reason: 'wall' };
+
+  const dotOwner = state.dots[cell];
+  if (dotOwner >= 0 && dotOwner !== color) return { ok: false, reason: 'foreign-dot' };
+
+  for (let c = 0; c < state.colors; c++) {
+    if (c === color) continue;
+    if (state.prefill[c] && state.prefill[c].includes(cell)) return { ok: false, reason: 'locked-inlay' };
+  }
+
+  const selfIndex = strand.indexOf(cell);
+  if (selfIndex >= 0) {
+    if (selfIndex === strand.length - 2) {
+      const prefill = state.prefill[color];
+      const next = strand.slice(0, selfIndex + 1);
+      if (prefill && prefill.length && next.length < prefill.length) {
+        return { ok: false, reason: 'locked-inlay' };
+      }
+      state.strands[color] = next;
+      state.moves++;
+      rebuildOccupancy(state);
+      return { ok: true, retrace: true };
+    }
+    return { ok: false, reason: 'self-overlap' };
+  }
+
+  if (isColorComplete(state, color)) return { ok: false, reason: 'complete' };
+
+  const owner = state.occupancy[cell];
+  if (owner >= 0) {
+    const other = state.strands[owner];
+    const k = other.indexOf(cell);
+    if (k <= 0) return { ok: false, reason: 'foreign-dot' };
+    state.strands[owner] = other.slice(0, k);
+  }
+
+  state.strands[color] = strand.concat(cell);
+  state.moves++;
+  rebuildOccupancy(state);
+  return { ok: true };
+}
+
+export function endStroke(state) {
+  state.pending = null;
+}

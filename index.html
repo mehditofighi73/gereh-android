@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>gereh | Persian Geometric Puzzle</title>
+    <meta
+      name="description"
+      content="gereh: پازل هندسی ایرانی با الهام از گره‌چینی. A Persian geometric puzzle inspired by traditional tilework."
+    />
+    <meta name="theme-color" content="#0b1120" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta property="og:title" content="gereh | Persian Geometric Puzzle" />
+    <meta
+      property="og:description"
+      content="پازل هندسی ایرانی با الهام از کاشی‌کاری سنتی — a Persian geometric puzzle inspired by traditional tilework."
+    />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles/main.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header class="topbar">
+        <button class="brand" id="btn-home" type="button" aria-label="menu">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="30" height="30">
+              <path
+                d="M24 3 L32 16 L45 12 L35 24 L45 36 L32 32 L24 45 L16 32 L3 36 L13 24 L3 12 L16 16 Z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linejoin="round"
+              />
+              <circle cx="24" cy="24" r="5.5" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand__text">
+            <strong data-i18n="app.title">گره‌چینی</strong>
+            <small data-i18n="app.subtitle">پازل گره‌های ایرانی</small>
+          </span>
+        </button>
+
+        <nav class="topbar__actions">
+          <button class="icon-btn" id="btn-lang" type="button" data-i18n-title="action.language">
+            <span id="lang-label">EN</span>
+          </button>
+          <button class="icon-btn" id="btn-theme" type="button" data-i18n-title="action.theme">
+            <span id="theme-icon">◐</span>
+          </button>
+          <button class="icon-btn" id="btn-sound" type="button" data-i18n-title="action.sound">
+            <span id="sound-icon">♪</span>
+          </button>
+          <button class="icon-btn" id="btn-settings" type="button" data-i18n-title="action.settings">⚙</button>
+          <button class="icon-btn" id="btn-help" type="button" data-i18n-title="action.help">؟</button>
+        </nav>
+      </header>
+
+      <main class="main" id="main">
+        <!-- ── MENU ─────────────────────────────────────────── -->
+        <section class="screen is-active" data-screen="menu">
+          <div class="hero">
+            <div class="hero__rosette" aria-hidden="true">
+              <svg viewBox="0 0 120 120" width="132" height="132">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                  <path d="M60 6 L74 34 L104 26 L86 50 L114 60 L86 70 L104 94 L74 86 L60 114 L46 86 L16 94 L34 70 L6 60 L34 50 L16 26 L46 34 Z" />
+                  <path d="M60 24 L70 44 L92 40 L80 56 L96 66 L76 70 L82 90 L64 78 L52 96 L52 74 L30 80 L42 62 L26 52 L46 50 L42 30 L58 44 Z" opacity=".55" />
+                  <circle cx="60" cy="60" r="16" />
+                </g>
+              </svg>
+            </div>
+            <h1 class="hero__title" data-i18n="app.title">گره‌چینی</h1>
+            <p class="hero__tagline" data-i18n="app.tagline">
+              گره‌ها را ببند تا کاشی‌کاری کامل شود.
+            </p>
+          </div>
+
+          <div class="menu-grid">
+            <button class="menu-card" type="button" data-action="play">
+              <span class="menu-card__glyph" aria-hidden="true">◆</span>
+              <span class="menu-card__body">
+                <span class="menu-card__title" data-i18n="menu.play">ادامهٔ بازی</span>
+                <span class="menu-card__sub" data-i18n="menu.play.sub">مرحلهٔ بعدی را ادامه بده</span>
+              </span>
+            </button>
+            <button class="menu-card" type="button" data-action="levels">
+              <span class="menu-card__glyph" aria-hidden="true">▦</span>
+              <span class="menu-card__body">
+                <span class="menu-card__title" data-i18n="menu.levels">انتخاب مرحله</span>
+                <span class="menu-card__sub" data-i18n="menu.levels.sub">۵ فصل و ۶۰ مرحله</span>
+              </span>
+            </button>
+            <button class="menu-card" type="button" data-action="daily">
+              <span class="menu-card__glyph" aria-hidden="true">☀</span>
+              <span class="menu-card__body">
+                <span class="menu-card__title" data-i18n="menu.daily">روزنگار</span>
+                <span class="menu-card__sub" data-i18n="menu.daily.sub">هر روز یک گرهِ تازه</span>
+              </span>
+            </button>
+            <button class="menu-card" type="button" data-action="sandbox">
+              <span class="menu-card__glyph" aria-hidden="true">✎</span>
+              <span class="menu-card__body">
+                <span class="menu-card__title" data-i18n="menu.sandbox">میزِ کار</span>
+                <span class="menu-card__sub" data-i18n="menu.sandbox.sub">آزادانه بکش و بازی کن</span>
+              </span>
+            </button>
+          </div>
+
+          <button class="menu-card menu-card--achievement" type="button" data-action="achievements">
+            <span class="menu-card__glyph" aria-hidden="true">🏅</span>
+            <span class="menu-card__body">
+              <span class="menu-card__title" data-i18n="menu.achievements">دستاوردها</span>
+              <span class="menu-card__sub" data-i18n="menu.achievements.sub">نشان‌ها و امتیاز تجربه</span>
+            </span>
+            <span class="menu-card__xp" id="menu-xp">۰ XP</span>
+          </button>
+          <div class="menu-stats" id="menu-stats"></div>
+        <div class="app-version" id="app-version"></div>
+        </section>
+
+        <!-- ── LEVELS ───────────────────────────────────────── -->
+        <section class="screen" data-screen="levels">
+          <div class="levels__head">
+            <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+            <h2 data-i18n="levels.title">انتخاب مرحله</h2>
+          </div>
+          <div class="chapter-tabs" id="chapter-tabs" role="tablist"></div>
+          <div class="chapter-note" id="chapter-note"></div>
+          <div class="level-grid" id="level-grid"></div>
+        </section>
+
+        <!-- ── GAME ─────────────────────────────────────────── -->
+        <section class="screen" data-screen="game">
+          <div class="game">
+            <div class="game__hud">
+              <button class="icon-btn" type="button" data-action="back-to-levels" aria-label="back">→</button>
+              <div class="game__title">
+                <strong id="game-name">—</strong>
+                <small id="game-meta">—</small>
+              </div>
+              <div class="game__counters">
+                <span class="counter" id="game-time">۰:۰۰</span>
+                <span class="counter" id="game-moves">۰</span>
+              </div>
+            </div>
+
+            <div class="board" id="board-wrap">
+              <canvas id="board" aria-label="board" role="img"></canvas>
+              <div class="board__toast" id="board-toast" hidden></div>
+            </div>
+
+            <div class="game__bar">
+              <button class="tool" type="button" data-action="undo" data-i18n-title="action.undo">
+                <span aria-hidden="true">↶</span>
+              </button>
+              <button class="tool" type="button" data-action="redo" data-i18n-title="action.redo">
+                <span aria-hidden="true">↷</span>
+              </button>
+              <button class="tool" type="button" data-action="hint" data-i18n-title="action.hint">
+                <span aria-hidden="true">✦</span>
+              </button>
+              <button class="tool" type="button" data-action="reset" data-i18n-title="action.reset">
+                <span aria-hidden="true">⟲</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="modal" id="modal" hidden>
+      <div class="modal__scrim" data-close></div>
+      <div class="modal__panel" role="dialog" aria-modal="true">
+        <button class="modal__close icon-btn" type="button" data-close aria-label="close">✕</button>
+        <div class="modal__body" id="modal-body"></div>
+      </div>
+    </div>
+
+    <input id="backup-file" type="file" accept="application/json,.json" hidden />
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

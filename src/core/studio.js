@@ -194,6 +194,7 @@ export function createStudioPuzzle(config = {}) {
       !isInt(budgetMs, 100, 5000)) {
     return { ok: false, error: 'تنظیمات معما معتبر نیست.' };
   }
+  if (w !== h) return { ok: false, error: 'استودیو فعلاً صفحهٔ مربعی می‌سازد.' };
 
   if (hasCustomWalls) {
     if (!Array.isArray(config.walls) || config.walls.length > Math.floor(w * h / 3)) {

@@ -1,12 +1,15 @@
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 
-const run = (args) => execFileSync('adb', args, { encoding: 'utf8' }).trim();
+const run = (args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 10000 }).trim();
+const hardStop = setTimeout(() => { console.error('CDP smoke hard timeout'); process.exit(2); }, 45000);
 const pid = run(['shell', 'pidof', '-s', 'app.gereh.puzzle']);
 if (!pid) throw new Error('Could not find the running Gereh Android process.');
 run(['forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`]);
 
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 15000 });
+console.log('CDP: connecting to Android WebView...');
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 5000 });
+console.log('CDP: connected.');
 try {
   const pages = browser.contexts().flatMap((context) => context.pages());
   if (!pages.length) throw new Error('Android WebView exposed no debuggable page.');
@@ -34,7 +37,7 @@ try {
   }));
   console.log('=== Android WebView DOM snapshot ===');
   console.log(JSON.stringify(snapshot, null, 2));
-  await page.screenshot({ path: 'artifacts/android-webview/cdp-initial.png', fullPage: true });
+  console.log('CDP: initial DOM snapshot captured.');
 
   if (!snapshot.hasDocumentElement || !snapshot.hasBody) throw new Error('WebView document did not commit.');
   if (!snapshot.appBooted) throw new Error('Gereh app JavaScript did not initialize in Android WebView.');
@@ -49,7 +52,7 @@ try {
   if (await page.locator('.screen.is-active').getAttribute('data-screen') !== 'game') {
     throw new Error('Android WebView play button did not respond.');
   }
-  await page.screenshot({ path: 'artifacts/android-webview/cdp-game.png', fullPage: true });
+  console.log('CDP: game screen reached.');
   await page.locator('[data-action="back-to-levels"]').click();
   await page.locator('.screen.is-active [data-action="back-to-menu"]').click();
   await page.locator('#btn-settings').click();
@@ -59,6 +62,7 @@ try {
 
   if (errors.length) throw new Error('Android WebView JavaScript errors:\\n' + errors.join('\\n'));
   console.log('PASS: real Android WebView boot, levels, play, back navigation and settings controls.');
+  clearTimeout(hardStop);
 } finally {
   await browser.close();
 }

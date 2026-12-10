@@ -10,6 +10,7 @@ if (!gradle.includes('signingConfigs.release')) {
   const signingBlock = `signingConfigs {
         release {
             storeFile file(System.getenv('GEREH_KEYSTORE_FILE'))
+            storeType "PKCS12"
             storePassword System.getenv('GEREH_KEYSTORE_PASSWORD')
             keyAlias System.getenv('GEREH_KEY_ALIAS')
             keyPassword System.getenv('GEREH_KEY_PASSWORD')

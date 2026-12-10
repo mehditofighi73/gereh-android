@@ -49,7 +49,9 @@ try {
   if (!(await page.locator('#modal').isHidden())) throw new Error('Modal close button did not close help.');
 
   await page.locator('[data-action="daily"]').tap();
-  if (await active() !== 'daily') throw new Error('Daily button failed.');
+  if (await active() !== 'game') throw new Error('Daily challenge button did not open a game.');
+  await page.locator('[data-action="back-to-levels"]').tap();
+  if (await active() !== 'levels') throw new Error('Daily back navigation failed.');
   await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();
 
   await page.locator('[data-action="sandbox"]').tap();

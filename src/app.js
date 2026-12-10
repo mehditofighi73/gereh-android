@@ -633,7 +633,13 @@ export function createApp() {
       remove.type = 'button';
       remove.className = 'btn btn--ghost';
       remove.textContent = t('studio.removeSaved');
-      remove.addEventListener('click', () => { store.removeStudioLevel(entry.id); renderStudioSaved(); });
+      remove.addEventListener('click', () => {
+        if (store.removeStudioLevel(entry.id)) {
+          renderStudioSaved();
+        } else {
+          studioNotice(t('studio.removeError'));
+        }
+      });
       actions.append(play, remove);
       row.append(body, actions);
       list.appendChild(row);

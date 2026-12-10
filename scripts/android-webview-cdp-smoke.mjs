@@ -124,7 +124,28 @@ try {
       context2d: !!ctx,
       centerPixel: pixel,
       canvasDisplay: canvas ? getComputedStyle(canvas).display : null,
-      canvasVisibility: canvas ? getComputedStyle(canvas).visibility : null
+      canvasVisibility: canvas ? getComputedStyle(canvas).visibility : null,
+      canvasOpacity: canvas ? getComputedStyle(canvas).opacity : null,
+      canvasZIndex: canvas ? getComputedStyle(canvas).zIndex : null,
+      canvasPointerEvents: canvas ? getComputedStyle(canvas).pointerEvents : null,
+      level: window.__gereh?.level ? {
+        id: window.__gereh.level.id,
+        name: window.__gereh.level.name,
+        w: window.__gereh.level.w,
+        h: window.__gereh.level.h,
+        dots: window.__gereh.level.dots,
+        walls: window.__gereh.level.walls
+      } : null,
+      state: window.__gereh?.state ? {
+        colors: window.__gereh.state.colors,
+        dotCells: window.__gereh.state.dotCells,
+        strands: window.__gereh.state.strands,
+        walls: window.__gereh.state.walls,
+        occupancy: window.__gereh.state.occupancy
+      } : null,
+      rendererLayout: window.__gereh?.renderer?.layout || null,
+      visibilityState: document.visibilityState,
+      rafType: typeof requestAnimationFrame
     };
   })()`);
   console.log('=== Android WebView canvas diagnostics ===');

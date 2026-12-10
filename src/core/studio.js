@@ -32,6 +32,7 @@ export function validateStudioLevel(raw) {
   if (!isInt(w, MIN_SIZE, MAX_SIZE) || !isInt(h, MIN_SIZE, MAX_SIZE)) {
     return { valid: false, errors: ['Board dimensions must be between 4 and 8.'] };
   }
+  if (w !== h) return { valid: false, errors: ['Studio share codes currently require a square board.'] };
   if (!isInt(colors, MIN_COLORS, MAX_COLORS)) {
     return { valid: false, errors: ['Colour count must be between 2 and 6.'] };
   }

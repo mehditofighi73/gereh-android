@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPuzzleFromMotif } from '../src/core/motif-puzzle.js';
 import { validateStudioLevel, decodeStudioCode } from '../src/core/studio.js';
+import { scorePuzzleQuality } from '../src/core/puzzle-quality.js';
 
 const sample = {
   schema: 1,
@@ -20,6 +21,9 @@ test('a valid radial motif projects into a validated playable Studio puzzle', ()
   assert.equal(result.level.h, 8);
   assert.ok(result.level.walls.length > 0);
   assert.equal(decodeStudioCode(result.code).ok, true);
+  assert.ok(result.quality.score >= 0 && result.quality.score <= 100);
+  assert.ok(['excellent', 'good', 'playable'].includes(result.quality.label));
+  assert.ok(result.quality.attempts >= 1);
 });
 
 test('motif projection is deterministic for the same motif and seed', () => {
@@ -35,4 +39,19 @@ test('motif projection is deterministic for the same motif and seed', () => {
 test('motif projection rejects invalid geometry and unsupported board settings', () => {
   assert.equal(createPuzzleFromMotif({ ...sample, symmetry: 7 }).ok, false);
   assert.equal(createPuzzleFromMotif(sample, { w: 9, h: 9 }).ok, false);
+});
+
+test('puzzle quality scoring is deterministic and bounded', () => {
+  const fixture = {
+    w: 4, h: 4, walls: [[1, 1], [2, 2]],
+    solution: [
+      [[0, 0], [1, 0], [2, 0], [3, 0]],
+      [[0, 1], [0, 2], [0, 3], [1, 3]],
+    ],
+  };
+  const first = scorePuzzleQuality(fixture);
+  const second = scorePuzzleQuality(fixture);
+  assert.equal(first, second);
+  assert.ok(Number.isInteger(first));
+  assert.ok(first >= 0 && first <= 100);
 });

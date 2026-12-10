@@ -93,6 +93,7 @@ export function createApp() {
   }
 
   modal.querySelector('.modal__scrim').addEventListener('click', closeModal);
+  modal.querySelector('.modal__close').addEventListener('click', closeModal);
 
   /* ── menu ────────────────────────────────────────── */
   function renderMenu() {

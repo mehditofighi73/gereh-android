@@ -70,3 +70,13 @@ A task is complete only after its tests have run successfully in CI and the rele
 - Documented that the radial-to-square-grid mapping is approximate and that invalid layouts are rejected rather than silently altered into an unrelated puzzle.
 - CI run #103 passed: 32/32 tests, dependency audit, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
 - Remaining: manual QA on Android hardware; inspect visual quality of projected obstacle patterns; final integration with PR #1; release preparation and signed APK build. No merge or release performed.
+
+
+## Puzzle quality selection — 2026-12-10
+
+- Added `src/core/puzzle-quality.js` with a deterministic 0–100 heuristic score based on strand-length balance, endpoint separation, path turns, approximate rotational balance, and obstacle spacing.
+- Motif conversion now evaluates a bounded set of deterministic candidate seeds and keeps the highest-scoring valid puzzle rather than accepting the first valid candidate.
+- The result reports a qualitative tier (excellent/good/playable), numeric score, and number of candidates attempted. The Studio result view displays the score in Persian and English.
+- The score is a quality heuristic only; solvability remains independently established by the existing generator and structural validation.
+- CI run #117 passed: 33/33 tests, dependency audit, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
+- Remaining: manual QA on Android hardware; tune scoring against real play sessions; integrate with the foundation PR; release preparation and signed APK build. No merge or release performed.

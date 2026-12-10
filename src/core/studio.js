@@ -36,7 +36,22 @@ export function validateStudioLevel(raw) {
     return { valid: false, errors: ['Colour count must be between 2 and 6.'] };
   }
 
-  errors.push(...validateCoordinates(raw.walls ?? [], 2, w, h, 'walls', w * h));
+  const wallCells = raw.walls ?? [];
+  errors.push(...validateCoordinates(wallCells, 2, w, h, 'walls', w * h));
+  if (Array.isArray(wallCells)) {
+    const seenWalls = new Set();
+    for (const wall of wallCells) {
+      if (!Array.isArray(wall) || wall.length !== 2 ||
+          !isInt(wall[0], 0, w - 1) || !isInt(wall[1], 0, h - 1)) continue;
+      const [x, y] = wall;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+        errors.push('walls: frame cells must remain open');
+      }
+      const key = y * w + x;
+      if (seenWalls.has(key)) errors.push('walls: duplicate cell');
+      seenWalls.add(key);
+    }
+  }
   if (!Array.isArray(raw.dots) || raw.dots.length > w * h) {
     errors.push('dots: invalid list');
   } else {

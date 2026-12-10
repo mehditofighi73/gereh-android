@@ -52,7 +52,7 @@ relevant = [line for line in log.splitlines() if re.search(
 )]
 print("\n".join(relevant[-120:]) or "No matching WebView/runtime errors in logcat.")
 
-fatal = re.search(r"FATAL EXCEPTION|Uncaught (?:TypeError|ReferenceError|SyntaxError)|Gereh runtime", log, re.I)
+fatal = re.search(r"FATAL EXCEPTION|Uncaught (?:TypeError|ReferenceError|SyntaxError)|Gereh runtime|Response body is already used", log, re.I)
 if fatal:
     raise SystemExit("Android WebView runtime error detected; inspect artifacts/android-webview/logcat.txt")
 

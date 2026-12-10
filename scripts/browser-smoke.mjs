@@ -53,8 +53,33 @@ try {
   await page.locator('.modal__close').tap();
   if (!(await page.locator('#modal').isHidden())) throw new Error('Modal close button did not close the modal.');
 
+  await page.locator('[data-action="daily"]').tap();
+  if (await activeScreen() !== 'daily') throw new Error('Daily archive button did not open the daily screen.');
+  await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();
+
+  await page.locator('[data-action="studio"]').tap();
+  if (await activeScreen() !== 'studio') throw new Error('Studio button did not open the studio screen.');
+  await page.locator('[data-action="motif-lab"]').tap();
+  if (await activeScreen() !== 'motif') throw new Error('Motif Lab button did not open the motif screen.');
+  await page.locator('[data-action="motif-add-point"]').tap();
+  if (!((await page.locator('#motif-point-count').innerText()).trim())) throw new Error('Motif point counter did not update.');
+  await page.locator('[data-action="motif-back"]').tap();
+  if (await activeScreen() !== 'studio') throw new Error('Motif back button did not return to Studio.');
+  await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();
+
+  await page.locator('[data-action="tutorial"]').tap();
+  if (await activeScreen() !== 'game') throw new Error('Tutorial button did not open the tutorial game.');
+  if (await page.locator('#tutorial-coach').isHidden()) throw new Error('Tutorial coach did not appear.');
+  await page.locator('[data-action="tutorial-skip"]').tap();
+  if (await activeScreen() !== 'menu') throw new Error('Tutorial skip button did not return to the menu.');
+
+  await page.locator('[data-action="achievements"]').tap();
+  if (await page.locator('#modal').isHidden()) throw new Error('Achievements button did not open its modal.');
+  await page.locator('.modal__close').tap();
+  if (!(await page.locator('#modal').isHidden())) throw new Error('Achievements modal close button did not work.');
+
   if (pageErrors.length) throw new Error('Browser runtime errors:\n' + pageErrors.join('\n'));
-  console.log('Browser smoke passed: boot, menu, levels, play, canvas, back navigation, settings modal.');
+  console.log('Browser smoke passed: boot, navigation, gameplay, daily, studio, motif editing, tutorial, achievements, and modal controls.');
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');

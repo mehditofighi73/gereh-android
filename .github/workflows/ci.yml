@@ -18,3 +18,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Verify offline web shell
+        run: test -f dist/manifest.webmanifest && test -f dist/assets/icon.svg && test -f dist/sw.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npx cap add android
+      - run: npx cap sync android

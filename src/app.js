@@ -5,6 +5,7 @@ import { createStudioPuzzle, decodeStudioCode, createUndoHistory } from './core/
 import { expandMotif, encodeMotifCode, decodeMotifCode } from './core/motif.js';
 import { createPuzzleFromMotif } from './core/motif-puzzle.js';
 import { getDailyKey, getDailyKeyOffset, createDailyLevel } from './core/daily.js';
+import { createTutorialLevel, getTutorialStage } from './core/tutorial.js';
 import { hashString, createRng } from './core/rng.js';
 import {
   createState,
@@ -43,6 +44,7 @@ export function createApp() {
   let state = null;
   let mode = 'campaign';
   let activeDailyKey = null;
+  let tutorialStage = 1;
   let levelIndex = 0;
   let raf = null;
   let lastFrame = 0;
@@ -65,6 +67,27 @@ export function createApp() {
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
+
+  function renderTutorialCoach() {
+    const panel = el('tutorial-coach');
+    if (!panel) return;
+    panel.hidden = mode !== 'tutorial';
+    if (mode !== 'tutorial') return;
+    const stage = Math.max(1, Math.min(3, tutorialStage));
+    el('tutorial-progress').textContent = t('tutorial.progress', { current: i18n.num(stage), total: i18n.num(3) });
+    el('tutorial-title').textContent = t(`tutorial.step${stage}.title`);
+    el('tutorial-copy').textContent = t(`tutorial.step${stage}.body`);
+    panel.dataset.stage = String(stage);
+  }
+
+  function syncTutorialStage() {
+    if (mode !== 'tutorial' || !state) return;
+    const next = getTutorialStage(state);
+    if (next !== tutorialStage) {
+      tutorialStage = next;
+      renderTutorialCoach();
+    }
+  }
 
   function showScreen(name) {
     document.querySelectorAll('.screen').forEach((s) => {
@@ -180,6 +203,7 @@ export function createApp() {
     levelIndex = index;
     mode = kind;
     if (kind !== 'daily') activeDailyKey = null;
+    tutorialStage = 1;
     level = normalizeLevel(def);
     state = createState(level);
     won = false;
@@ -193,6 +217,7 @@ export function createApp() {
     el('game-meta').textContent = chapterName
       ? `${chapterName} · ${t('game.colours', { n: i18n.num(level.colors) })}`
       : t('game.colours', { n: i18n.num(level.colors) });
+    renderTutorialCoach();
     updateHud();
     showScreen('game');
     resizeBoard();
@@ -305,6 +330,7 @@ export function createApp() {
 
   function afterMove() {
     if (!state) return;
+    syncTutorialStage();
     const result = checkSolved(state);
     if (result.solved && !won) {
       win();
@@ -353,6 +379,8 @@ export function createApp() {
       const better = !prev || elapsed < prev.time;
       store.recordDaily(key, { done: true, time: better ? elapsed : prev.time, moves: state.moves });
       newBest = better;
+    } else if (mode === 'tutorial') {
+      store.setSetting('tutorialSeen', true);
     }
 
     const prevResult = mode === 'campaign' && def ? store.levelResult(def.id) : null;
@@ -387,6 +415,9 @@ export function createApp() {
         if (mode === 'studio') {
           renderStudioSaved();
           showScreen('studio');
+        } else if (mode === 'tutorial') {
+          renderMenu();
+          showScreen('menu');
         } else if (mode === 'daily') {
           openDailyHub();
         } else {
@@ -419,6 +450,8 @@ export function createApp() {
     hint = null;
     elapsed = 0;
     startedAt = 0;
+    tutorialStage = 1;
+    renderTutorialCoach();
     updateHud();
   }
 
@@ -427,6 +460,7 @@ export function createApp() {
     if (!state) return;
     if (undo(state)) {
       audio.undo();
+      syncTutorialStage();
       updateHud();
     }
   }
@@ -435,6 +469,7 @@ export function createApp() {
     if (!state) return;
     if (redo(state)) {
       audio.place(3);
+      syncTutorialStage();
       updateHud();
     }
   }
@@ -445,6 +480,8 @@ export function createApp() {
     startedAt = 0;
     elapsed = 0;
     won = false;
+    tutorialStage = 1;
+    renderTutorialCoach();
     audio.undo();
     updateHud();
   }
@@ -1104,6 +1141,7 @@ export function createApp() {
             renderMenu();
             renderLevels(currentChapter);
             if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
+            renderTutorialCoach();
           } else if (kind === 'theme') {
             store.setSetting('theme', value);
             applyTheme();
@@ -1166,6 +1204,7 @@ export function createApp() {
     renderMenu();
     renderLevels(currentChapter);
     if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
+    renderTutorialCoach();
     updateSoundIcon();
     if (document.querySelector('[data-screen="daily"]').classList.contains('is-active')) {
       renderDailyHub();
@@ -1347,6 +1386,12 @@ export function createApp() {
       shareStudioCode();
     } else if (action === 'studio-import') {
       importStudioPuzzle();
+    } else if (action === 'tutorial') {
+      startLevel(-1, 'tutorial', createTutorialLevel());
+    } else if (action === 'tutorial-skip') {
+      store.setSetting('tutorialSeen', true);
+      renderMenu();
+      showScreen('menu');
     } else if (action === 'play') {
       startLevel(nextLevelIndex(), 'campaign');
     } else if (action === 'levels') {
@@ -1364,6 +1409,7 @@ export function createApp() {
     } else if (action === 'back-to-levels') {
       if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
       else if (mode === 'daily') { openDailyHub(); }
+      else if (mode === 'tutorial') { renderMenu(); showScreen('menu'); }
       else { renderLevels(); showScreen('levels'); }
     } else if (action === 'undo') {
       doUndo();
@@ -1384,6 +1430,7 @@ export function createApp() {
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
       if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
       else if (mode === 'daily') { openDailyHub(); }
+      else if (mode === 'tutorial') { renderMenu(); showScreen('menu'); }
       else { renderLevels(); showScreen('levels'); }
       return true;
     }

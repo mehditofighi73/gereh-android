@@ -290,7 +290,7 @@ export function generateLevel(opts) {
 
   for (let wallTry = 0; wallTry < 12; wallTry++) {
     if (Date.now() > deadline) return null;
-    const wallCells = makeWalls(w, h, wallPattern, rng);
+    const wallCells = Array.isArray(opts.walls) ? opts.walls : makeWalls(w, h, wallPattern, rng);
     const wallSet = new Set(wallCells.map(([x, y]) => cellIndex(w, x, y)));
     let free = freeCells(w, h, wallSet);
 
@@ -312,7 +312,11 @@ export function generateLevel(opts) {
       }
     }
     if (isolated) continue;
-    if (!balanceParity(w, h, wallSet, free)) continue;
+    if (Array.isArray(opts.walls)) {
+      if (Math.abs(parityDiff(w, h, wallSet)) > 1) continue;
+    } else if (!balanceParity(w, h, wallSet, free)) {
+      continue;
+    }
     free = freeCells(w, h, wallSet); // the balancer may have moved a wall
     if (!isConnected(w, h, free, wallSet)) continue;
 

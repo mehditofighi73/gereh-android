@@ -151,6 +151,10 @@ try {
   console.log('=== Android WebView canvas diagnostics ===');
   console.log(JSON.stringify(canvasState, null, 2));
   await screenshot('cdp-game.png');
+  const androidGameShot = execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 10000 });
+  await mkdir('artifacts/android-webview', { recursive: true });
+  await writeFile('artifacts/android-webview/android-game.png', androidGameShot);
+  console.log('Captured the real Android emulator screen while the game was active.');
   if (!canvasState.canvasExists || !canvasState.context2d || canvasState.canvasWidth < 100 || canvasState.canvasHeight < 100) {
     throw new Error('Android WebView game canvas did not initialize correctly.');
   }

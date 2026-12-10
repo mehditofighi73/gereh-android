@@ -1,0 +1,49 @@
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+OUT = Path("artifacts/android-webview")
+OUT.mkdir(parents=True, exist_ok=True)
+
+def adb(*args, check=True, binary=False):
+    result = subprocess.run(["adb", *args], capture_output=True, text=not binary)
+    if check and result.returncode:
+        raise RuntimeError(f"adb {' '.join(args)} failed: {result.stderr if not binary else result.returncode}")
+    return result.stdout
+
+adb("wait-for-device")
+adb("logcat", "-c", check=False)
+adb("install", "-r", "android/app/build/outputs/apk/debug/app-debug.apk")
+adb("shell", "am", "force-stop", "app.gereh.puzzle", check=False)
+adb("shell", "monkey", "-p", "app.gereh.puzzle", "1")
+time.sleep(10)
+
+# Capture the actual Android WebView surface and accessibility tree.
+adb("shell", "uiautomator", "dump", "/sdcard/gereh-window.xml", check=False)
+ui = adb("exec-out", "cat", "/sdcard/gereh-window.xml", check=False)
+(OUT / "ui-hierarchy.xml").write_text(ui or "", encoding="utf-8")
+shot = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True)
+if shot.returncode == 0 and shot.stdout:
+    (OUT / "android-home.png").write_bytes(shot.stdout)
+
+log = adb("logcat", "-d", "-v", "time")
+(OUT / "logcat.txt").write_text(log, encoding="utf-8")
+print("=== Android UI hierarchy ===")
+print((ui or "UI hierarchy unavailable")[:12000])
+print("=== Relevant WebView/runtime log lines ===")
+relevant = [line for line in log.splitlines() if re.search(
+    r"chromium|Gereh runtime|خطای اجرای برنامه|Uncaught|ReferenceError|TypeError|SyntaxError|FATAL EXCEPTION",
+    line, re.I
+)]
+print("\n".join(relevant[-120:]) or "No matching WebView/runtime errors in logcat.")
+
+fatal = re.search(r"FATAL EXCEPTION|Uncaught (?:TypeError|ReferenceError|SyntaxError)|Gereh runtime", log, re.I)
+if fatal:
+    raise SystemExit("Android WebView runtime error detected; inspect artifacts/android-webview/logcat.txt")
+
+if "app.gereh.puzzle" not in adb("shell", "pm", "list", "packages"):
+    raise SystemExit("Gereh package is not installed on the emulator.")
+
+print("Android emulator launch completed. Screenshot and UI hierarchy saved for inspection.")

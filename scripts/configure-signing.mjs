@@ -17,7 +17,7 @@ if (!gradle.includes('signingConfigs.release')) {
         }
     }`;
   if (gradle.includes('signingConfigs {')) {
-    gradle = gradle.replace('signingConfigs {', `signingConfigs {\n        release {\n            storeFile file(System.getenv('GEREH_KEYSTORE_FILE'))\n            storePassword System.getenv('GEREH_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('GEREH_KEY_ALIAS')\n            keyPassword System.getenv('GEREH_KEY_PASSWORD')\n        }`);
+    gradle = gradle.replace('signingConfigs {', `signingConfigs {\n        release {\n            storeFile file(System.getenv('GEREH_KEYSTORE_FILE'))\n            storeType "PKCS12"\n            storePassword System.getenv('GEREH_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('GEREH_KEY_ALIAS')\n            keyPassword System.getenv('GEREH_KEY_PASSWORD')\n        }`);
   } else {
     gradle = gradle.replace('android {', `android {\n    ${signingBlock}`);
   }

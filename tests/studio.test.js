@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LEVELS } from '../src/data/levels.js';
+import {
+  createStudioPuzzle,
+  decodeStudioCode,
+  encodeStudioCode,
+  validateStudioLevel,
+} from '../src/core/studio.js';
+
+test('campaign level can be validated and round-tripped as a studio code', () => {
+  const source = LEVELS[0];
+  assert.equal(validateStudioLevel(source).valid, true);
+  const code = encodeStudioCode(source);
+  const decoded = decodeStudioCode(code);
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.level.w, source.w);
+  assert.equal(decoded.level.h, source.h);
+  assert.deepEqual(decoded.level.solution, source.solution);
+});
+
+test('share code rejects malformed, oversized, and unsupported payloads', () => {
+  assert.equal(decodeStudioCode('not-a-code').ok, false);
+  assert.equal(decodeStudioCode('G1-' + 'a'.repeat(5000)).ok, false);
+  const unsupported = 'G1-' + btoa(JSON.stringify({ schema: 99 }));
+  assert.equal(decodeStudioCode(unsupported).ok, false);
+});
+
+test('validator rejects out-of-range cells and duplicate dot positions', () => {
+  const source = structuredClone(LEVELS[0]);
+  source.dots[0] = [99, 99, 0];
+  assert.equal(validateStudioLevel(source).valid, false);
+
+  const duplicate = structuredClone(LEVELS[0]);
+  duplicate.dots[1] = [...duplicate.dots[0]];
+  assert.equal(validateStudioLevel(duplicate).valid, false);
+});
+
+test('studio generation returns a validated puzzle and portable code', () => {
+  const result = createStudioPuzzle({
+    w: 4,
+    h: 4,
+    colors: 3,
+    wallPattern: 'none',
+    seed: 24681357,
+    budgetMs: 1800,
+  });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(validateStudioLevel(result.level).valid, true);
+  assert.equal(decodeStudioCode(result.code).ok, true);
+});

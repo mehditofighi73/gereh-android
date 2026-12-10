@@ -830,3 +830,7 @@ button {
 .studio-cell.is-frame{opacity:.42;cursor:not-allowed;border-style:dashed}
 .studio-cell:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .studio-cell:disabled{pointer-events:none}
+
+.studio__wall-tools{display:flex;gap:5px;flex-shrink:0}
+.studio__wall-tools .icon-btn{width:32px;height:32px;min-width:32px;padding:0}
+.studio__wall-tools .icon-btn:disabled{opacity:.32;cursor:not-allowed}

@@ -80,3 +80,15 @@ A task is complete only after its tests have run successfully in CI and the rele
 - The score is a quality heuristic only; solvability remains independently established by the existing generator and structural validation.
 - CI run #117 passed: 33/33 tests, dependency audit, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
 - Remaining: manual QA on Android hardware; tune scoring against real play sessions; integrate with the foundation PR; release preparation and signed APK build. No merge or release performed.
+
+
+## Seven-day daily challenge archive — 2026-12-10
+
+- Added a dedicated offline Daily hub with today's challenge and the previous six calendar days.
+- Each date regenerates the same seeded 6×6 challenge locally; no server or network is involved.
+- Historical challenges can be replayed, and each completion/best time is stored against its own date key rather than incorrectly recording against today.
+- The archive displays solved state and best time, plus the current daily streak.
+- Extracted date handling and seeded puzzle creation into `src/core/daily.js`; local-date offsets use noon to avoid daylight-saving midnight edge cases, and invalid calendar keys are rejected.
+- Added tests for local date formatting, month/year/leap-day offsets, invalid dates, deterministic challenge generation, and structural validity.
+- CI run #126 passed: 37/37 tests, dependency audit, production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
+- Remaining: manual QA on Android hardware, verify the daily archive UI and replay navigation in both languages, then complete foundation integration and release preparation. No merge or release performed.

@@ -223,6 +223,16 @@
             <div class="studio__status" id="motif-status" role="status" aria-live="polite" hidden></div>
             <section class="studio__panel">
               <div class="studio__controls">
+                <label class="studio__field"><span data-i18n="motif.boardSize">اندازهٔ صفحهٔ بازی</span>
+                  <select id="motif-board-size">
+                    <option value="6">۶ × ۶</option><option value="7">۷ × ۷</option><option value="8" selected>۸ × ۸</option>
+                  </select>
+                </label>
+                <label class="studio__field"><span data-i18n="motif.boardColors">تعداد رنگ‌ها</span>
+                  <select id="motif-board-colors">
+                    <option value="2">۲</option><option value="3">۳</option><option value="4" selected>۴</option><option value="5">۵</option><option value="6">۶</option>
+                  </select>
+                </label>
                 <label class="studio__field"><span data-i18n="motif.symmetry">تقارن چرخشی</span>
                   <select id="motif-symmetry">
                     <option value="5">۵ پر</option><option value="8" selected>۸ پر</option><option value="10">۱۰ پر</option>
@@ -257,6 +267,7 @@
               </div>
               <p class="motif__hint" data-i18n="motif.hint">داخل قطاع روشن لمس کن تا نقطه اضافه شود؛ نقطه‌ها به‌ترتیب به هم وصل می‌شوند.</p>
               <button class="btn btn--ghost" type="button" data-action="motif-add-point" data-i18n="motif.addPoint">افزودن نقطه</button>
+              <button class="btn btn--primary studio__generate" type="button" data-action="motif-convert" data-i18n="motif.convert">تبدیل به معما</button>
               <div class="studio__actions">
                 <button class="btn btn--primary" type="button" data-action="motif-save" data-i18n="motif.save">ذخیره نقش</button>
                 <button class="btn btn--ghost" type="button" data-action="motif-copy" data-i18n="motif.copy">کپی کد نقش</button>

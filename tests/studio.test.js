@@ -49,3 +49,19 @@ test('studio generation returns a validated puzzle and portable code', () => {
   assert.equal(validateStudioLevel(result.level).valid, true);
   assert.equal(decodeStudioCode(result.code).ok, true);
 });
+
+test('custom obstacle layouts are preserved and parity-invalid layouts are rejected', () => {
+  const valid = createStudioPuzzle({
+    w: 4, h: 4, colors: 2, wallPattern: 'none',
+    walls: [[1, 1]], seed: 24681358, budgetMs: 1800,
+  });
+  assert.equal(valid.ok, true, valid.error);
+  assert.deepEqual(valid.level.walls, [[1, 1]]);
+
+  const invalid = createStudioPuzzle({
+    w: 4, h: 4, colors: 2, wallPattern: 'none',
+    walls: [[1, 1], [2, 2]], seed: 24681359, budgetMs: 1800,
+  });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error, /توازن/);
+});

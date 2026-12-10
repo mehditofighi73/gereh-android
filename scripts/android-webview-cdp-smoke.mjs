@@ -102,7 +102,37 @@ try {
   await tap('[data-action="play"]');
   active = await evaluate("document.querySelector('.screen.is-active')?.getAttribute('data-screen')");
   if (active !== 'game') throw new Error('Android WebView play button did not respond: ' + active);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const canvasState = await evaluate(`(() => {
+    const canvas = document.querySelector('#board');
+    const wrap = document.querySelector('#board-wrap');
+    const rect = canvas?.getBoundingClientRect();
+    const wrapRect = wrap?.getBoundingClientRect();
+    const ctx = canvas?.getContext('2d');
+    const pixel = ctx && canvas.width && canvas.height
+      ? Array.from(ctx.getImageData(Math.floor(canvas.width/2), Math.floor(canvas.height/2), 1, 1).data)
+      : null;
+    return {
+      canvasExists: !!canvas,
+      canvasWidth: canvas?.width || 0,
+      canvasHeight: canvas?.height || 0,
+      canvasRect: rect ? {x:rect.x,y:rect.y,width:rect.width,height:rect.height} : null,
+      wrapRect: wrapRect ? {x:wrapRect.x,y:wrapRect.y,width:wrapRect.width,height:wrapRect.height} : null,
+      context2d: !!ctx,
+      centerPixel: pixel,
+      canvasDisplay: canvas ? getComputedStyle(canvas).display : null,
+      canvasVisibility: canvas ? getComputedStyle(canvas).visibility : null
+    };
+  })()`);
+  console.log('=== Android WebView canvas diagnostics ===');
+  console.log(JSON.stringify(canvasState, null, 2));
   await screenshot('cdp-game.png');
+  if (!canvasState.canvasExists || !canvasState.context2d || canvasState.canvasWidth < 100 || canvasState.canvasHeight < 100) {
+    throw new Error('Android WebView game canvas did not initialize correctly.');
+  }
+  if (!canvasState.centerPixel || canvasState.centerPixel[3] === 0) {
+    throw new Error('Android WebView game canvas is transparent; the board renderer did not paint.');
+  }
   await tap('[data-action="back-to-levels"]');
   await tap('.screen.is-active [data-action="back-to-menu"]');
   await tap('#btn-settings');

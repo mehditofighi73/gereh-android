@@ -53,6 +53,8 @@ try {
   await page.locator('.modal__scrim').tap({ position: { x: 5, y: 5 } });
   if (!(await page.locator('#modal').isHidden())) throw new Error('Modal scrim did not close the modal.');
 
+  await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();
+
   await page.locator('[data-action="daily"]').tap();
   if (await activeScreen() !== 'daily') throw new Error('Daily archive button did not open the daily screen.');
   await page.locator('.screen.is-active [data-action="back-to-menu"]').tap();

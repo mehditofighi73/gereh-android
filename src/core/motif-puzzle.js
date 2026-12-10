@@ -95,17 +95,18 @@ export function createPuzzleFromMotif(rawMotif, options = {}) {
   }
 
   if (best) {
+    const { selected, quality, ...bestResult } = best;
     return {
-      ...best,
+      ...bestResult,
       quality: {
-        score: best.quality,
-        label: best.quality >= 78 ? 'excellent' : best.quality >= 62 ? 'good' : 'playable',
+        score: quality,
+        label: quality >= 78 ? 'excellent' : quality >= 62 ? 'good' : 'playable',
         attempts,
       },
       motif: {
         symmetry: checked.motif.symmetry,
         reflect: checked.motif.reflect,
-        obstacleCount: best.selected.length,
+        obstacleCount: selected.length,
       },
     };
   }

@@ -4,6 +4,7 @@
    ========================================================= */
 
 :root {
+  color-scheme: dark;
   --font: 'Vazirmatn', 'Segoe UI', system-ui, -apple-system, 'Noto Sans Arabic', sans-serif;
 
   --ink: #f2ead9;
@@ -31,6 +32,7 @@
 }
 
 [data-theme='light'] {
+  color-scheme: light;
   --ink: #23201a;
   --ink-soft: rgba(35, 32, 26, 0.66);
   --ink-faint: rgba(35, 32, 26, 0.4);
@@ -73,6 +75,8 @@ body {
 }
 
 button {
+  -webkit-appearance: none;
+  appearance: none;
   font: inherit;
   color: inherit;
   cursor: pointer;

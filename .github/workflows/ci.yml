@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, fix/android-webview-theme]
   pull_request:
     branches: [main, feat/v1.1.0-foundation]
 permissions:

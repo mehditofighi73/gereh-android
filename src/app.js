@@ -1186,6 +1186,11 @@ export function createApp() {
   function applyTheme() {
     const theme = store.getSetting('theme', 'dark');
     document.documentElement.dataset.theme = theme;
+    // Tell Android WebView which native control palette is intentional; this prevents
+    // automatic darkening from inverting the app's carefully paired text/background colors.
+    document.documentElement.style.colorScheme = theme;
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f3ead9');
     el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';
@@ -1342,8 +1347,18 @@ export function createApp() {
   });
 
   document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-action]');
-    if (!trigger) return;
+    // WebViews can retarget delegated clicks to nested SVG/text descendants.
+    // Resolve the actionable ancestor through the composed path first, then
+    // fall back to a guarded closest() lookup instead of assuming target is Element.
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    const trigger = path.find((node) =>
+      node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches('[data-action]')
+    ) || (
+      event.target && event.target.nodeType === 1
+        ? event.target.closest?.('[data-action]')
+        : event.target?.parentElement?.closest?.('[data-action]')
+    );
+    if (!trigger || !document.contains(trigger)) return;
     const action = trigger.dataset.action;
     if (action === 'studio') {
       renderStudioSaved();

@@ -82,3 +82,11 @@ test('share-code validation rejects duplicate and border obstacle cells', () => 
   rectangular.h = 5;
   assert.equal(validateStudioLevel(rectangular).valid, false);
 });
+
+test('Studio generator explains that only square boards are supported', () => {
+  const result = createStudioPuzzle({
+    w: 4, h: 5, colors: 2, wallPattern: 'none', seed: 24681360, budgetMs: 1200,
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /مربعی/);
+});

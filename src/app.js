@@ -138,6 +138,8 @@ export function createApp() {
     const achievements = store.achievementSummary();
     const xp = el('menu-xp');
     if (xp) xp.textContent = `${i18n.num(achievements.xp)} XP`;
+    const tutorialTag = document.querySelector('.menu-card__tag');
+    if (tutorialTag) tutorialTag.textContent = t(store.getSetting('tutorialSeen', false) ? 'menu.tutorial.replay' : 'menu.tutorial.tag');
     stats.innerHTML = `
       <span><b>${i18n.num(totals.done)}</b>/${i18n.num(totals.total)}</span>
       <span><b>${i18n.num(totals.stars)}</b> ★</span>
@@ -401,7 +403,7 @@ export function createApp() {
         </div>
         ${newBest ? `<p style="color:var(--gold)">${t('win.newbest')}</p>` : ''}
         <div class="modal__actions">
-          <button class="btn" data-act="levels">${mode === 'studio' ? t('studio.backToStudio') : t('win.levels')}</button>
+          <button class="btn" data-act="levels">${mode === 'studio' ? t('studio.backToStudio') : mode === 'tutorial' ? t('tutorial.doneMenu') : t('win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>
           ${
             isLast

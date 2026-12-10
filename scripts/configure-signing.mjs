@@ -2,10 +2,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const gradlePath = resolve('android/app/build.gradle');
+const packagePath = resolve('package.json');
 const keystorePath = process.argv[2];
 if (!keystorePath) throw new Error('Expected the generated keystore path as the first argument.');
-let gradle = await readFile(gradlePath, 'utf8');
+const pkg = JSON.parse(await readFile(packagePath, 'utf8'));
+const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(pkg.version || '');
+if (!match) throw new Error('package.json must contain a stable semantic version (major.minor.patch).');
+const [, major, minor, patch] = match.map(Number);
+const versionCode = major * 10000 + minor * 100 + patch;
+if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error('Derived Android versionCode is invalid.');
+const versionName = pkg.version;
 
+let gradle = await readFile(gradlePath, 'utf8');
 if (!gradle.includes('signingConfigs.release')) {
   const signingBlock = `signingConfigs {
         release {
@@ -21,11 +29,10 @@ if (!gradle.includes('signingConfigs.release')) {
   } else {
     gradle = gradle.replace('android {', `android {\n    ${signingBlock}`);
   }
-  gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, match => `${match}\n            signingConfig signingConfigs.release`);
+  gradle = gradle.replace(/buildTypes\\s*\\{\\s*release\\s*\\{/, match => `${match}\n            signingConfig signingConfigs.release`);
 }
-
-gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 100');
-gradle = gradle.replace(/versionName\s+['\"][^'\"]+['\"]/, 'versionName "1.0.0"');
+gradle = gradle.replace(/versionCode\\s+\\d+/, `versionCode ${versionCode}`);
+gradle = gradle.replace(/versionName\\s+['"][^'"]+['"]/, `versionName "${versionName}"`);
 if (!gradle.includes('signingConfig signingConfigs.release')) throw new Error('Could not attach the release signing config to the release build type.');
-if (!gradle.includes('versionCode 100') || !gradle.includes('versionName "1.0.0"')) throw new Error('Could not set the Android version metadata.');
+if (!gradle.includes(`versionCode ${versionCode}`) || !gradle.includes(`versionName "${versionName}"`)) throw new Error('Could not set Android version metadata.');
 await writeFile(gradlePath, gradle);

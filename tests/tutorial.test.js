@@ -47,3 +47,12 @@ test('undoing a completed first strand returns the tutorial to its first stage',
   assert.equal(undo(state), true);
   assert.equal(getTutorialStage(state), 1);
 });
+
+test('tutorial remains on the final lesson until every board cell is covered', () => {
+  const state = {
+    strands: [[0, 4], [8, 12]],
+    dotCells: [[0, 4], [8, 12]],
+    occupancy: new Int16Array(16).fill(-1),
+  };
+  assert.equal(getTutorialStage(state), 2);
+});

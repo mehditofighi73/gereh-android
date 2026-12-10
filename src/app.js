@@ -370,8 +370,13 @@ export function createApp() {
       `);
       modalBody.querySelector('[data-act="levels"]').addEventListener('click', () => {
         closeModal();
-        renderLevels();
-        showScreen('levels');
+        if (mode === 'studio') {
+          renderStudioSaved();
+          showScreen('studio');
+        } else {
+          renderLevels();
+          showScreen('levels');
+        }
       });
       modalBody.querySelector('[data-act="retry"]').addEventListener('click', () => {
         closeModal();
@@ -506,6 +511,14 @@ export function createApp() {
     });
   }
 
+  function studioNotice(message) {
+    const status = el('studio-status');
+    status.textContent = message;
+    status.hidden = false;
+    clearTimeout(studioNotice.timer);
+    studioNotice.timer = setTimeout(() => { status.hidden = true; }, 2800);
+  }
+
   function showStudioResult(levelDef, code) {
     studioCurrent = levelDef;
     el('studio-result').hidden = false;
@@ -543,7 +556,7 @@ export function createApp() {
       play.textContent = t('studio.playSaved');
       play.addEventListener('click', () => {
         const decoded = decodeStudioCode(entry.code);
-        if (!decoded.ok) { toastMessage('studio.invalid'); return; }
+        if (!decoded.ok) { studioNotice(t('studio.invalid')); return; }
         startLevel(-1, 'studio', decoded.level);
       });
       const remove = document.createElement('button');
@@ -564,13 +577,15 @@ export function createApp() {
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const result = createStudioPuzzle({ w: size, h: size, colors, wallPattern, seed, budgetMs: 1800 });
     if (!result.ok) {
-      el('studio-result').hidden = true;
-      toastMessage('studio.generateError');
+      studioCurrent = null;
+      el('studio-result').hidden = false;
+      el('studio-code').value = '';
       el('studio-summary').textContent = result.error || t('studio.generateError');
+      studioNotice(i18n.lang === 'fa' ? result.error : 'Could not generate this board. Try a smaller size or fewer colours.');
       return;
     }
     showStudioResult(result.level, result.code);
-    toastMessage('studio.generated');
+    studioNotice(t('studio.generated'));
   }
 
   function saveStudioPuzzle() {
@@ -581,15 +596,15 @@ export function createApp() {
       code: el('studio-code').value,
       createdAt: new Date().toISOString(),
     };
-    if (store.saveStudioLevel(entry)) { renderStudioSaved(); toastMessage('studio.savedOk'); }
+    if (store.saveStudioLevel(entry)) { renderStudioSaved(); studioNotice(t('studio.savedOk')); }
   }
 
   function importStudioPuzzle() {
     const code = el('studio-import-code').value.trim();
     const decoded = decodeStudioCode(code);
-    if (!decoded.ok) { toastMessage('studio.invalid'); return; }
+    if (!decoded.ok) { studioNotice(t('studio.invalid')); return; }
     showStudioResult(decoded.level, code);
-    toastMessage('studio.generated');
+    studioNotice(t('studio.generated'));
   }
 
   async function copyStudioCode() {
@@ -600,7 +615,7 @@ export function createApp() {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(field.value);
     } catch { /* Selected text remains available for manual copy. */ }
-    toastMessage('studio.copied');
+    studioNotice(t('studio.copied'));
   }
 
   function openAchievements() {
@@ -849,6 +864,11 @@ export function createApp() {
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
       if (mode === 'studio') { renderStudioSaved(); showScreen('studio'); }
       else { renderLevels(); showScreen('levels'); }
+      return true;
+    }
+    if (document.querySelector('[data-screen="studio"]').classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
       return true;
     }
     if (document.querySelector('[data-screen="levels"]').classList.contains('is-active')) {

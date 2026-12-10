@@ -62,3 +62,20 @@ test('Studio save reports storage failures without losing the in-memory list', (
   assert.equal(store.saveStudioLevel(savedPuzzle), false);
   assert.deepEqual(store.savedStudioLevels(), []);
 });
+
+test('failed local removal keeps the saved puzzle available in memory', () => {
+  const values = new Map();
+  let failWrites = false;
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) {
+      if (failWrites) throw new Error('storage unavailable');
+      values.set(key, String(value));
+    },
+  };
+  const store = createStore(storage);
+  assert.equal(store.saveStudioLevel(savedPuzzle), true);
+  failWrites = true;
+  assert.equal(store.removeStudioLevel(savedPuzzle.id), false);
+  assert.deepEqual(store.savedStudioLevels(), [savedPuzzle]);
+});

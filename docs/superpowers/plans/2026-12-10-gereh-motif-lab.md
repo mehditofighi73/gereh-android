@@ -103,5 +103,5 @@ A task is complete only after its tests have run successfully in CI and the rele
 - Added Persian/English tutorial copy, compact responsive styling, accessible live status text, and navigation back to the menu.
 - Tutorial completion is stored in local settings only; no server or analytics.
 - Added tests for tutorial-board structural validity, the complete two-strand solution, stage progression, endpoint validation, and undo progression.
-- Final-head CI run #138 passed: 41/41 tests, production dependency audit, Vite production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
+- Final-head CI run #141 passed: 42/42 tests, production dependency audit, Vite production build, offline-shell verification, Android SDK setup, Capacitor add, and Capacitor sync.
 - Remaining: final CI verification for the final README/docs commits, manual QA on Android hardware, and integration/release preparation. No merge or release performed.

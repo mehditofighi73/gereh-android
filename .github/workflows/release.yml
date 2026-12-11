@@ -73,7 +73,11 @@ jobs:
           with open(os.path.join(os.environ["RUNNER_TEMP"], "gereh-release.p12"), "wb") as output:
               output.write(decoded)
           PY
-          keytool -list -keystore "$RUNNER_TEMP/gereh-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
+          echo "Decoded Android keystore size: $(stat -c%s "$RUNNER_TEMP/gereh-release.p12") bytes"
+          if ! keytool -list -keystore "$RUNNER_TEMP/gereh-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"; then
+            echo "Keystore validation failed: verify the configured keystore file, store password, and key alias in repository secrets."
+            exit 1
+          fi
           node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.p12"
       - name: Generate Android app icons
         run: |

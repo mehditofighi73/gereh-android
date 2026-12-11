@@ -787,3 +787,122 @@ button {
 .settings-row__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .settings-row__actions .btn { min-width: 0; padding: 8px 12px; }
 .achievement-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+
+/* Player progression profile */
+.menu-card--profile { border-color: rgba(42, 157, 143, 0.35); }
+.profile-card {
+  padding: 16px;
+  margin: 14px 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--gold-soft), var(--panel));
+}
+.profile-card__top, .profile-card__xp, .profile-card__stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.profile-card__top strong { font-size: 1.1rem; }
+.profile-card__top span { color: var(--gold); font-weight: 700; }
+.profile-card__xp { margin: 14px 0 8px; font-size: .82rem; }
+.profile-card__xp span { color: var(--ink-faint); }
+.profile-progress { height: 9px; border-radius: 99px; overflow: hidden; background: var(--panel-strong); }
+.profile-progress span { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.profile-card__stats { margin-top: 12px; color: var(--ink-soft); font-size: .78rem; }
+.profile-section-title { margin-top: 18px !important; }
+
+
+.win-xp { color: var(--gold) !important; font-weight: 700; }
+.win-levelup { color: var(--accent) !important; font-weight: 700; }
+.win-unlock { padding: 9px 11px; border-radius: 11px; background: var(--gold-soft); color: var(--ink) !important; }
+
+/* Equipable progression rewards */
+.achievement-list { display: grid; gap: 8px; }
+.achievement-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.achievement-row.is-locked { opacity: .62; }
+.achievement-row__icon { color: var(--gold); font-size: 1.05rem; flex: 0 0 22px; text-align: center; }
+.achievement-row__body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.achievement-row__body b { font-size: .86rem; }
+.achievement-row__body small, .cosmetic-note { color: var(--ink-faint); font-size: .72rem; }
+.cosmetic-equip, .cosmetic-clear { flex: 0 0 auto; min-width: 66px; padding: 7px 10px; font-size: .76rem; }
+.cosmetic-state { flex: 0 0 auto; color: var(--ink-faint); font-size: .72rem; }
+.cosmetic-state.is-equipped { color: var(--accent); font-weight: 700; }
+.profile-card__identity { display: flex; align-items: center; gap: 12px; }
+.profile-avatar {
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 1.65rem;
+}
+.profile-badge { display: inline-block; margin-top: 4px; color: var(--ink-soft); font-size: .72rem; }
+
+[data-skin='midnight'] {
+  --ink: #e8efff;
+  --ink-soft: rgba(220, 230, 255, .66);
+  --ink-faint: rgba(190, 207, 245, .42);
+  --bg: #050914;
+  --bg-2: #101a32;
+  --panel: rgba(126, 165, 255, .05);
+  --panel-strong: rgba(126, 165, 255, .10);
+  --line: rgba(153, 185, 255, .18);
+  --line-strong: rgba(153, 185, 255, .30);
+  --gold: #8faeff;
+  --gold-soft: rgba(115, 151, 255, .20);
+  --accent: #60cdbd;
+  --shadow: 0 18px 44px rgba(0, 0, 0, .58);
+  --board-tile: rgba(126, 165, 255, .055);
+}
+
+/* Adaptive difficulty profile */
+.adaptive-card {
+  margin: 12px 0 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.adaptive-card__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.adaptive-card__heading strong { font-size: .88rem; }
+.adaptive-card__heading span { color: var(--gold); font-size: .82rem; font-weight: 700; }
+.adaptive-card__detail { margin-top: 5px; color: var(--ink-soft); font-size: .74rem; }
+.adaptive-card > small { display: block; margin-top: 8px; color: var(--ink-faint); font-size: .7rem; line-height: 1.6; }
+.adaptive-progress { height: 6px; margin-top: 9px; border-radius: 99px; overflow: hidden; background: var(--panel-strong); }
+.adaptive-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+[data-skin='lapis'] {
+  --ink: #e8f3ff;
+  --ink-soft: rgba(210, 230, 255, .62);
+  --ink-faint: rgba(185, 215, 250, .42);
+  --bg: #08172b;
+  --bg-2: #102b4b;
+  --panel: rgba(105, 175, 245, .055);
+  --panel-strong: rgba(105, 175, 245, .11);
+  --line: rgba(105, 175, 245, .18);
+  --line-strong: rgba(105, 175, 245, .30);
+  --gold: #70b7ff;
+  --gold-soft: rgba(70, 150, 255, .20);
+  --accent: #60cdbd;
+  --shadow: 0 18px 44px rgba(0, 0, 0, .58);
+  --board-tile: rgba(80, 150, 230, .055);
+}

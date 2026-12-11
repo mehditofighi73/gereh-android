@@ -51,3 +51,50 @@ export const THEMES = {
     strandShade: 0.72,
   },
 };
+
+// Unlockable palette that keeps the established Girih board language.
+THEMES.midnight = {
+  ...THEMES.dark,
+  bg0: '#050914',
+  bg1: '#101a32',
+  boardBg: 'rgba(126,165,255,0.045)',
+  boardEdge: 'rgba(153,185,255,0.20)',
+  socket: 'rgba(153,185,255,0.055)',
+  socketEdge: 'rgba(153,185,255,0.12)',
+  wall: '#152441',
+  wallEdge: 'rgba(153,185,255,0.25)',
+  wallInk: 'rgba(185,205,255,0.30)',
+  ink: '#e8efff',
+  inkSoft: 'rgba(220,230,255,0.62)',
+  gold: '#8faeff',
+  goldSoft: 'rgba(115,151,255,0.22)',
+  shadow: 'rgba(0,0,0,0.62)',
+  strandShade: 0.58,
+};
+
+// Default unlockable skin: a blue lapis accent over deep navy.
+THEMES.lapis = {
+  ...THEMES.dark,
+  bg0: '#08172b',
+  bg1: '#102b4b',
+  boardBg: 'rgba(80,150,230,0.045)',
+  boardEdge: 'rgba(105,175,245,0.18)',
+  socket: 'rgba(105,175,245,0.055)',
+  socketEdge: 'rgba(105,175,245,0.12)',
+  wall: '#12345a',
+  wallEdge: 'rgba(105,175,245,0.24)',
+  wallInk: 'rgba(185,215,250,0.28)',
+  ink: '#e8f3ff',
+  inkSoft: 'rgba(210,230,255,0.62)',
+  gold: '#70b7ff',
+  goldSoft: 'rgba(70,150,255,0.20)',
+  shadow: 'rgba(0,0,0,0.58)',
+  strandShade: 0.58,
+};
+
+export function getActiveTheme(baseTheme = 'dark', cosmeticTheme = 'theme-lapis') {
+  if (baseTheme !== 'dark') return THEMES[baseTheme] || THEMES.dark;
+  if (cosmeticTheme === 'theme-midnight') return THEMES.midnight;
+  if (cosmeticTheme === 'theme-lapis') return THEMES.lapis;
+  return THEMES.dark;
+}

@@ -167,8 +167,8 @@ function balanceParity(w, h, wallSet, free) {
   return Math.abs(parityDiff(w, h, wallSet)) <= 1;
 }
 
-/** Backbite Hamiltonian path search over the free cells. Returns null on failure. */
-export function hamiltonianPath(w, h, free, rng, stats = null) {
+/** Backbite Hamiltonian path search over the free cells. Returns null on failure or deadline. */
+export function hamiltonianPath(w, h, free, rng, stats = null, deadline = Infinity) {
   const N = free.length;
   if (N === 0) return [];
   if (N === 1) return [free[0]];
@@ -177,6 +177,7 @@ export function hamiltonianPath(w, h, free, rng, stats = null) {
   const path = [];
 
   for (let attempt = 0; attempt < 10; attempt++) {
+    if (Date.now() >= deadline) return null;
     if (stats) stats.attempts++;
     path.length = 0;
     inPath.fill(0);
@@ -186,6 +187,9 @@ export function hamiltonianPath(w, h, free, rng, stats = null) {
 
     let guard = 0;
     while (path.length < N && guard++ < 20000) {
+      // Check periodically inside the expensive search, not only between retries.
+      // This keeps the advertised generation budget meaningful on slower phones.
+      if ((guard & 31) === 0 && Date.now() >= deadline) return null;
       if (stats) stats.iters++;
       const tip = path[path.length - 1];
       const head = path[0];
@@ -210,6 +214,7 @@ export function hamiltonianPath(w, h, free, rng, stats = null) {
       }
 
       // Both ends are boxed in: bite the path and let it turn around.
+      if (Date.now() >= deadline) return null;
       const tipChords = [];
       for (let i = 0; i <= path.length - 3; i++) {
         if (tipAdj.includes(path[i])) tipChords.push(i);
@@ -224,6 +229,7 @@ export function hamiltonianPath(w, h, free, rng, stats = null) {
         continue;
       }
 
+      if (Date.now() >= deadline) return null;
       const headChords = [];
       for (let i = 2; i < path.length; i++) {
         if (headAdj.includes(path[i])) headChords.push(i);
@@ -320,7 +326,7 @@ export function generateLevel(opts) {
 
     for (let pathTry = 0; pathTry < 8; pathTry++) {
       if (Date.now() > deadline) return null;
-      const path = hamiltonianPath(w, h, free, rng);
+      const path = hamiltonianPath(w, h, free, rng, null, deadline);
       if (!path) continue;
 
       const minLens = [];

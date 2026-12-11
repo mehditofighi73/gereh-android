@@ -45,3 +45,229 @@ test('rejects malformed or unsupported backups without changing progress', () =>
   assert.equal(store.importData({ schema: 1, progress: { levels: 'not-an-object' } }), false);
   assert.equal(store.isLevelDone('safe'), true);
 });
+
+test('legacy schema-1 backups without cosmetics still import with safe defaults', () => {
+  const store = createStore(memoryStorage());
+  const backup = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true },
+    progress: { levels: {}, daily: {} },
+  };
+  assert.equal(store.importData(backup), true);
+  assert.deepEqual(store.getCosmetics(), {
+    theme: 'theme-lapis',
+    ornament: null,
+    avatar: 'default',
+    badge: null,
+  });
+});
+
+test('rewards can only be equipped after the required XP is earned', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.equipReward('ornament-gold'), false);
+
+  for (let i = 0; i < 4; i++) {
+    store.recordLevel('gold-' + i, { time: 60, moves: 20, stars: 3 });
+  }
+  assert.equal(store.playerProfile().xp, 100);
+  assert.equal(store.equipReward('ornament-gold'), true);
+  assert.equal(store.getCosmetics().ornament, 'ornament-gold');
+  assert.equal(store.clearCosmetic('ornament'), true);
+  assert.equal(store.getCosmetics().ornament, null);
+});
+
+test('cosmetic equipment survives export, import and another launch', () => {
+  const storage = memoryStorage();
+  const original = createStore(storage);
+  for (let i = 0; i < 6; i++) {
+    original.recordLevel('avatar-' + i, { time: 50, moves: 18, stars: 3 });
+  }
+  assert.equal(original.playerProfile().xp, 150);
+  assert.equal(original.equipReward('avatar-rosette'), true);
+  assert.equal(original.equipReward('ornament-gold'), true);
+
+  const backup = original.exportData();
+  const restoredStorage = memoryStorage();
+  const restored = createStore(restoredStorage);
+  assert.equal(restored.importData(backup), true);
+  assert.deepEqual(restored.getCosmetics(), backup.settings.cosmetics);
+  const reopened = createStore(restoredStorage);
+  assert.deepEqual(reopened.getCosmetics(), backup.settings.cosmetics);
+  assert.deepEqual(backup.settings.cosmetics, {
+    theme: 'theme-lapis',
+    ornament: 'ornament-gold',
+    avatar: 'avatar-rosette',
+    badge: null,
+  });
+
+  const persistentStorage = memoryStorage();
+  const persistent = createStore(persistentStorage);
+  for (let i = 0; i < 6; i++) persistent.recordLevel('persist-' + i, { time: 50, moves: 18, stars: 3 });
+  persistent.equipReward('avatar-rosette');
+  const nextLaunch = createStore(persistentStorage);
+  assert.equal(nextLaunch.getCosmetics().avatar, 'avatar-rosette');
+});
+
+test('importing a backup cannot equip a reward whose XP threshold is not met', () => {
+  const store = createStore(memoryStorage());
+  const backup = {
+    schema: 1,
+    settings: {
+      cosmetics: {
+        theme: 'theme-midnight',
+        ornament: 'ornament-turquoise',
+        avatar: 'avatar-master',
+        badge: 'badge-dedicated',
+      },
+    },
+    progress: { levels: {}, daily: {} },
+  };
+  assert.equal(store.importData(backup), true);
+  assert.deepEqual(store.getCosmetics(), {
+    theme: 'theme-lapis',
+    ornament: null,
+    avatar: 'default',
+    badge: null,
+  });
+});
+
+test('the Midnight palette stays locked until 250 XP is reached', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.equipReward('theme-midnight'), false);
+  for (let i = 0; i < 10; i++) {
+    store.recordLevel('midnight-' + i, { time: 55, moves: 19, stars: 3 });
+  }
+  assert.equal(store.playerProfile().xp, 250);
+  assert.equal(store.equipReward('theme-midnight'), true);
+  assert.equal(store.getCosmetics().theme, 'theme-midnight');
+});
+
+test('bonus completion is gated at 500 campaign XP and grants 50 XP only once', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.recordBonus({ time: 90, moves: 30, stars: 2 }).unlocked, false);
+  assert.equal(store.bonusResult().done, false);
+
+  for (let i = 0; i < 20; i++) {
+    store.recordLevel('bonus-unlock-' + i, { time: 60, moves: 20, stars: 3 });
+  }
+  assert.equal(store.playerProfile().xp, 500);
+  const first = store.recordBonus({ time: 90, moves: 30, stars: 2 });
+  assert.equal(first.unlocked, true);
+  assert.equal(first.firstCompletion, true);
+  assert.equal(store.playerProfile().xp, 550);
+
+  const replay = store.recordBonus({ time: 70, moves: 25, stars: 3 });
+  assert.equal(replay.firstCompletion, false);
+  assert.equal(replay.newBest, true);
+  assert.equal(store.playerProfile().xp, 550);
+  assert.equal(store.bonusResult().bestMoves, 25);
+});
+
+test('schema-1 backups preserve a completed bonus and reject an impossible locked completion', () => {
+  const store = createStore(memoryStorage());
+  const lockedClaim = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: {
+      levels: {},
+      daily: {},
+      bonus: { done: true, bestTime: 50, bestMoves: 20, stars: 3 },
+    },
+  };
+  assert.equal(store.importData(lockedClaim), false);
+
+  const eligibleLevels = {};
+  for (let i = 0; i < 20; i++) {
+    eligibleLevels['level-' + i] = { done: true, bestTime: 60, bestMoves: 20, stars: 3 };
+  }
+  const valid = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: {
+      levels: eligibleLevels,
+      daily: {},
+      bonus: { done: true, bestTime: 50, bestMoves: 20, stars: 3 },
+    },
+  };
+  assert.equal(store.importData(valid), true);
+  assert.equal(store.playerProfile().xp, 550);
+  assert.equal(store.bonusResult().bestTime, 50);
+});
+
+test('adaptive history records only first campaign clears and is bounded', () => {
+  const store = createStore(memoryStorage());
+  const attempt = { time: 60000, moves: 52, stars: 3, par: 50, difficulty: 2 };
+  assert.equal(store.recordLevel('first', attempt).firstCompletion, true);
+  assert.equal(store.recordLevel('first', { ...attempt, time: 40000, moves: 50 }).firstCompletion, false);
+  assert.equal(store.adaptiveHistory().length, 1);
+  assert.equal(store.adaptiveHistory()[0].moves, 52);
+  assert.equal(store.adaptiveProfile().samples, 1);
+});
+
+test('adaptive history and daily difficulty tier survive backup import and relaunch', () => {
+  const storage = memoryStorage();
+  const store = createStore(storage);
+  for (let i = 0; i < 4; i++) {
+    store.recordLevel('adaptive-' + i, { time: 60000, moves: 52, stars: 3, par: 50, difficulty: 3 });
+  }
+  assert.equal(store.adaptiveProfile().tier, 'challenging');
+  assert.equal(store.setDailyAdaptiveTier('2026-12-11', 'challenging'), true);
+  store.recordDaily('2026-12-11', { done: true, time: 42000, moves: 55 });
+
+  const backup = store.exportData();
+  const restoredStorage = memoryStorage();
+  const restored = createStore(restoredStorage);
+  assert.equal(restored.importData(backup), true);
+  const reopened = createStore(restoredStorage);
+  assert.equal(reopened.adaptiveProfile().tier, 'challenging');
+  assert.equal(reopened.adaptiveHistory().length, 4);
+  assert.equal(reopened.dailyResult('2026-12-11').adaptiveTier, 'challenging');
+});
+
+test('legacy schema-1 backups without adaptive data load with neutral defaults', () => {
+  const store = createStore(memoryStorage());
+  const backup = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: {} },
+  };
+  assert.equal(store.importData(backup), true);
+  assert.deepEqual(store.adaptiveHistory(), []);
+  assert.equal(store.adaptiveProfile().tier, 'balanced');
+});
+
+test('backup import rejects malformed adaptive history and unknown daily tiers', () => {
+  const store = createStore(memoryStorage());
+  const badHistory = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: {}, adaptiveHistory: [{ levelId: 'bad' }] },
+  };
+  assert.equal(store.importData(badHistory), false);
+  const badTier = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: { '2026-12-11': { done: false, adaptiveTier: 'god-mode' } } },
+  };
+  assert.equal(store.importData(badTier), false);
+});
+
+test('daily date keys with adaptive tiers remain valid in schema-1 backups', () => {
+  const store = createStore(memoryStorage());
+  const valid = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: {
+      levels: {},
+      daily: { '2026-12-11': { done: false, adaptiveTier: 'balanced' } },
+    },
+  };
+  assert.equal(store.importData(valid), true);
+  assert.equal(store.dailyResult('2026-12-11').adaptiveTier, 'balanced');
+
+  const invalidDate = {
+    ...valid,
+    progress: { ...valid.progress, daily: { 'not-a-date': { done: false } } },
+  };
+  assert.equal(store.importData(invalidDate), false);
+});

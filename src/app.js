@@ -1,6 +1,8 @@
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
+import { createBonusLevel } from './core/bonus.js';
+import { getDailyDifficultyProfile } from './core/adaptive.js';
 import { hashString } from './core/rng.js';
 import {
   createState,
@@ -13,7 +15,7 @@ import {
 } from './core/state.js';
 import { checkSolved } from './core/validate.js';
 import { createRenderer } from './render/renderer.js';
-import { THEMES } from './render/theme.js';
+import { getActiveTheme } from './render/theme.js';
 import { createI18n } from './i18n.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
@@ -21,6 +23,36 @@ import { VERSION } from './version.js';
 import { triggerHaptic } from './native.js';
 
 const el = (id) => document.getElementById(id);
+
+const AVATAR_GLYPHS = Object.freeze({
+  default: '♙',
+  'avatar-rosette': '✺',
+  'avatar-master': '✦',
+});
+
+export function refreshSettingsLanguage({
+  value,
+  setLang,
+  renderMenu,
+  renderLevels,
+  currentChapter,
+  level,
+  updateGameName,
+  reopenSettings,
+}) {
+  setLang(value);
+  renderMenu();
+  renderLevels(currentChapter);
+  if (level) updateGameName(level);
+  reopenSettings();
+}
+
+export function launchBonusGame({ xp, closeModal, startLevel, createBonusLevel }) {
+  if (xp < 500) return false;
+  closeModal();
+  startLevel(-1, 'bonus', createBonusLevel());
+  return true;
+}
 
 export function createApp() {
   const store = createStore();
@@ -102,6 +134,12 @@ export function createApp() {
     const achievements = store.achievementSummary();
     const xp = el('menu-xp');
     if (xp) xp.textContent = `${i18n.num(achievements.xp)} XP`;
+    const profile = store.playerProfile();
+    const cosmetics = store.getCosmetics();
+    const levelLabel = el('menu-level');
+    const avatar = el('menu-avatar');
+    if (levelLabel) levelLabel.textContent = t('profile.level', { level: i18n.num(profile.level) });
+    if (avatar) avatar.textContent = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
     stats.innerHTML = `
       <span><b>${i18n.num(totals.done)}</b>/${i18n.num(totals.total)}</span>
       <span><b>${i18n.num(totals.stars)}</b> ★</span>
@@ -176,9 +214,13 @@ export function createApp() {
     el('game-name').textContent = t(`level.${def.id}.name`, def.name);
     const chapterMeta = CHAPTERS.find((c) => c.id === def.chapter);
     const chapterName = chapterMeta ? t(`chapter.${chapterMeta.id}.name`, chapterMeta.name) : '';
-    el('game-meta').textContent = chapterName
+    const dailyTier = kind === 'daily' && def.adaptiveTier
+      ? ` · ${t('adaptive.tier.' + def.adaptiveTier)}`
+      : '';
+    const gameMeta = chapterName
       ? `${chapterName} · ${t('game.colours', { n: i18n.num(level.colors) })}`
       : t('game.colours', { n: i18n.num(level.colors) });
+    el('game-meta').textContent = gameMeta + dailyTier;
     updateHud();
     showScreen('game');
     resizeBoard();
@@ -198,6 +240,10 @@ export function createApp() {
     return i18n.lang === 'fa' ? str.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]) : str;
   }
 
+  function activeRendererTheme() {
+    return getActiveTheme(store.getSetting('theme', 'dark'), store.getCosmetics().theme);
+  }
+
   function resizeBoard() {
     if (!level) return;
     renderer.resize(level);
@@ -212,10 +258,12 @@ export function createApp() {
       if (state) {
         if (startedAt && !won) elapsed = now - startedAt;
         updateHud();
-        renderer.draw(state, THEMES[store.getSetting('theme', 'dark')], {
+        const cosmetics = store.getCosmetics();
+        renderer.draw(state, activeRendererTheme(), {
           time: now,
           dt,
           hint,
+          ornament: cosmetics.ornament,
         });
         if (hint && performance.now() > hint.until) hint = null;
       }
@@ -327,11 +375,12 @@ export function createApp() {
     haptic('success');
     renderer.spawnParticles(state);
 
+    const profileBefore = store.playerProfile();
     const stars = starsFor(state.moves);
     const def = LEVELS[levelIndex];
     let newBest = false;
     if (mode === 'campaign' && def) {
-      const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars });
+      const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars, par: par(), difficulty: level.difficulty });
       newBest = res.newBest;
     } else if (mode === 'daily') {
       const key = dailyKey();
@@ -341,14 +390,26 @@ export function createApp() {
       newBest = better;
     }
 
-    const prevResult = mode === 'campaign' && def ? store.levelResult(def.id) : null;
-    const bestTime = prevResult ? prevResult.bestTime : elapsed;
+    let bestTime = elapsed;
+    if (mode === 'campaign' && def) {
+      bestTime = store.levelResult(def.id)?.bestTime ?? elapsed;
+    } else if (mode === 'bonus') {
+      const result = store.recordBonus({ time: elapsed, moves: state.moves, stars });
+      newBest = result.newBest;
+      bestTime = result.record.bestTime ?? elapsed;
+    }
+    const profileAfter = store.playerProfile();
+    const xpEarned = Math.max(0, profileAfter.xp - profileBefore.xp);
+    const leveledUp = profileAfter.level > profileBefore.level;
+    const newlyUnlocked = profileAfter.rewards.filter((reward) => reward.unlocked && !profileBefore.unlockedRewards.includes(reward.id));
+    const unlockedText = newlyUnlocked.map((reward) => i18n.lang === 'fa' ? reward.fa : reward.en).join('، ');
 
     setTimeout(() => {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
+      const isBonus = mode === 'bonus';
       openModal(`
-        <h3>${t('win.title')}</h3>
-        <p>${t('win.sub')}</p>
+        <h3>${t(isBonus ? 'bonus.winTitle' : 'win.title')}</h3>
+        <p>${t(isBonus ? 'bonus.winSub' : 'win.sub')}</p>
         <div class="win-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
         <div class="win-grid">
           <div><b>${formatTime(elapsed)}</b><span>${t('win.time')}</span></div>
@@ -356,21 +417,36 @@ export function createApp() {
           <div><b>${formatTime(bestTime)}</b><span>${t('win.best')}</span></div>
         </div>
         ${newBest ? `<p style="color:var(--gold)">${t('win.newbest')}</p>` : ''}
+        ${xpEarned ? `<p class="win-xp">+${i18n.num(xpEarned)} XP · ${t('win.xpEarned')}</p>` : ''}
+        ${leveledUp ? `<p class="win-levelup">${t('win.levelUp', { level: i18n.num(profileAfter.level) })}</p>` : ''}
+        ${newlyUnlocked.length ? `<p class="win-unlock">${t('win.rewardUnlocked')}: ${unlockedText}</p>` : ''}
         <div class="modal__actions">
-          <button class="btn" data-act="levels">${t('win.levels')}</button>
+          <button class="btn" data-act="${isBonus ? 'profile' : 'levels'}">${t(isBonus ? 'bonus.backProfile' : 'win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>
           ${
-            isLast
+            isLast || isBonus || mode === 'daily'
               ? ''
               : `<button class="btn btn--primary" data-act="next">${t('win.next')}</button>`
           }
         </div>
       `);
-      modalBody.querySelector('[data-act="levels"]').addEventListener('click', () => {
-        closeModal();
-        renderLevels();
-        showScreen('levels');
-      });
+      const levelsAction = modalBody.querySelector('[data-act="levels"]');
+      if (levelsAction) {
+        levelsAction.addEventListener('click', () => {
+          closeModal();
+          renderLevels();
+          showScreen('levels');
+        });
+      }
+      const profileAction = modalBody.querySelector('[data-act="profile"]');
+      if (profileAction) {
+        profileAction.addEventListener('click', () => {
+          closeModal();
+          renderMenu();
+          showScreen('menu');
+          openProfile();
+        });
+      }
       modalBody.querySelector('[data-act="retry"]').addEventListener('click', () => {
         closeModal();
         restart();
@@ -429,21 +505,22 @@ export function createApp() {
 
   function doHint() {
     if (!state || !level) return;
+    const adaptive = store.adaptiveProfile();
+    const policy = getDailyDifficultyProfile(adaptive.tier);
     let best = null;
     for (let c = 0; c < state.colors; c++) {
       const drawn = new Set(state.strands[c]);
-      const sol = level.solution[c];
-      const next = sol.find((cell) => !drawn.has(cell));
-      if (next === undefined) continue;
+      const remaining = level.solution[c].filter((cell) => !drawn.has(cell));
+      if (!remaining.length) continue;
       if (!best || state.strands[c].length < best.drawn) {
-        best = { cell: next, drawn: state.strands[c].length };
+        best = { cells: remaining.slice(0, policy.hintCount), drawn: state.strands[c].length };
       }
     }
     if (!best) {
       toastMessage('toast.full');
       return;
     }
-    hint = { cell: best.cell, until: performance.now() + 3400 };
+    hint = { cells: best.cells, until: performance.now() + policy.hintDurationMs };
     toastMessage('toast.hint');
   }
 
@@ -456,22 +533,38 @@ export function createApp() {
 
   function dailyDef() {
     const key = dailyKey();
-    const def = generateLevel({
-      w: 6,
-      h: 6,
-      colors: 5,
-      wallPattern: 'corners',
-      seed: hashString(key),
-      budgetMs: 800,
-    });
-    if (!def) return null;
+    const savedTier = store.dailyResult(key)?.adaptiveTier;
+    const currentTier = savedTier || store.adaptiveProfile().tier;
+    const candidates = savedTier ? [savedTier] : [...new Set([currentTier, 'balanced', 'supportive'])];
+    let generated = null;
+    let selected = 'balanced';
+
+    for (const tier of candidates) {
+      const profile = getDailyDifficultyProfile(tier);
+      generated = generateLevel({
+        w: profile.w,
+        h: profile.h,
+        colors: profile.colors,
+        wallPattern: profile.wallPattern,
+        seed: hashString(key + ':' + tier),
+        budgetMs: tier === 'challenging' ? 1400 : 1000,
+      });
+      if (generated) {
+        selected = tier;
+        break;
+      }
+    }
+    if (!generated) return null;
+    store.setDailyAdaptiveTier(key, selected);
+    const profile = getDailyDifficultyProfile(selected);
     return {
       id: 'daily-' + key,
       chapter: 0,
       name: { fa: 'روزنگارِ ' + key, en: 'Daily ' + key },
-      colors: 5,
-      difficulty: 3,
-      ...def,
+      colors: profile.colors,
+      difficulty: profile.difficulty,
+      adaptiveTier: selected,
+      ...generated,
     };
   }
 
@@ -482,6 +575,16 @@ export function createApp() {
       return;
     }
     startLevel(-1, 'daily', def);
+  }
+
+  function startBonus() {
+    const launched = launchBonusGame({
+      xp: store.playerProfile().xp,
+      closeModal,
+      startLevel,
+      createBonusLevel,
+    });
+    if (!launched) toastMessage('toast.bonusLocked');
   }
 
   function startSandbox() {
@@ -501,6 +604,93 @@ export function createApp() {
       colors: 5,
       difficulty: 1,
       ...def,
+    });
+  }
+
+  function openProfile() {
+    const profile = store.playerProfile();
+    const adaptive = store.adaptiveProfile();
+    const cosmetics = store.getCosmetics();
+    const rank = i18n.lang === 'fa' ? profile.rankFa : profile.rankEn;
+    const avatar = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
+    const badge = profile.rewards.find((reward) => reward.id === cosmetics.badge);
+    const badgeLabel = badge ? (i18n.lang === 'fa' ? badge.fa : badge.en) : t('profile.noBadge');
+
+    const rewards = profile.rewards.map((reward) => {
+      const title = i18n.lang === 'fa' ? reward.fa : reward.en;
+      const slot = reward.type === 'bonus' ? null : reward.type;
+      const equipped = slot && cosmetics[slot] === reward.id;
+      const bonusRecord = reward.type === 'bonus' ? store.bonusResult() : null;
+      const status = reward.type === 'bonus'
+        ? (bonusRecord.done ? t('bonus.completed') : reward.unlocked ? t('bonus.ready') : t('profile.lockedAt', { xp: i18n.num(reward.xp) }))
+        : (reward.unlocked ? t('profile.unlocked') : t('profile.lockedAt', { xp: i18n.num(reward.xp) }));
+      let action = '';
+      if (reward.type === 'bonus') {
+        action = reward.unlocked
+          ? '<button class="btn btn--ghost cosmetic-equip" type="button" data-play-bonus>' + t(bonusRecord.done ? 'bonus.playAgain' : 'bonus.play') + '</button>'
+          : '<span class="cosmetic-state">' + t('profile.locked') + '</span>';
+      } else if (!reward.unlocked) {
+        action = '<span class="cosmetic-state">' + t('profile.locked') + '</span>';
+      } else if (equipped) {
+        action = '<span class="cosmetic-state is-equipped">✓ ' + t('profile.equipped') + '</span>';
+      } else {
+        action = '<button class="btn btn--ghost cosmetic-equip" type="button" data-equip="' + reward.id + '">' + t('profile.equip') + '</button>';
+      }
+      return '<div class="achievement-row ' + (reward.unlocked ? 'is-unlocked' : 'is-locked') + '">' +
+        '<span class="achievement-row__icon">' + (reward.unlocked ? '✦' : '◇') + '</span>' +
+        '<span class="achievement-row__body"><b>' + title + '</b><small>' + status + '</small></span>' +
+        action +
+      '</div>';
+    }).join('');
+
+    const clearActions = [
+      cosmetics.ornament ? '<button class="btn btn--ghost cosmetic-clear" type="button" data-clear-cosmetic="ornament">' + t('profile.removeOrnament') + '</button>' : '',
+      cosmetics.badge ? '<button class="btn btn--ghost cosmetic-clear" type="button" data-clear-cosmetic="badge">' + t('profile.removeBadge') + '</button>' : '',
+    ].join('');
+
+    openModal(
+      '<h3>' + t('profile.title') + '</h3>' +
+      '<div class="profile-card">' +
+        '<div class="profile-card__identity"><span class="profile-avatar">' + avatar + '</span><div>' +
+          '<div class="profile-card__top"><strong>' + t('profile.level', { level: i18n.num(profile.level) }) + '</strong><span>' + rank + '</span></div>' +
+          '<small class="profile-badge">' + badgeLabel + '</small>' +
+        '</div></div>' +
+        '<div class="profile-card__xp"><b>' + i18n.num(profile.xp) + ' XP</b><span>' + t('profile.nextLevel', { xp: i18n.num(profile.nextLevelXp - profile.currentLevelXp) }) + '</span></div>' +
+        '<div class="profile-progress"><span style="width:' + profile.progressPercent + '%"></span></div>' +
+        '<div class="profile-card__stats"><span>' + t('profile.completed', { count: i18n.num(profile.completedLevels) }) + '</span><span>' + t('profile.stars', { count: i18n.num(profile.stars) }) + '</span></div>' +
+      '</div>' +
+      '<div class="adaptive-card">' +
+        '<div class="adaptive-card__heading"><strong>' + t('adaptive.title') + '</strong><span>' + t('adaptive.tier.' + adaptive.tier) + '</span></div>' +
+        '<div class="adaptive-card__detail">' +
+          (adaptive.samples >= adaptive.requiredSamples
+            ? t('adaptive.basedOn', { count: i18n.num(adaptive.samples) })
+            : t('adaptive.collecting', { count: i18n.num(adaptive.samples), required: i18n.num(adaptive.requiredSamples) })) +
+        '</div>' +
+        (adaptive.score === null ? '' : '<div class="adaptive-progress"><span style="width:' + adaptive.score + '%"></span></div>') +
+        '<small>' + t('adaptive.explainer') + '</small>' +
+      '</div>' +
+      '<h3 class="profile-section-title">' + t('profile.rewards') + '</h3>' +
+      '<div class="achievement-list">' + rewards + '</div>' +
+      '<div class="modal__actions">' + clearActions + '<button class="btn btn--primary" data-close>' + t('settings.close') + '</button></div>'
+    );
+
+    modalBody.querySelectorAll('[data-play-bonus]').forEach((button) => {
+      button.addEventListener('click', startBonus);
+    });
+    modalBody.querySelectorAll('[data-equip]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (!store.equipReward(button.dataset.equip)) return;
+        applyTheme();
+        renderMenu();
+        openProfile();
+      });
+    });
+    modalBody.querySelectorAll('[data-clear-cosmetic]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (!store.clearCosmetic(button.dataset.clearCosmetic)) return;
+        renderMenu();
+        openProfile();
+      });
     });
   }
 
@@ -596,10 +786,18 @@ export function createApp() {
           seg.querySelectorAll('button').forEach((b) => b.classList.remove('is-active'));
           btn.classList.add('is-active');
           if (kind === 'lang') {
-            i18n.setLang(value);
-            renderMenu();
-            renderLevels(currentChapter);
-            if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
+            refreshSettingsLanguage({
+              value,
+              setLang: (lang) => i18n.setLang(lang),
+              renderMenu,
+              renderLevels,
+              currentChapter,
+              level,
+              updateGameName: (currentLevel) => {
+                el('game-name').textContent = t(`level.${currentLevel.id}.name`, currentLevel.name);
+              },
+              reopenSettings: openSettings,
+            });
           } else if (kind === 'theme') {
             store.setSetting('theme', value);
             applyTheme();
@@ -641,9 +839,13 @@ export function createApp() {
   /* ── chrome ──────────────────────────────────────── */
   function applyTheme() {
     const theme = store.getSetting('theme', 'dark');
+    const cosmetics = store.getCosmetics();
+    const midnight = theme === 'dark' && cosmetics.theme === 'theme-midnight';
+    const lapis = theme === 'dark' && cosmetics.theme === 'theme-lapis';
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.skin = midnight ? 'midnight' : lapis ? 'lapis' : 'default';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f3ead9');
+    if (meta) meta.setAttribute('content', midnight ? '#050914' : lapis ? '#08172b' : theme === 'dark' ? '#0b1120' : '#f3ead9');
     el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';
   }
 
@@ -701,7 +903,9 @@ export function createApp() {
     const trigger = event.target.closest('[data-action]');
     if (!trigger) return;
     const action = trigger.dataset.action;
-    if (action === 'play') {
+    if (action === 'profile') {
+      openProfile();
+    } else if (action === 'play') {
       startLevel(nextLevelIndex(), 'campaign');
     } else if (action === 'levels') {
       renderLevels();
@@ -716,8 +920,14 @@ export function createApp() {
       renderMenu();
       showScreen('menu');
     } else if (action === 'back-to-levels') {
-      renderLevels();
-      showScreen('levels');
+      if (mode === 'bonus') {
+        renderMenu();
+        showScreen('menu');
+        openProfile();
+      } else {
+        renderLevels();
+        showScreen('levels');
+      }
     } else if (action === 'undo') {
       doUndo();
     } else if (action === 'redo') {
@@ -735,8 +945,14 @@ export function createApp() {
       return true;
     }
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
-      renderLevels();
-      showScreen('levels');
+      if (mode === 'bonus') {
+        renderMenu();
+        showScreen('menu');
+        openProfile();
+      } else {
+        renderLevels();
+        showScreen('levels');
+      }
       return true;
     }
     if (document.querySelector('[data-screen="levels"]').classList.contains('is-active')) {

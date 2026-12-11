@@ -140,6 +140,31 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  function drawBoardOrnament(ornament) {
+    if (ornament !== 'ornament-gold' && ornament !== 'ornament-turquoise') return;
+    const tint = ornament === 'ornament-gold' ? '#e0b65a' : '#2fb8a6';
+    const pad = layout.cell * 0.12;
+    const x0 = layout.ox - pad * 0.35;
+    const y0 = layout.oy - pad * 0.35;
+    const x1 = layout.ox + layout.w * layout.cell + pad * 0.35;
+    const y1 = layout.oy + layout.h * layout.cell + pad * 0.35;
+    const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    ctx.strokeStyle = tint;
+    ctx.fillStyle = tint;
+    ctx.lineWidth = Math.max(1.2, layout.cell * 0.018);
+    for (const [x, y] of corners) {
+      starPath(ctx, x, y, layout.cell * 0.095);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, layout.cell * 0.025, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawCells(state, theme) {
     const { cell } = layout;
     for (let i = 0; i < layout.w * layout.h; i++) {
@@ -235,16 +260,21 @@ export function createRenderer(canvas) {
   }
 
   function drawHint(hint, theme, t) {
-    if (!hint || !hint.cell || hint.cell < 0) return;
-    const [cx, cy] = centerOf(hint.cell);
-    const pulse = 0.5 + 0.5 * Math.sin(t / 220);
+    if (!hint) return;
+    const cells = Array.isArray(hint.cells) ? hint.cells : [hint.cell];
+    const validCells = cells.filter((cell) => Number.isInteger(cell) && cell >= 0 && cell < layout.w * layout.h);
+    if (!validCells.length) return;
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, layout.cell * (0.3 + pulse * 0.14), 0, TAU);
-    ctx.strokeStyle = theme.gold;
-    ctx.globalAlpha = 0.35 + pulse * 0.55;
-    ctx.lineWidth = Math.max(2, layout.cell * 0.07);
-    ctx.stroke();
+    validCells.forEach((cell, index) => {
+      const [cx, cy] = centerOf(cell);
+      const pulse = 0.5 + 0.5 * Math.sin(t / 220 + index * 0.7);
+      ctx.beginPath();
+      ctx.arc(cx, cy, layout.cell * (0.3 + pulse * 0.14), 0, TAU);
+      ctx.strokeStyle = theme.gold;
+      ctx.globalAlpha = 0.35 + pulse * 0.55;
+      ctx.lineWidth = Math.max(2, layout.cell * 0.07);
+      ctx.stroke();
+    });
     ctx.restore();
   }
 
@@ -294,6 +324,7 @@ export function createRenderer(canvas) {
     ctx.clearRect(0, 0, layout.size, layout.size);
     drawBackground(theme, t);
     drawBoardFrame(theme);
+    drawBoardOrnament(opts.ornament);
     drawCells(state, theme);
     drawStrands(state, theme, t);
     drawDots(state, theme, t);

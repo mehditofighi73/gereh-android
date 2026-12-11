@@ -600,15 +600,18 @@ export function createApp() {
 
   function startSandbox() {
     const baseSeed = (Date.now() ^ 0x5f3a) >>> 0;
+    const deadline = Date.now() + 800;
     let def = null;
     for (let attempt = 0; attempt < 3 && !def; attempt++) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) break;
       def = generateLevel({
         w: 7,
         h: 7,
         colors: 5,
         wallPattern: 'scatter',
         seed: (baseSeed + Math.imul(attempt, 0x9e3779b9)) >>> 0,
-        budgetMs: 450,
+        budgetMs: remainingMs,
       });
     }
     if (!def) {

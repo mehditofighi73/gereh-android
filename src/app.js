@@ -1,6 +1,7 @@
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
+import { createBonusLevel } from './core/bonus.js';
 import { hashString } from './core/rng.js';
 import {
   createState,
@@ -363,8 +364,14 @@ export function createApp() {
       newBest = better;
     }
 
-    const prevResult = mode === 'campaign' && def ? store.levelResult(def.id) : null;
-    const bestTime = prevResult ? prevResult.bestTime : elapsed;
+    let bestTime = elapsed;
+    if (mode === 'campaign' && def) {
+      bestTime = store.levelResult(def.id)?.bestTime ?? elapsed;
+    } else if (mode === 'bonus') {
+      const result = store.recordBonus({ time: elapsed, moves: state.moves, stars });
+      newBest = result.newBest;
+      bestTime = result.record.bestTime ?? elapsed;
+    }
     const profileAfter = store.playerProfile();
     const xpEarned = Math.max(0, profileAfter.xp - profileBefore.xp);
     const leveledUp = profileAfter.level > profileBefore.level;
@@ -373,9 +380,10 @@ export function createApp() {
 
     setTimeout(() => {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
+      const isBonus = mode === 'bonus';
       openModal(`
-        <h3>${t('win.title')}</h3>
-        <p>${t('win.sub')}</p>
+        <h3>${t(isBonus ? 'bonus.winTitle' : 'win.title')}</h3>
+        <p>${t(isBonus ? 'bonus.winSub' : 'win.sub')}</p>
         <div class="win-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
         <div class="win-grid">
           <div><b>${formatTime(elapsed)}</b><span>${t('win.time')}</span></div>
@@ -387,20 +395,32 @@ export function createApp() {
         ${leveledUp ? `<p class="win-levelup">${t('win.levelUp', { level: i18n.num(profileAfter.level) })}</p>` : ''}
         ${newlyUnlocked.length ? `<p class="win-unlock">${t('win.rewardUnlocked')}: ${unlockedText}</p>` : ''}
         <div class="modal__actions">
-          <button class="btn" data-act="levels">${t('win.levels')}</button>
+          <button class="btn" data-act="${isBonus ? 'profile' : 'levels'}">${t(isBonus ? 'bonus.backProfile' : 'win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>
           ${
-            isLast
+            isLast || isBonus || mode === 'daily'
               ? ''
               : `<button class="btn btn--primary" data-act="next">${t('win.next')}</button>`
           }
         </div>
       `);
-      modalBody.querySelector('[data-act="levels"]').addEventListener('click', () => {
-        closeModal();
-        renderLevels();
-        showScreen('levels');
-      });
+      const levelsAction = modalBody.querySelector('[data-act="levels"]');
+      if (levelsAction) {
+        levelsAction.addEventListener('click', () => {
+          closeModal();
+          renderLevels();
+          showScreen('levels');
+        });
+      }
+      const profileAction = modalBody.querySelector('[data-act="profile"]');
+      if (profileAction) {
+        profileAction.addEventListener('click', () => {
+          closeModal();
+          renderMenu();
+          showScreen('menu');
+          openProfile();
+        });
+      }
       modalBody.querySelector('[data-act="retry"]').addEventListener('click', () => {
         closeModal();
         restart();
@@ -514,6 +534,14 @@ export function createApp() {
     startLevel(-1, 'daily', def);
   }
 
+  function startBonus() {
+    if (store.playerProfile().xp < 500) {
+      toastMessage('toast.bonusLocked');
+      return;
+    }
+    startLevel(-1, 'bonus', createBonusLevel());
+  }
+
   function startSandbox() {
     const def = generateLevel({
       w: 7,
@@ -546,10 +574,15 @@ export function createApp() {
       const title = i18n.lang === 'fa' ? reward.fa : reward.en;
       const slot = reward.type === 'bonus' ? null : reward.type;
       const equipped = slot && cosmetics[slot] === reward.id;
-      const status = reward.unlocked ? t('profile.unlocked') : t('profile.lockedAt', { xp: i18n.num(reward.xp) });
+      const bonusRecord = reward.type === 'bonus' ? store.bonusResult() : null;
+      const status = reward.type === 'bonus'
+        ? (bonusRecord.done ? t('bonus.completed') : reward.unlocked ? t('bonus.ready') : t('profile.lockedAt', { xp: i18n.num(reward.xp) }))
+        : (reward.unlocked ? t('profile.unlocked') : t('profile.lockedAt', { xp: i18n.num(reward.xp) }));
       let action = '';
       if (reward.type === 'bonus') {
-        action = '<small class="cosmetic-note">' + t('profile.bonusPending') + '</small>';
+        action = reward.unlocked
+          ? '<button class="btn btn--ghost cosmetic-equip" type="button" data-play-bonus>' + t(bonusRecord.done ? 'bonus.playAgain' : 'bonus.play') + '</button>'
+          : '<span class="cosmetic-state">' + t('profile.locked') + '</span>';
       } else if (!reward.unlocked) {
         action = '<span class="cosmetic-state">' + t('profile.locked') + '</span>';
       } else if (equipped) {
@@ -585,6 +618,9 @@ export function createApp() {
       '<div class="modal__actions">' + clearActions + '<button class="btn btn--primary" data-close>' + t('settings.close') + '</button></div>'
     );
 
+    modalBody.querySelectorAll('[data-play-bonus]').forEach((button) => {
+      button.addEventListener('click', startBonus);
+    });
     modalBody.querySelectorAll('[data-equip]').forEach((button) => {
       button.addEventListener('click', () => {
         if (!store.equipReward(button.dataset.equip)) return;
@@ -819,8 +855,14 @@ export function createApp() {
       renderMenu();
       showScreen('menu');
     } else if (action === 'back-to-levels') {
-      renderLevels();
-      showScreen('levels');
+      if (mode === 'bonus') {
+        renderMenu();
+        showScreen('menu');
+        openProfile();
+      } else {
+        renderLevels();
+        showScreen('levels');
+      }
     } else if (action === 'undo') {
       doUndo();
     } else if (action === 'redo') {
@@ -838,8 +880,14 @@ export function createApp() {
       return true;
     }
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
-      renderLevels();
-      showScreen('levels');
+      if (mode === 'bonus') {
+        renderMenu();
+        showScreen('menu');
+        openProfile();
+      } else {
+        renderLevels();
+        showScreen('levels');
+      }
       return true;
     }
     if (document.querySelector('[data-screen="levels"]').classList.contains('is-active')) {

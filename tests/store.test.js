@@ -141,3 +141,55 @@ test('the Midnight palette stays locked until 250 XP is reached', () => {
   assert.equal(store.equipReward('theme-midnight'), true);
   assert.equal(store.getCosmetics().theme, 'theme-midnight');
 });
+
+test('bonus completion is gated at 500 campaign XP and grants 50 XP only once', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.recordBonus({ time: 90, moves: 30, stars: 2 }).unlocked, false);
+  assert.equal(store.bonusResult().done, false);
+
+  for (let i = 0; i < 20; i++) {
+    store.recordLevel('bonus-unlock-' + i, { time: 60, moves: 20, stars: 3 });
+  }
+  assert.equal(store.playerProfile().xp, 500);
+  const first = store.recordBonus({ time: 90, moves: 30, stars: 2 });
+  assert.equal(first.unlocked, true);
+  assert.equal(first.firstCompletion, true);
+  assert.equal(store.playerProfile().xp, 550);
+
+  const replay = store.recordBonus({ time: 70, moves: 25, stars: 3 });
+  assert.equal(replay.firstCompletion, false);
+  assert.equal(replay.newBest, true);
+  assert.equal(store.playerProfile().xp, 550);
+  assert.equal(store.bonusResult().bestMoves, 25);
+});
+
+test('schema-1 backups preserve a completed bonus and reject an impossible locked completion', () => {
+  const store = createStore(memoryStorage());
+  const lockedClaim = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: {
+      levels: {},
+      daily: {},
+      bonus: { done: true, bestTime: 50, bestMoves: 20, stars: 3 },
+    },
+  };
+  assert.equal(store.importData(lockedClaim), false);
+
+  const eligibleLevels = {};
+  for (let i = 0; i < 20; i++) {
+    eligibleLevels['level-' + i] = { done: true, bestTime: 60, bestMoves: 20, stars: 3 };
+  }
+  const valid = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: {
+      levels: eligibleLevels,
+      daily: {},
+      bonus: { done: true, bestTime: 50, bestMoves: 20, stars: 3 },
+    },
+  };
+  assert.equal(store.importData(valid), true);
+  assert.equal(store.playerProfile().xp, 550);
+  assert.equal(store.bonusResult().bestTime, 50);
+});

@@ -1,11 +1,11 @@
-import { getAchievementSummary, getDailyStreak } from './core/achievements.js';
-import { getPlayerProfile, REWARDS } from './core/progression.js';
+import { getAchievementSummary, getDailyStreak, getExperience } from './core/achievements.js';
+import { getPlayerProfile, REWARDS, BONUS_UNLOCK_XP } from './core/progression.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
-  progress: { levels: {}, daily: {} },
+  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 } },
 };
 
 function clone(value) {
@@ -45,6 +45,22 @@ function normalizeCosmetics(value, progress) {
   return normalized;
 }
 
+function normalizeBonusProgress(value, strict = false) {
+  const empty = { done: false, bestTime: null, bestMoves: null, stars: 0 };
+  if (value === undefined || value === null) return { ...empty };
+  if (!isRecord(value)) return strict ? null : { ...empty };
+  if (typeof value.done !== 'boolean') return strict ? null : { ...empty };
+  if (value.bestTime != null && (!Number.isFinite(value.bestTime) || value.bestTime < 0)) return strict ? null : { ...empty };
+  if (value.bestMoves != null && (!Number.isInteger(value.bestMoves) || value.bestMoves < 0)) return strict ? null : { ...empty };
+  if (value.stars !== undefined && (!Number.isInteger(value.stars) || value.stars < 0 || value.stars > 3)) return strict ? null : { ...empty };
+  return {
+    done: value.done,
+    bestTime: value.bestTime ?? null,
+    bestMoves: value.bestMoves ?? null,
+    stars: value.stars ?? 0,
+  };
+}
+
 function normalizeBackup(backup) {
   if (!isRecord(backup) || backup.schema !== 1 || !isRecord(backup.settings) || !isRecord(backup.progress)) return null;
   if (!isRecord(backup.progress.levels) || !isRecord(backup.progress.daily)) return null;
@@ -76,7 +92,10 @@ function normalizeBackup(backup) {
     daily[date] = { ...entry };
   }
 
-  const progress = { levels, daily };
+  const bonus = normalizeBonusProgress(backup.progress.bonus, true);
+  if (!bonus) return null;
+  if (bonus.done && getExperience({ levels, daily }) < BONUS_UNLOCK_XP) return null;
+  const progress = { levels, daily, bonus };
   return {
     settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
     progress,
@@ -93,7 +112,11 @@ export function createStore(storage = globalThis.localStorage) {
       const progress = {
         levels: (parsed.progress && parsed.progress.levels) || {},
         daily: (parsed.progress && parsed.progress.daily) || {},
+        bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
       };
+      if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
+        progress.bonus = normalizeBonusProgress(undefined);
+      }
       const settings = isRecord(parsed.settings) ? parsed.settings : {};
       data = {
         settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
@@ -157,6 +180,28 @@ export function createStore(storage = globalThis.localStorage) {
       data.progress.levels[id] = next;
       save();
       return { record: next, newBest: prev.bestTime == null || result.time < prev.bestTime };
+    },
+    bonusResult() { return { ...data.progress.bonus }; },
+    isBonusDone() { return Boolean(data.progress.bonus.done); },
+    recordBonus(result) {
+      const prev = data.progress.bonus;
+      if (!prev.done && getExperience(data.progress) < BONUS_UNLOCK_XP) {
+        return { record: { ...prev }, newBest: false, unlocked: false, firstCompletion: false };
+      }
+      const next = {
+        done: true,
+        bestTime: prev.bestTime == null ? result.time : Math.min(prev.bestTime, result.time),
+        bestMoves: prev.bestMoves == null ? result.moves : Math.min(prev.bestMoves, result.moves),
+        stars: Math.max(prev.stars || 0, result.stars),
+      };
+      data.progress.bonus = next;
+      save();
+      return {
+        record: { ...next },
+        newBest: prev.bestTime == null || result.time < prev.bestTime,
+        unlocked: true,
+        firstCompletion: !prev.done,
+      };
     },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
     recordDaily(dateKey, result) {

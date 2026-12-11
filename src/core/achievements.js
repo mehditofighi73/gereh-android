@@ -38,11 +38,13 @@ export function getDailyStreak(daily = {}, now = new Date()) {
   return streak;
 }
 
+export const BONUS_COMPLETION_XP = 50;
+
 export function getExperience(progress = {}) {
   const levels = Object.values(progress.levels || {}).filter((entry) => entry?.done);
   const daily = Object.values(progress.daily || {}).filter((entry) => entry?.done);
   const stars = levels.reduce((sum, entry) => sum + Math.max(0, Number(entry.stars) || 0), 0);
-  return levels.length * 10 + stars * 5 + daily.length * 20;
+  return levels.length * 10 + stars * 5 + daily.length * 20 + (progress.bonus?.done ? BONUS_COMPLETION_XP : 0);
 }
 
 export function getAchievementSummary(progress = {}, now = new Date()) {

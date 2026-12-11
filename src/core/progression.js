@@ -1,6 +1,8 @@
 // Profile progression is derived from legacy progress so existing saves remain compatible.
 import { getExperience } from './achievements.js';
 
+export const BONUS_UNLOCK_XP = 500;
+
 export const RANKS = [
   { id: 'novice', minLevel: 1, fa: 'تازه‌کار', en: 'Novice' },
   { id: 'seeker', minLevel: 3, fa: 'جست‌وجوگر', en: 'Seeker' },

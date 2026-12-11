@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('PWA shell uses a versioned cache, precaches icons and refreshes documents from network first', async () => {
   const sw = await read('public/sw.js');
-  assert.match(sw, /gereh-shell-v1\.0\.2/);
+  assert.match(sw, /gereh-shell-v1\.0\.3/);
   assert.match(sw, /request\.mode === 'navigate'/);
   assert.match(sw, /const response = await fetch\(request\)/);
   assert.match(sw, /icon-192\.png/);

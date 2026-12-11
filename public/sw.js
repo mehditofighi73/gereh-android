@@ -1,5 +1,5 @@
 // Bump the shell cache version whenever the app version changes.
-const CACHE = 'gereh-shell-v1.0.2';
+const CACHE = 'gereh-shell-v1.0.3';
 const CACHE_PREFIX = 'gereh-shell-';
 const SHELL = [
   './',

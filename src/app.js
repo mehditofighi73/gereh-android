@@ -12,7 +12,9 @@ import {
   undo,
   redo,
   resetStrands,
+  isColorComplete,
 } from './core/state.js';
+import { interpolateCellPath } from './core/drag-path.js';
 import { checkSolved } from './core/validate.js';
 import { createRenderer } from './render/renderer.js';
 import { getActiveTheme } from './render/theme.js';
@@ -29,23 +31,6 @@ const AVATAR_GLYPHS = Object.freeze({
   'avatar-rosette': '✺',
   'avatar-master': '✦',
 });
-
-export function refreshSettingsLanguage({
-  value,
-  setLang,
-  renderMenu,
-  renderLevels,
-  currentChapter,
-  level,
-  updateGameName,
-  reopenSettings,
-}) {
-  setLang(value);
-  renderMenu();
-  renderLevels(currentChapter);
-  if (level) updateGameName(level);
-  reopenSettings();
-}
 
 export function launchBonusGame({ xp, closeModal, startLevel, createBonusLevel }) {
   if (xp < 500) return false;
@@ -285,6 +270,8 @@ export function createApp() {
     return renderer.cellAt(px, py);
   }
 
+  let lastDragCell = -1;
+
   canvas.addEventListener('pointerdown', (event) => {
     if (!state || won) return;
     audio.resume();
@@ -298,31 +285,54 @@ export function createApp() {
       return;
     }
     dragging = true;
+    const prefill = state.prefill[res.color];
+    lastDragCell = prefill?.length ? prefill[prefill.length - 1] : cell;
     if (!startedAt) startedAt = performance.now();
   });
 
+  function showDragError(res) {
+    if (res.reason === 'foreign-dot') toastMessage('toast.foreign');
+    else if (res.reason === 'wall') toastMessage('toast.wall');
+    else if (res.reason === 'complete') toastMessage('toast.locked');
+    else playError();
+  }
+
   canvas.addEventListener('pointermove', (event) => {
-    if (!dragging || !state) return;
-    const cell = cellFromEvent(event);
-    if (cell < 0) return;
-    const res = dragTo(state, cell);
-    if (res.ok) {
-      if (!res.noop) {
-        audio.place(res.retrace ? 0 : 0);
-        haptic('light');
-        afterMove();
+    if (!dragging || !state || !state.pending) return;
+    const samples = typeof event.getCoalescedEvents === 'function'
+      ? event.getCoalescedEvents()
+      : [];
+    const points = samples.length ? [...samples, event] : [event];
+    for (const sample of points) {
+      const target = cellFromEvent(sample);
+      if (target < 0 || lastDragCell < 0) continue;
+      const path = interpolateCellPath(lastDragCell, target, state.w);
+      let blocked = false;
+      for (const cell of path) {
+        const color = state.pending.color;
+        const res = dragTo(state, cell);
+        if (!res.ok) {
+          showDragError(res);
+          blocked = true;
+          break;
+        }
+        lastDragCell = cell;
+        if (!res.noop) {
+          audio.place(color);
+          if (isColorComplete(state, color)) audio.close();
+          haptic('light');
+          afterMove();
+          if (won) break;
+        }
       }
-    } else {
-      if (res.reason === 'foreign-dot') toastMessage('toast.foreign');
-      else if (res.reason === 'wall') toastMessage('toast.wall');
-      else if (res.reason === 'complete') toastMessage('toast.locked');
-      else playError();
+      if (blocked || won) break;
     }
   });
 
   const stopDrag = () => {
     if (!state) return;
     dragging = false;
+    lastDragCell = -1;
     endStroke(state);
   };
   canvas.addEventListener('pointerup', stopDrag);
@@ -385,8 +395,8 @@ export function createApp() {
     } else if (mode === 'daily') {
       const key = dailyKey();
       const prev = store.dailyResult(key);
-      const better = !prev || elapsed < prev.time;
-      store.recordDaily(key, { done: true, time: better ? elapsed : prev.time, moves: state.moves });
+      const better = !prev || prev.time == null || elapsed < prev.time;
+      store.recordDaily(key, { done: true, time: elapsed, moves: state.moves });
       newBest = better;
     }
 
@@ -588,15 +598,22 @@ export function createApp() {
   }
 
   function startSandbox() {
-    const def = generateLevel({
-      w: 7,
-      h: 7,
-      colors: 5,
-      wallPattern: 'scatter',
-      seed: (Date.now() ^ 0x5f3a) >>> 0,
-      budgetMs: 800,
-    });
-    if (!def) return;
+    const baseSeed = (Date.now() ^ 0x5f3a) >>> 0;
+    let def = null;
+    for (let attempt = 0; attempt < 3 && !def; attempt++) {
+      def = generateLevel({
+        w: 7,
+        h: 7,
+        colors: 5,
+        wallPattern: 'scatter',
+        seed: (baseSeed + Math.imul(attempt, 0x9e3779b9)) >>> 0,
+        budgetMs: 450,
+      });
+    }
+    if (!def) {
+      toastMessage('toast.generatorFailed');
+      return;
+    }
     startLevel(-1, 'sandbox', {
       id: 'sandbox',
       chapter: 0,

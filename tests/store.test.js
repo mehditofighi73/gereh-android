@@ -271,3 +271,15 @@ test('daily date keys with adaptive tiers remain valid in schema-1 backups', () 
   };
   assert.equal(store.importData(invalidDate), false);
 });
+
+test('daily best time and moves are stored as one matching attempt', () => {
+  const store = createStore(memoryStorage());
+  store.recordDaily('2026-12-11', { done: true, time: 60000, moves: 30 });
+  store.recordDaily('2026-12-11', { done: true, time: 45000, moves: 38 });
+  assert.equal(store.dailyResult('2026-12-11').time, 45000);
+  assert.equal(store.dailyResult('2026-12-11').moves, 38);
+
+  store.recordDaily('2026-12-11', { done: true, time: 50000, moves: 22 });
+  assert.equal(store.dailyResult('2026-12-11').time, 45000);
+  assert.equal(store.dailyResult('2026-12-11').moves, 38);
+});

@@ -254,9 +254,17 @@ export function createStore(storage = globalThis.localStorage) {
     },
     recordDaily(dateKey, result) {
       const prev = data.progress.daily[dateKey];
-      data.progress.daily[dateKey] = prev?.done
-        ? { ...prev, ...result, adaptiveTier: prev.adaptiveTier ?? result.adaptiveTier, time: Math.min(prev.time ?? result.time, result.time), done: true }
-        : { ...(prev || {}), ...result, done: true };
+      const isBetterAttempt = !prev?.done || prev.time == null || result.time < prev.time;
+      const bestAttempt = isBetterAttempt
+        ? { time: result.time, moves: result.moves }
+        : { time: prev.time, moves: prev.moves };
+      data.progress.daily[dateKey] = {
+        ...(prev || {}),
+        ...result,
+        ...bestAttempt,
+        adaptiveTier: prev?.adaptiveTier ?? result.adaptiveTier,
+        done: true,
+      };
       save();
     },
     dailyStreak(now = new Date()) { return getDailyStreak(data.progress.daily, now); },

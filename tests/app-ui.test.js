@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { refreshSettingsLanguage } from '../src/app.js';
+import { refreshSettingsLanguage } from '../src/ui/settings-language.js';
 
 test('changing language from settings refreshes the open modal in the new language', () => {
   const events = [];

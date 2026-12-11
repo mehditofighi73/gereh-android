@@ -35,12 +35,42 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Derive Android validation version from app metadata
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { VERSION } from './src/version.js';
+          import { getAndroidVersionMetadata } from './scripts/android-version.mjs';
+          const metadata = getAndroidVersionMetadata(VERSION);
+          appendFileSync(process.env.GITHUB_ENV, 'GEREH_VERSION_NAME=' + metadata.versionName + '\nGEREH_VERSION_CODE=' + metadata.versionCode + '\n');
+          NODE
       - name: Validate release Gradle init script
         env:
           GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-ci-dummy.p12
           GEREH_KEYSTORE_PASSWORD: ci-only
           GEREH_KEY_ALIAS: ci-only
           GEREH_KEY_PASSWORD: ci-only
-          GEREH_VERSION_NAME: 1.0.2
-          GEREH_VERSION_CODE: 10002
         run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle help
+
+  mobile-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install browser test runner without changing project dependencies
+        run: npm install --no-save --package-lock=false @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run mobile touch regression tests
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gereh-mobile-browser-evidence
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

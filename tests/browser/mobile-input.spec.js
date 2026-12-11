@@ -1,0 +1,119 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__audioStarts = [];
+    class FakeParam {
+      value = 0;
+      setValueAtTime() {}
+      exponentialRampToValueAtTime() {}
+    }
+    class FakeNode {
+      gain = new FakeParam();
+      frequency = new FakeParam();
+      connect() {}
+      start() { window.__audioStarts.push(this.frequency.value); }
+      stop() {}
+    }
+    class FakeAudioContext {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume() { return Promise.resolve(); }
+      createGain() { return new FakeNode(); }
+      createOscillator() { return new FakeNode(); }
+      createBiquadFilter() { return new FakeNode(); }
+    }
+    window.AudioContext = FakeAudioContext;
+  });
+});
+
+async function touchDrag(page, from, to) {
+  const points = await page.evaluate(({ from, to }) => {
+    const app = window.__gereh;
+    const rect = document.getElementById('board').getBoundingClientRect();
+    const a = app.renderer.centerOf(from);
+    const b = app.renderer.centerOf(to);
+    return {
+      from: { x: rect.left + a[0], y: rect.top + a[1] },
+      to: { x: rect.left + b[0], y: rect.top + b[1] },
+    };
+  }, { from, to });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: points.from.x, y: points.from.y }],
+  });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: points.to.x, y: points.to.y }],
+  });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+test('mobile touch jump visits every intermediate cell and closes a strand once', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);
+  await page.locator('[data-action="play"]').click();
+  await expect(page.locator('[data-screen="game"]')).toHaveClass(/is-active/);
+  await page.screenshot({ path: 'test-results/mobile-menu-to-game.png', fullPage: true });
+
+  const overflow = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.width + 1);
+
+  await touchDrag(page, 2, 0);
+  const completed = await page.evaluate(() => ({
+    strand: window.__gereh.state.strands[1],
+    moves: window.__gereh.state.moves,
+    audioStarts: window.__audioStarts.length,
+    pending: window.__gereh.state.pending,
+  }));
+  expect(completed.strand).toEqual([2, 1, 0]);
+  expect(completed.moves).toBe(2);
+  // Two placement notes (four oscillators) plus one two-note close phrase (four).
+  expect(completed.audioStarts).toBe(8);
+  expect(completed.pending).toBeNull();
+
+  await touchDrag(page, 0, 1);
+  const retraced = await page.evaluate(() => ({
+    strand: window.__gereh.state.strands[1],
+    audioStarts: window.__audioStarts.length,
+  }));
+  expect(retraced.strand).toEqual([0, 1]);
+  expect(retraced.audioStarts).toBe(10);
+  await page.screenshot({ path: 'test-results/mobile-retrace.png', fullPage: true });
+});
+
+test('mobile fast drag stops at a wall instead of skipping over it', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.__gereh.startLevel(-1, 'sandbox', {
+      id: 'mobile-wall-test',
+      chapter: 0,
+      name: { fa: 'آزمون مانع', en: 'Wall test' },
+      w: 3,
+      h: 2,
+      colors: 1,
+      walls: [[1, 0]],
+      dots: [[0, 0, 0], [2, 0, 0]],
+      solution: [[[0, 0], [0, 1], [1, 1], [2, 1], [2, 0]]],
+      prefill: {},
+      difficulty: 1,
+    });
+  });
+  await touchDrag(page, 0, 2);
+  const result = await page.evaluate(() => ({
+    moves: window.__gereh.state.moves,
+    strand: window.__gereh.state.strands[0],
+    toast: document.getElementById('board-toast').textContent,
+    toastHidden: document.getElementById('board-toast').hidden,
+  }));
+  expect(result.moves).toBe(0);
+  expect(result.strand).toEqual([]);
+  expect(result.toastHidden).toBe(false);
+  expect(result.toast).toContain('حفره');
+});

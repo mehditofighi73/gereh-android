@@ -177,6 +177,7 @@ export function dragTo(state, cell) {
 
     pushHistory(state);
     applyStart(state, pending);
+    rebuildOccupancy(state);
     pending.started = true;
   }
 

@@ -30,6 +30,23 @@ const AVATAR_GLYPHS = Object.freeze({
   'avatar-master': '✦',
 });
 
+export function refreshSettingsLanguage({
+  value,
+  setLang,
+  renderMenu,
+  renderLevels,
+  currentChapter,
+  level,
+  updateGameName,
+  reopenSettings,
+}) {
+  setLang(value);
+  renderMenu();
+  renderLevels(currentChapter);
+  if (level) updateGameName(level);
+  reopenSettings();
+}
+
 export function launchBonusGame({ xp, closeModal, startLevel, createBonusLevel }) {
   if (xp < 500) return false;
   closeModal();
@@ -772,10 +789,18 @@ export function createApp() {
           seg.querySelectorAll('button').forEach((b) => b.classList.remove('is-active'));
           btn.classList.add('is-active');
           if (kind === 'lang') {
-            i18n.setLang(value);
-            renderMenu();
-            renderLevels(currentChapter);
-            if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
+            refreshSettingsLanguage({
+              value,
+              setLang: (lang) => i18n.setLang(lang),
+              renderMenu,
+              renderLevels,
+              currentChapter,
+              level,
+              updateGameName: (currentLevel) => {
+                el('game-name').textContent = t(`level.${currentLevel.id}.name`, currentLevel.name);
+              },
+              reopenSettings: openSettings,
+            });
           } else if (kind === 'theme') {
             store.setSetting('theme', value);
             applyTheme();

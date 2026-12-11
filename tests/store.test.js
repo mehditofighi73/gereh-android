@@ -87,11 +87,12 @@ test('cosmetic equipment survives export, import and another launch', () => {
   assert.equal(original.equipReward('ornament-gold'), true);
 
   const backup = original.exportData();
-  const restored = createStore(memoryStorage());
+  const restoredStorage = memoryStorage();
+  const restored = createStore(restoredStorage);
   assert.equal(restored.importData(backup), true);
-  const reopened = createStore(memoryStorage());
-  const sameStorage = memoryStorage();
-  assert.equal(reopened.getCosmetics().avatar, 'default');
+  assert.deepEqual(restored.getCosmetics(), backup.settings.cosmetics);
+  const reopened = createStore(restoredStorage);
+  assert.deepEqual(reopened.getCosmetics(), backup.settings.cosmetics);
   assert.deepEqual(backup.settings.cosmetics, {
     theme: 'theme-lapis',
     ornament: 'ornament-gold',
@@ -128,4 +129,15 @@ test('importing a backup cannot equip a reward whose XP threshold is not met', (
     avatar: 'default',
     badge: null,
   });
+});
+
+test('the Midnight palette stays locked until 250 XP is reached', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.equipReward('theme-midnight'), false);
+  for (let i = 0; i < 10; i++) {
+    store.recordLevel('midnight-' + i, { time: 55, moves: 19, stars: 3 });
+  }
+  assert.equal(store.playerProfile().xp, 250);
+  assert.equal(store.equipReward('theme-midnight'), true);
+  assert.equal(store.getCosmetics().theme, 'theme-midnight');
 });

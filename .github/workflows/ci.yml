@@ -35,12 +35,19 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Derive Android validation version from app metadata
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { VERSION } from './src/version.js';
+          import { getAndroidVersionMetadata } from './scripts/android-version.mjs';
+          const metadata = getAndroidVersionMetadata(VERSION);
+          appendFileSync(process.env.GITHUB_ENV, 'GEREH_VERSION_NAME=' + metadata.versionName + '\\nGEREH_VERSION_CODE=' + metadata.versionCode + '\\n');
+          NODE
       - name: Validate release Gradle init script
         env:
           GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-ci-dummy.p12
           GEREH_KEYSTORE_PASSWORD: ci-only
           GEREH_KEY_ALIAS: ci-only
           GEREH_KEY_PASSWORD: ci-only
-          GEREH_VERSION_NAME: 1.0.2
-          GEREH_VERSION_CODE: 10002
         run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle help

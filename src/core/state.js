@@ -220,11 +220,13 @@ export function dragTo(state, cell) {
     pending.started = true;
   }
 
-  if (state.sealed) return { ok: false, reason: 'sealed' };
-
   const strand = state.strands[color];
   const tip = strand[strand.length - 1];
 
+  // Pointer interpolation may pass back over the blocked tip before reaching
+  // a legal alternate neighbour; that sample must not keep the stroke locked.
+  if (state.sealed && cell === tip) return { ok: true, noop: true };
+  if (state.sealed) return { ok: false, reason: 'sealed' };
   if (cell === tip) return { ok: true, noop: true };
   if (!areAdjacent(state.w, tip, cell)) return { ok: false, reason: 'not-adjacent' };
   if (state.walls[cell]) return { ok: false, reason: 'wall' };

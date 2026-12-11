@@ -66,6 +66,9 @@ const STRINGS = {
     'win.retry': 'دوباره',
     'win.levels': 'مرحله‌ها',
     'win.newbest': 'رکورد تازه!',
+    'win.xpEarned': 'امتیاز تجربه',
+    'win.levelUp': 'تبریک! به سطح {level} رسیدی.',
+    'win.rewardUnlocked': 'پاداش تازه آزاد شد',
     'win.last': 'آخرین مرحلهٔ این فصل بود.',
 
     'help.title': 'راهنمای بازی',
@@ -179,6 +182,9 @@ const STRINGS = {
     'win.retry': 'Again',
     'win.levels': 'Levels',
     'win.newbest': 'New record!',
+    'win.xpEarned': 'experience earned',
+    'win.levelUp': 'Level up! You reached level {level}.',
+    'win.rewardUnlocked': 'New reward unlocked',
     'win.last': 'That was the last level of this chapter.',
 
     'help.title': 'How to play',

@@ -48,8 +48,6 @@ jobs:
             echo "Release signing secrets are not configured."
             exit 1
           fi
-      - name: Generate PWA icons
-        run: python scripts/generate-android-icons.py
       - name: Audit, test, and build web app
         run: |
           npm audit --omit=dev

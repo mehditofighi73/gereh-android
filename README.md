@@ -81,3 +81,9 @@ scripts/           Static build and Android signing configuration
 ## License
 
 MIT. Vazirmatn is bundled at build time from the @fontsource/vazirmatn package under the SIL Open Font License.
+## Development and maintenance
+
+- Campaign source data lives in `tools/levels.source.json`. Regenerate `src/data/levels.js` with `npm run levels:generate`; verify it is in sync with `npm run levels:check`.
+- `npm run build` generates the PWA PNG icons, builds the Vite bundle, and stamps the service-worker cache with `src/version.js`. The icon step requires Python 3 plus Pillow and CairoSVG (`python3 -m pip install Pillow CairoSVG`).
+- The PWA service worker is web-only. Capacitor's native Android WebView does not register it; native app updates are delivered with the signed APK.
+- Official Android releases are tag-only. Create a tag matching `src/version.js` (for example, `v1.0.3`); release signing is applied through `scripts/release-signing.init.gradle`, without rewriting generated Gradle files.

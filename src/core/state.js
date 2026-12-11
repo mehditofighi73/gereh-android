@@ -74,6 +74,8 @@ export function redo(state) {
   state.strands = cloneStrands(snap.strands);
   state.moves = snap.moves;
   state.pending = null;
+  state.sealed = false;
+  state.sealedTip = null;
   state.solved = false;
   rebuildOccupancy(state);
   return true;

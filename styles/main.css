@@ -787,3 +787,28 @@ button {
 .settings-row__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .settings-row__actions .btn { min-width: 0; padding: 8px 12px; }
 .achievement-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+
+/* Player progression profile */
+.menu-card--profile { border-color: rgba(42, 157, 143, 0.35); }
+.profile-card {
+  padding: 16px;
+  margin: 14px 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--gold-soft), var(--panel));
+}
+.profile-card__top, .profile-card__xp, .profile-card__stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.profile-card__top strong { font-size: 1.1rem; }
+.profile-card__top span { color: var(--gold); font-weight: 700; }
+.profile-card__xp { margin: 14px 0 8px; font-size: .82rem; }
+.profile-card__xp span { color: var(--ink-faint); }
+.profile-progress { height: 9px; border-radius: 99px; overflow: hidden; background: var(--panel-strong); }
+.profile-progress span { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.profile-card__stats { margin-top: 12px; color: var(--ink-soft); font-size: .78rem; }
+.profile-section-title { margin-top: 18px !important; }

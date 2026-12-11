@@ -643,6 +643,10 @@ export function createApp() {
   function applyTheme() {
     const theme = store.getSetting('theme', 'dark');
     document.documentElement.dataset.theme = theme;
+    // Keep Android WebView's native control palette aligned with the selected app theme.
+    document.documentElement.style.colorScheme = theme;
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f3ead9');
     el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';

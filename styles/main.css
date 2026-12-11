@@ -868,3 +868,24 @@ button {
   --shadow: 0 18px 44px rgba(0, 0, 0, .58);
   --board-tile: rgba(126, 165, 255, .055);
 }
+
+/* Adaptive difficulty profile */
+.adaptive-card {
+  margin: 12px 0 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.adaptive-card__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.adaptive-card__heading strong { font-size: .88rem; }
+.adaptive-card__heading span { color: var(--gold); font-size: .82rem; font-weight: 700; }
+.adaptive-card__detail { margin-top: 5px; color: var(--ink-soft); font-size: .74rem; }
+.adaptive-card > small { display: block; margin-top: 8px; color: var(--ink-faint); font-size: .7rem; line-height: 1.6; }
+.adaptive-progress { height: 6px; margin-top: 9px; border-radius: 99px; overflow: hidden; background: var(--panel-strong); }
+.adaptive-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }

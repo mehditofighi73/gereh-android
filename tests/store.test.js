@@ -193,3 +193,61 @@ test('schema-1 backups preserve a completed bonus and reject an impossible locke
   assert.equal(store.playerProfile().xp, 550);
   assert.equal(store.bonusResult().bestTime, 50);
 });
+
+test('adaptive history records only first campaign clears and is bounded', () => {
+  const store = createStore(memoryStorage());
+  const attempt = { time: 60000, moves: 52, stars: 3, par: 50, difficulty: 2 };
+  assert.equal(store.recordLevel('first', attempt).firstCompletion, true);
+  assert.equal(store.recordLevel('first', { ...attempt, time: 40000, moves: 50 }).firstCompletion, false);
+  assert.equal(store.adaptiveHistory().length, 1);
+  assert.equal(store.adaptiveHistory()[0].moves, 52);
+  assert.equal(store.adaptiveProfile().samples, 1);
+});
+
+test('adaptive history and daily difficulty tier survive backup import and relaunch', () => {
+  const storage = memoryStorage();
+  const store = createStore(storage);
+  for (let i = 0; i < 4; i++) {
+    store.recordLevel('adaptive-' + i, { time: 60000, moves: 52, stars: 3, par: 50, difficulty: 3 });
+  }
+  assert.equal(store.adaptiveProfile().tier, 'challenging');
+  assert.equal(store.setDailyAdaptiveTier('2026-12-11', 'challenging'), true);
+  store.recordDaily('2026-12-11', { done: true, time: 42000, moves: 55 });
+
+  const backup = store.exportData();
+  const restoredStorage = memoryStorage();
+  const restored = createStore(restoredStorage);
+  assert.equal(restored.importData(backup), true);
+  const reopened = createStore(restoredStorage);
+  assert.equal(reopened.adaptiveProfile().tier, 'challenging');
+  assert.equal(reopened.adaptiveHistory().length, 4);
+  assert.equal(reopened.dailyResult('2026-12-11').adaptiveTier, 'challenging');
+});
+
+test('legacy schema-1 backups without adaptive data load with neutral defaults', () => {
+  const store = createStore(memoryStorage());
+  const backup = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: {} },
+  };
+  assert.equal(store.importData(backup), true);
+  assert.deepEqual(store.adaptiveHistory(), []);
+  assert.equal(store.adaptiveProfile().tier, 'balanced');
+});
+
+test('backup import rejects malformed adaptive history and unknown daily tiers', () => {
+  const store = createStore(memoryStorage());
+  const badHistory = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: {}, adaptiveHistory: [{ levelId: 'bad' }] },
+  };
+  assert.equal(store.importData(badHistory), false);
+  const badTier = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: { '2026-12-11': { done: false, adaptiveTier: 'god-mode' } } },
+  };
+  assert.equal(store.importData(badTier), false);
+});

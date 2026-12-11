@@ -51,7 +51,7 @@ jobs:
             -storetype PKCS12 \
             -storepass ci-store-password \
             -alias gereh-ci \
-            -keypass ci-key-password \
+            -keypass ci-store-password \
             -keyalg RSA -keysize 2048 -validity 2 \
             -dname "CN=Gereh CI"
       - name: Exercise release Gradle signing configuration
@@ -59,7 +59,6 @@ jobs:
           GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-ci.p12
           GEREH_KEYSTORE_PASSWORD: ci-store-password
           GEREH_KEY_ALIAS: gereh-ci
-          GEREH_KEY_PASSWORD: ci-key-password
           GEREH_VERSION_NAME: "1.0.3"
           GEREH_VERSION_CODE: "10003"
         run: cd android && ./gradlew --no-daemon -I ../scripts/release-signing.init.gradle assembleRelease

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { interpolateCellPath } from '../src/core/drag-path.js';
 
 test('interpolates horizontal and vertical pointer jumps through every cell', () => {
-  assert.deepEqual(interpolateCellPath(1, 5, 4), [2, 3, 4, 5]);
+  assert.deepEqual(interpolateCellPath(0, 3, 4), [1, 2, 3]);
   assert.deepEqual(interpolateCellPath(1, 13, 4), [5, 9, 13]);
 });
 

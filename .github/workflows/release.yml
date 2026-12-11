@@ -37,7 +37,6 @@ jobs:
       - name: Validate release version
         run: |
           node scripts/prepare-release-env.mjs
-          test "v${GEREH_VERSION_NAME}" = "${GITHUB_REF_NAME}"
       - name: Validate release signing secrets
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

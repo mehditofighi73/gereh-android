@@ -115,11 +115,7 @@ export function colorAtCell(state, cell) {
  */
 export function pressCell(state, cell) {
   if (cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
-  if (state.walls[cell]) {
-    state.sealed = true;
-    state.sealedTip = tip;
-    return { ok: false, reason: 'wall' };
-  }
+  if (state.walls[cell]) return { ok: false, reason: 'wall' };
   const color = colorAtCell(state, cell);
   if (color < 0) return { ok: false, reason: 'empty' };
   state.sealed = false;
@@ -229,7 +225,11 @@ export function dragTo(state, cell) {
   if (state.sealed) return { ok: false, reason: 'sealed' };
   if (cell === tip) return { ok: true, noop: true };
   if (!areAdjacent(state.w, tip, cell)) return { ok: false, reason: 'not-adjacent' };
-  if (state.walls[cell]) return { ok: false, reason: 'wall' };
+  if (state.walls[cell]) {
+    state.sealed = true;
+    state.sealedTip = tip;
+    return { ok: false, reason: 'wall' };
+  }
 
   const dotOwner = state.dots[cell];
   if (dotOwner >= 0 && dotOwner !== color) return { ok: false, reason: 'foreign-dot' };

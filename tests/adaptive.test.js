@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getAdaptiveProfile, getDailyDifficultyProfile, normalizeAdaptiveHistory } from '../src/core/adaptive.js';
+import { generateLevel } from '../src/core/generator.js';
+import { hashString } from '../src/core/rng.js';
+import { normalizeLevel, validateLevel } from '../src/core/level.js';
 
 function attempts({ moves, par = 50, stars, count = 4, prefix = 'level' }) {
   return Array.from({ length: count }, (_, index) => ({
@@ -61,4 +64,29 @@ test('adaptive history normalization rejects malformed backup records and bounds
   assert.equal(normalized[0].levelId, 'level-3');
   assert.equal(normalizeAdaptiveHistory([{ levelId: 'bad' }], true), null);
   assert.deepEqual(normalizeAdaptiveHistory([{ levelId: 'bad' }]), []);
+});
+
+test('each adaptive daily tier generates a structurally valid solvable board', () => {
+  for (const tier of ['supportive', 'balanced', 'challenging']) {
+    const profile = getDailyDifficultyProfile(tier);
+    const generated = generateLevel({
+      w: profile.w,
+      h: profile.h,
+      colors: profile.colors,
+      wallPattern: profile.wallPattern,
+      seed: hashString('adaptive-smoke:' + tier),
+      budgetMs: 2500,
+    });
+    assert.ok(generated, tier + ' daily generator returned no board');
+
+    const level = normalizeLevel({
+      ...generated,
+      id: 'adaptive-' + tier,
+      chapter: 0,
+      name: { fa: 'آزمون', en: 'Test' },
+      colors: profile.colors,
+      difficulty: profile.difficulty,
+    });
+    assert.deepEqual(validateLevel(level), [], tier + ' daily board failed structural validation');
+  }
 });

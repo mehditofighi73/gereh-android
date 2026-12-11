@@ -514,7 +514,7 @@ export function createApp() {
     const key = dailyKey();
     const savedTier = store.dailyResult(key)?.adaptiveTier;
     const currentTier = savedTier || store.adaptiveProfile().tier;
-    const candidates = [...new Set([currentTier, 'balanced', 'supportive'])];
+    const candidates = savedTier ? [savedTier] : [...new Set([currentTier, 'balanced', 'supportive'])];
     let generated = null;
     let selected = 'balanced';
 

@@ -1,11 +1,12 @@
 import { getAchievementSummary, getDailyStreak, getExperience } from './core/achievements.js';
 import { getPlayerProfile, REWARDS, BONUS_UNLOCK_XP } from './core/progression.js';
+import { ADAPTIVE_TIERS, getAdaptiveProfile, normalizeAdaptiveHistory } from './core/adaptive.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
-  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 } },
+  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [] },
 };
 
 function clone(value) {
@@ -89,13 +90,16 @@ function normalizeBackup(backup) {
   for (const [date, entry] of Object.entries(backup.progress.daily)) {
     if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.time != null && (!Number.isFinite(entry.time) || entry.time < 0)) return null;
+    if (entry.adaptiveTier !== undefined && !ADAPTIVE_TIERS.includes(entry.adaptiveTier)) return null;
     daily[date] = { ...entry };
   }
 
   const bonus = normalizeBonusProgress(backup.progress.bonus, true);
   if (!bonus) return null;
   if (bonus.done && getExperience({ levels, daily }) < BONUS_UNLOCK_XP) return null;
-  const progress = { levels, daily, bonus };
+  const adaptiveHistory = normalizeAdaptiveHistory(backup.progress.adaptiveHistory, true);
+  if (!adaptiveHistory) return null;
+  const progress = { levels, daily, bonus, adaptiveHistory };
   return {
     settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
     progress,
@@ -113,6 +117,7 @@ export function createStore(storage = globalThis.localStorage) {
         levels: (parsed.progress && parsed.progress.levels) || {},
         daily: (parsed.progress && parsed.progress.daily) || {},
         bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
+        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
       };
       if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
         progress.bonus = normalizeBonusProgress(undefined);
@@ -171,6 +176,7 @@ export function createStore(storage = globalThis.localStorage) {
     isLevelDone(id) { return Boolean(data.progress.levels[id]?.done); },
     recordLevel(id, result) {
       const prev = data.progress.levels[id] || { done: false, bestTime: null, bestMoves: null, stars: 0 };
+      const firstCompletion = !prev.done;
       const next = {
         done: true,
         bestTime: prev.bestTime == null ? result.time : Math.min(prev.bestTime, result.time),
@@ -178,8 +184,29 @@ export function createStore(storage = globalThis.localStorage) {
         stars: Math.max(prev.stars || 0, result.stars),
       };
       data.progress.levels[id] = next;
+      if (
+        firstCompletion
+        && Number.isInteger(result.par) && result.par > 0
+        && Number.isInteger(result.difficulty) && result.difficulty >= 1 && result.difficulty <= 5
+      ) {
+        data.progress.adaptiveHistory = normalizeAdaptiveHistory([
+          ...data.progress.adaptiveHistory,
+          {
+            levelId: id,
+            moves: result.moves,
+            par: result.par,
+            time: result.time,
+            stars: result.stars,
+            difficulty: result.difficulty,
+          },
+        ]);
+      }
       save();
-      return { record: next, newBest: prev.bestTime == null || result.time < prev.bestTime };
+      return {
+        record: next,
+        newBest: prev.bestTime == null || result.time < prev.bestTime,
+        firstCompletion,
+      };
     },
     bonusResult() { return { ...data.progress.bonus }; },
     isBonusDone() { return Boolean(data.progress.bonus.done); },
@@ -203,12 +230,22 @@ export function createStore(storage = globalThis.localStorage) {
         firstCompletion: !prev.done,
       };
     },
+    adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },
+    adaptiveProfile() { return getAdaptiveProfile(data.progress.adaptiveHistory); },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
+    setDailyAdaptiveTier(dateKey, tier) {
+      if (!ADAPTIVE_TIERS.includes(tier)) return false;
+      const prev = data.progress.daily[dateKey] || { done: false };
+      if (prev.done && prev.adaptiveTier && prev.adaptiveTier !== tier) return false;
+      data.progress.daily[dateKey] = { ...prev, adaptiveTier: tier };
+      save();
+      return true;
+    },
     recordDaily(dateKey, result) {
       const prev = data.progress.daily[dateKey];
       data.progress.daily[dateKey] = prev?.done
-        ? { ...result, time: Math.min(prev.time ?? result.time, result.time), done: true }
-        : result;
+        ? { ...prev, ...result, adaptiveTier: prev.adaptiveTier ?? result.adaptiveTier, time: Math.min(prev.time ?? result.time, result.time), done: true }
+        : { ...(prev || {}), ...result, done: true };
       save();
     },
     dailyStreak(now = new Date()) { return getDailyStreak(data.progress.daily, now); },

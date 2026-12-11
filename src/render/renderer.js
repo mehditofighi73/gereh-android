@@ -260,16 +260,21 @@ export function createRenderer(canvas) {
   }
 
   function drawHint(hint, theme, t) {
-    if (!hint || !hint.cell || hint.cell < 0) return;
-    const [cx, cy] = centerOf(hint.cell);
-    const pulse = 0.5 + 0.5 * Math.sin(t / 220);
+    if (!hint) return;
+    const cells = Array.isArray(hint.cells) ? hint.cells : [hint.cell];
+    const validCells = cells.filter((cell) => Number.isInteger(cell) && cell >= 0 && cell < layout.w * layout.h);
+    if (!validCells.length) return;
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, layout.cell * (0.3 + pulse * 0.14), 0, TAU);
-    ctx.strokeStyle = theme.gold;
-    ctx.globalAlpha = 0.35 + pulse * 0.55;
-    ctx.lineWidth = Math.max(2, layout.cell * 0.07);
-    ctx.stroke();
+    validCells.forEach((cell, index) => {
+      const [cx, cy] = centerOf(cell);
+      const pulse = 0.5 + 0.5 * Math.sin(t / 220 + index * 0.7);
+      ctx.beginPath();
+      ctx.arc(cx, cy, layout.cell * (0.3 + pulse * 0.14), 0, TAU);
+      ctx.strokeStyle = theme.gold;
+      ctx.globalAlpha = 0.35 + pulse * 0.55;
+      ctx.lineWidth = Math.max(2, layout.cell * 0.07);
+      ctx.stroke();
+    });
     ctx.restore();
   }
 

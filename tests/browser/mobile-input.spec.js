@@ -79,8 +79,12 @@ test('mobile touch jump visits every intermediate cell and closes a strand once'
   expect(completed.pending).toBeNull();
 
   await touchDrag(page, 0, 1);
-  const retraced = await page.evaluate(() => window.__gereh.state.strands[1]);
-  expect(retraced).toEqual([0, 1]);
+  const retraced = await page.evaluate(() => ({
+    strand: window.__gereh.state.strands[1],
+    audioStarts: window.__audioStarts.length,
+  }));
+  expect(retraced.strand).toEqual([0, 1]);
+  expect(retraced.audioStarts).toBe(10);
   await page.screenshot({ path: 'test-results/mobile-retrace.png', fullPage: true });
 });
 

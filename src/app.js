@@ -504,6 +504,30 @@ export function createApp() {
     });
   }
 
+  function openProfile() {
+    const profile = store.playerProfile();
+    const rewards = profile.rewards.map((reward) => {
+      const title = i18n.lang === 'fa' ? reward.fa : reward.en;
+      const status = reward.unlocked ? t('profile.unlocked') : t('profile.lockedAt', { xp: i18n.num(reward.xp) });
+      return `<div class="achievement-row ${reward.unlocked ? 'is-unlocked' : 'is-locked'}">
+        <span class="achievement-row__icon">${reward.unlocked ? '✦' : '◇'}</span>
+        <span class="achievement-row__body"><b>${title}</b><small>${status}</small></span>
+        <span class="achievement-row__status">${reward.unlocked ? '✓' : '🔒'}</span>
+      </div>`;
+    }).join('');
+    const rank = i18n.lang === 'fa' ? profile.rankFa : profile.rankEn;
+    openModal(`<h3>${t('profile.title')}</h3>
+      <div class="profile-card">
+        <div class="profile-card__top"><strong>${t('profile.level', { level: i18n.num(profile.level) })}</strong><span>${rank}</span></div>
+        <div class="profile-card__xp"><b>${i18n.num(profile.xp)} XP</b><span>${t('profile.nextLevel', { xp: i18n.num(profile.nextLevelXp - profile.currentLevelXp) })}</span></div>
+        <div class="profile-progress"><span style="width:${profile.progressPercent}%"></span></div>
+        <div class="profile-card__stats"><span>${t('profile.completed', { count: i18n.num(profile.completedLevels) })}</span><span>${t('profile.stars', { count: i18n.num(profile.stars) })}</span></div>
+      </div>
+      <h3 class="profile-section-title">${t('profile.rewards')}</h3>
+      <div class="achievement-list">${rewards}</div>
+      <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>`);
+  }
+
   function openAchievements() {
     const summary = store.achievementSummary();
     const rows = summary.achievements.map((achievement) => {
@@ -701,7 +725,7 @@ export function createApp() {
     const trigger = event.target.closest('[data-action]');
     if (!trigger) return;
     const action = trigger.dataset.action;
-    if (action === 'play') {
+    if (action === 'profile') {\n      openProfile();\n    } else if (action === 'play') {
       startLevel(nextLevelIndex(), 'campaign');
     } else if (action === 'levels') {
       renderLevels();

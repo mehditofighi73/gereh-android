@@ -327,6 +327,7 @@ export function createApp() {
     haptic('success');
     renderer.spawnParticles(state);
 
+    const profileBefore = store.playerProfile();
     const stars = starsFor(state.moves);
     const def = LEVELS[levelIndex];
     let newBest = false;
@@ -343,6 +344,11 @@ export function createApp() {
 
     const prevResult = mode === 'campaign' && def ? store.levelResult(def.id) : null;
     const bestTime = prevResult ? prevResult.bestTime : elapsed;
+    const profileAfter = store.playerProfile();
+    const xpEarned = Math.max(0, profileAfter.xp - profileBefore.xp);
+    const leveledUp = profileAfter.level > profileBefore.level;
+    const newlyUnlocked = profileAfter.rewards.filter((reward) => reward.unlocked && !profileBefore.unlockedRewards.includes(reward.id));
+    const unlockedText = newlyUnlocked.map((reward) => i18n.lang === 'fa' ? reward.fa : reward.en).join('، ');
 
     setTimeout(() => {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
@@ -356,6 +362,9 @@ export function createApp() {
           <div><b>${formatTime(bestTime)}</b><span>${t('win.best')}</span></div>
         </div>
         ${newBest ? `<p style="color:var(--gold)">${t('win.newbest')}</p>` : ''}
+        ${xpEarned ? `<p class="win-xp">+${i18n.num(xpEarned)} XP · ${t('win.xpEarned')}</p>` : ''}
+        ${leveledUp ? `<p class="win-levelup">${t('win.levelUp', { level: i18n.num(profileAfter.level) })}</p>` : ''}
+        ${newlyUnlocked.length ? `<p class="win-unlock">${t('win.rewardUnlocked')}: ${unlockedText}</p>` : ''}
         <div class="modal__actions">
           <button class="btn" data-act="levels">${t('win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>

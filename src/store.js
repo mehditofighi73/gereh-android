@@ -90,8 +90,13 @@ function normalizeBackup(backup) {
   for (const [date, entry] of Object.entries(backup.progress.daily)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.time != null && (!Number.isFinite(entry.time) || entry.time < 0)) return null;
+    if (entry.moves != null && (!Number.isInteger(entry.moves) || entry.moves < 0)) return null;
     if (entry.adaptiveTier !== undefined && !ADAPTIVE_TIERS.includes(entry.adaptiveTier)) return null;
-    daily[date] = { ...entry };
+    const normalized = { done: entry.done };
+    if (entry.time != null) normalized.time = entry.time;
+    if (entry.moves != null) normalized.moves = entry.moves;
+    if (entry.adaptiveTier !== undefined) normalized.adaptiveTier = entry.adaptiveTier;
+    daily[date] = normalized;
   }
 
   const bonus = normalizeBonusProgress(backup.progress.bonus, true);
@@ -101,7 +106,13 @@ function normalizeBackup(backup) {
   if (!adaptiveHistory) return null;
   const progress = { levels, daily, bonus, adaptiveHistory };
   return {
-    settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
+    settings: {
+      lang: settings.lang ?? DEFAULTS.settings.lang,
+      theme: settings.theme ?? DEFAULTS.settings.theme,
+      sound: settings.sound ?? DEFAULTS.settings.sound,
+      haptics: settings.haptics ?? DEFAULTS.settings.haptics,
+      cosmetics: normalizeCosmetics(settings.cosmetics, progress),
+    },
     progress,
   };
 }

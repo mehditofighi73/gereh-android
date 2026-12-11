@@ -16,12 +16,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install PWA icon generation dependencies
+        run: python3 -m pip install --user Pillow CairoSVG
+      - name: Generate PWA icons
+        run: python3 scripts/generate-android-icons.py --pwa-only
       - name: Audit production dependencies
         run: npm audit --omit=dev
       - run: npm test
       - run: npm run build
       - name: Verify offline web shell
-        run: test -f dist/manifest.webmanifest && test -f dist/assets/icon.svg && test -f dist/sw.js
+        run: test -f dist/manifest.webmanifest && test -f dist/assets/icon.svg && test -f dist/assets/icon-192.png && test -f dist/assets/icon-512.png && test -f dist/sw.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,3 +35,12 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Validate release Gradle init script
+        env:
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-ci-dummy.p12
+          GEREH_KEYSTORE_PASSWORD: ci-only
+          GEREH_KEY_ALIAS: ci-only
+          GEREH_KEY_PASSWORD: ci-only
+          GEREH_VERSION_NAME: 1.0.2
+          GEREH_VERSION_CODE: 10002
+        run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle help

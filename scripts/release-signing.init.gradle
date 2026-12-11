@@ -1,0 +1,44 @@
+// Configure the generated Capacitor Android project through AGP's supported DSL lifecycle.
+// This avoids editing generated build.gradle files or creating signing configs after DSL finalization.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.plugins.withId('com.android.application') {
+            def components = project.extensions.findByName('androidComponents')
+            if (components == null) {
+                throw new GradleException("Android Components extension was not found in ':app'.")
+            }
+
+            components.finalizeDsl { android ->
+                def env = System.getenv()
+                def required = [
+                    'GEREH_KEYSTORE_FILE',
+                    'GEREH_KEYSTORE_PASSWORD',
+                    'GEREH_KEY_ALIAS',
+                    'GEREH_KEY_PASSWORD',
+                    'GEREH_VERSION_NAME',
+                    'GEREH_VERSION_CODE'
+                ]
+                def missing = required.findAll { !env[it] }
+                if (!missing.isEmpty()) {
+                    throw new GradleException("Missing release configuration environment variables: " + missing.join(', '))
+                }
+
+                def signing = android.signingConfigs.findByName('gerehRelease')
+                if (signing == null) signing = android.signingConfigs.create('gerehRelease')
+                signing.storeFile = new File(env['GEREH_KEYSTORE_FILE'])
+                signing.storeType = 'PKCS12'
+                signing.storePassword = env['GEREH_KEYSTORE_PASSWORD']
+                signing.keyAlias = env['GEREH_KEY_ALIAS']
+                signing.keyPassword = env['GEREH_KEY_PASSWORD']
+
+                def releaseType = android.buildTypes.findByName('release')
+                if (releaseType == null) {
+                    throw new GradleException("Android release build type was not found.")
+                }
+                releaseType.signingConfig = signing
+                android.defaultConfig.versionName = env['GEREH_VERSION_NAME']
+                android.defaultConfig.versionCode = Integer.parseInt(env['GEREH_VERSION_CODE'])
+            }
+        }
+    }
+}

@@ -24,6 +24,8 @@ export function createState(level) {
     future: [],
     moves: 0,
     pending: null,
+    sealed: false,
+    sealedTip: null,
     solved: false,
   };
   rebuildOccupancy(state);
@@ -58,6 +60,8 @@ export function undo(state) {
   state.strands = cloneStrands(snap.strands);
   state.moves = snap.moves;
   state.pending = null;
+  state.sealed = false;
+  state.sealedTip = null;
   state.solved = false;
   rebuildOccupancy(state);
   return true;
@@ -70,6 +74,8 @@ export function redo(state) {
   state.strands = cloneStrands(snap.strands);
   state.moves = snap.moves;
   state.pending = null;
+  state.sealed = false;
+  state.sealedTip = null;
   state.solved = false;
   rebuildOccupancy(state);
   return true;
@@ -112,6 +118,8 @@ export function pressCell(state, cell) {
   if (state.walls[cell]) return { ok: false, reason: 'wall' };
   const color = colorAtCell(state, cell);
   if (color < 0) return { ok: false, reason: 'empty' };
+  state.sealed = false;
+  state.sealedTip = null;
   state.pending = { color, cell, started: undefined };
   return { ok: true, color };
 }
@@ -156,6 +164,33 @@ function applyStart(state, pending) {
   return s[s.length - 1];
 }
 
+/**
+ * Reopen a stroke only when the pointer reaches a legal next cell adjacent
+ * to the exact tip where the wall collision occurred.
+ */
+export function reopenStroke(state, cell) {
+  if (!state.pending || !state.sealed) return false;
+  const color = state.pending.color;
+  const strand = state.strands[color];
+  const tip = state.sealedTip ?? strand[strand.length - 1];
+  if (!areAdjacent(state.w, tip, cell)) return false;
+  if (targetProblem(state, color, cell)) return false;
+  if (isColorComplete(state, color)) return false;
+
+  const selfIndex = strand.indexOf(cell);
+  if (selfIndex >= 0 && selfIndex !== strand.length - 2) return false;
+  if (selfIndex === strand.length - 2) {
+    const prefill = state.prefill[color];
+    if (prefill && prefill.length && selfIndex + 1 < prefill.length) return false;
+  }
+  const owner = state.occupancy[cell];
+  if (owner >= 0 && owner !== color) return false;
+
+  state.sealed = false;
+  state.sealedTip = null;
+  return true;
+}
+
 /** Drag to a cell. */
 export function dragTo(state, cell) {
   const pending = state.pending;
@@ -169,12 +204,12 @@ export function dragTo(state, cell) {
 
     const prefill = state.prefill[color];
     const origin = prefill && prefill.length ? prefill[prefill.length - 1] : pending.cell;
-    if (cell !== origin) {
-      if (!areAdjacent(state.w, origin, cell)) return { ok: false, reason: 'not-adjacent' };
-      const problem = targetProblem(state, color, cell);
-      if (problem) return { ok: false, reason: problem };
+    if (cell !== origin && !areAdjacent(state.w, origin, cell)) {
+      return { ok: false, reason: 'not-adjacent' };
     }
 
+    // Commit the stroke start before reporting a blocked first destination.
+    // This lets a player recover from a wall hit without lifting their finger.
     pushHistory(state);
     applyStart(state, pending);
     rebuildOccupancy(state);
@@ -184,9 +219,17 @@ export function dragTo(state, cell) {
   const strand = state.strands[color];
   const tip = strand[strand.length - 1];
 
+  // Pointer interpolation may pass back over the blocked tip before reaching
+  // a legal alternate neighbour; that sample must not keep the stroke locked.
+  if (state.sealed && cell === tip) return { ok: true, noop: true };
+  if (state.sealed) return { ok: false, reason: 'sealed' };
   if (cell === tip) return { ok: true, noop: true };
   if (!areAdjacent(state.w, tip, cell)) return { ok: false, reason: 'not-adjacent' };
-  if (state.walls[cell]) return { ok: false, reason: 'wall' };
+  if (state.walls[cell]) {
+    state.sealed = true;
+    state.sealedTip = tip;
+    return { ok: false, reason: 'wall' };
+  }
 
   const dotOwner = state.dots[cell];
   if (dotOwner >= 0 && dotOwner !== color) return { ok: false, reason: 'foreign-dot' };
@@ -230,4 +273,6 @@ export function dragTo(state, cell) {
 
 export function endStroke(state) {
   state.pending = null;
+  state.sealed = false;
+  state.sealedTip = null;
 }

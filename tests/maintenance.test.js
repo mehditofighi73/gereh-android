@@ -6,12 +6,24 @@ const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 test('PWA shell uses a versioned cache, precaches icons and refreshes documents from network first', async () => {
   const sw = await read('public/sw.js');
-  assert.match(sw, /gereh-shell-v1\.0\.3/);
+  assert.match(sw, /const VERSION = '__GEREH_VERSION__'/);
+  assert.match(sw, /VERSION\.startsWith\('__'\)/);
+  assert.doesNotMatch(sw, /gereh-shell-v\d+\.\d+\.\d+/);
+  const vite = await read('vite.config.js');
+  assert.match(vite, /\{ VERSION \} from '\.\/src\/version\.js'/);
+  assert.match(vite, /replaceAll\('__GEREH_VERSION__', VERSION\)/);
   assert.match(sw, /request\.mode === 'navigate'/);
   assert.match(sw, /const response = await fetch\(request\)/);
   assert.match(sw, /icon-192\.png/);
   assert.match(sw, /icon-512\.png/);
   assert.match(sw, /caches\.delete\(key\)/);
+});
+
+test('Node runtime is pinned and Playwright is a declared development dependency', async () => {
+  const pkg = JSON.parse(await read('package.json'));
+  assert.equal(pkg.engines.node, '>=22 <23');
+  assert.equal(pkg.devDependencies['@playwright/test'], '^1.65.2');
+  assert.equal((await read('.nvmrc')).trim(), '22');
 });
 
 test('native Capacitor builds unregister old service workers and keep the debug hook development-only', async () => {

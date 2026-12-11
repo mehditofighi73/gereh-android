@@ -3,17 +3,43 @@ name: Gereh Android Candidate APK
 on:
   push:
     branches:
-      - "work/gereh-1.1-phase-1"
+      - "work/**"
 
 permissions:
   contents: read
 
 jobs:
+  patch:
+    name: Generate and validate consolidation patch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Generate patch from the official v1.1.0 baseline
+        run: |
+          BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
+          mkdir -p patch-output
+          git diff --binary "$BASE_COMMIT"...HEAD > patch-output/v1.1.1-consolidation.patch
+          test -s patch-output/v1.1.1-consolidation.patch
+          git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
+          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/patch-output/v1.1.1-consolidation.patch"
+          git worktree remove /tmp/gereh-patch-base
+          sha256sum patch-output/v1.1.1-consolidation.patch > patch-output/v1.1.1-consolidation.patch.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gereh-v1.1.1-consolidation-patch
+          path: patch-output/
+          if-no-files-found: error
+          retention-days: 30
+
   candidate:
     name: Build signed Android candidate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Validate release signing secrets
         env:
@@ -51,6 +77,12 @@ jobs:
         run: python3 scripts/generate-android-icons.py --pwa-only
 
       - run: npm test
+      - name: Ensure Playwright CLI is available
+        run: npm install --no-save --package-lock=false @playwright/test
+      - name: Install Chromium for mobile touch regressions
+        run: npx playwright install --with-deps chromium
+      - name: Run mobile browser regressions
+        run: npx playwright test
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
@@ -104,16 +136,26 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 1 | tee /tmp/gereh-badging.txt
-          grep -q "package: name='app.gereh.puzzle' versionCode='10100' versionName='1.1.0'" /tmp/gereh-badging.txt
+          grep -q "package: name='app.gereh.puzzle' versionCode='10101' versionName='1.1.1'" /tmp/gereh-badging.txt
 
       - name: Prepare candidate and checksum
         run: |
           mkdir -p candidate
-          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.0-android-candidate.apk
-          sha256sum candidate/gereh-v1.1.0-android-candidate.apk > candidate/gereh-v1.1.0-android-candidate.apk.sha256
+          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.1-android-candidate.apk
+          sha256sum candidate/gereh-v1.1.1-android-candidate.apk > candidate/gereh-v1.1.1-android-candidate.apk.sha256
+          BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
+          git diff --binary "$BASE_COMMIT"...HEAD > candidate/v1.1.1-consolidation.patch
+          test -s candidate/v1.1.1-consolidation.patch
+          git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
+          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/candidate/v1.1.1-consolidation.patch"
+          git worktree remove /tmp/gereh-patch-base
+          sha256sum candidate/v1.1.1-consolidation.patch > candidate/v1.1.1-consolidation.patch.sha256
           {
-            echo "Version: 1.1.0"
-            echo "Version code: 10100"
+            echo "Patch base: $BASE_COMMIT"
+            echo "Patch target: $GITHUB_SHA"
+            echo "Patch: v1.1.1-consolidation.patch"
+            echo "Version: $GEREH_VERSION_NAME"
+            echo "Version code: $GEREH_VERSION_CODE"
             echo "Package: app.gereh.puzzle"
             echo "Commit: $GITHUB_SHA"
             echo "Signing: verified with the configured release keystore"
@@ -122,7 +164,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gereh-v1.1.0-android-candidate
+          name: gereh-v1.1.1-android-candidate
           path: candidate/
           if-no-files-found: error
           retention-days: 30

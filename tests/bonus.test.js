@@ -4,6 +4,7 @@ import { createBonusLevel, validateBonusLevel } from '../src/core/bonus.js';
 import { normalizeLevel, validateLevel } from '../src/core/level.js';
 import { createState, rebuildOccupancy } from '../src/core/state.js';
 import { checkSolved } from '../src/core/validate.js';
+import { launchBonusGame } from '../src/core/bonus-launch.js';
 
 test('the Hidden Knot is a valid, fully-covering five-colour bonus board', () => {
   const definition = createBonusLevel();
@@ -28,7 +29,6 @@ test('the stored bonus solution satisfies the exact runtime win condition', () =
 
 
 test('launching the Hidden Knot closes the profile modal before entering the game', async () => {
-  const { launchBonusGame } = await import('../src/app.js');
   const events = [];
   const bonusLevel = { id: 'bonus-knot' };
 
@@ -49,7 +49,6 @@ test('launching the Hidden Knot closes the profile modal before entering the gam
 });
 
 test('the Hidden Knot launcher does not close the profile or start a locked game', async () => {
-  const { launchBonusGame } = await import('../src/app.js');
   const events = [];
 
   const launched = launchBonusGame({

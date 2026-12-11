@@ -6,6 +6,7 @@ on:
       - "v*"
     branches:
       - "v*"
+      - "feature/v1.0.2-progression"
 permissions:
   contents: write
 jobs:

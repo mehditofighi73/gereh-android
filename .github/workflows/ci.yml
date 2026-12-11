@@ -36,3 +36,12 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Validate release Gradle init script
+        env:
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/placeholder.p12
+          GEREH_KEYSTORE_PASSWORD: placeholder
+          GEREH_KEY_ALIAS: placeholder
+          GEREH_KEY_PASSWORD: placeholder
+          GEREH_VERSION_NAME: 1.0.3
+          GEREH_VERSION_CODE: 10003
+        run: cd android && ./gradlew -I ../scripts/android-release.init.gradle help

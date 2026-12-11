@@ -136,13 +136,13 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 1 | tee /tmp/gereh-badging.txt
-          grep -q "package: name='app.gereh.puzzle' versionCode='10100' versionName='1.1.0'" /tmp/gereh-badging.txt
+          grep -q "package: name='app.gereh.puzzle' versionCode='10101' versionName='1.1.1'" /tmp/gereh-badging.txt
 
       - name: Prepare candidate and checksum
         run: |
           mkdir -p candidate
-          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.0-android-candidate.apk
-          sha256sum candidate/gereh-v1.1.0-android-candidate.apk > candidate/gereh-v1.1.0-android-candidate.apk.sha256
+          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.1-android-candidate.apk
+          sha256sum candidate/gereh-v1.1.1-android-candidate.apk > candidate/gereh-v1.1.1-android-candidate.apk.sha256
           BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
           git diff --binary "$BASE_COMMIT"...HEAD > candidate/v1.1.1-consolidation.patch
           test -s candidate/v1.1.1-consolidation.patch
@@ -164,7 +164,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gereh-v1.1.0-android-candidate
+          name: gereh-v1.1.1-android-candidate
           path: candidate/
           if-no-files-found: error
           retention-days: 30

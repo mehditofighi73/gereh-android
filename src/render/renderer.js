@@ -1,4 +1,5 @@
 import { STRAND_COLORS } from './theme.js';
+import { drawSymbol } from './symbols.js';
 
 const TAU = Math.PI * 2;
 
@@ -230,14 +231,14 @@ export function createRenderer(canvas) {
     return state.dotCells[color].every((d) => set.has(d));
   }
 
-  function drawDots(state, theme, t) {
+  function drawDots(state, theme, t, symbols = false) {
     const { cell } = layout;
     for (let c = 0; c < state.colors; c++) {
       const color = STRAND_COLORS[c % STRAND_COLORS.length];
       for (const dot of state.dotCells[c]) {
         const [cx, cy] = centerOf(dot);
         const pulse = 1 + Math.sin(t / 420 + dot) * 0.04;
-        const r = cell * 0.205 * pulse;
+        const r = cell * (symbols ? 0.235 : 0.205) * pulse;
         ctx.save();
         ctx.shadowColor = color;
         ctx.shadowBlur = cell * 0.45;
@@ -251,10 +252,14 @@ export function createRenderer(canvas) {
         ctx.strokeStyle = theme.gold;
         ctx.lineWidth = Math.max(1.4, cell * 0.042);
         ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.36, 0, TAU);
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.fill();
+        if (symbols) {
+          drawSymbol(ctx, c, cx, cy, r * 0.56);
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * 0.36, 0, TAU);
+          ctx.fillStyle = 'rgba(255,255,255,0.5)';
+          ctx.fill();
+        }
       }
     }
   }
@@ -265,6 +270,8 @@ export function createRenderer(canvas) {
     const validCells = cells.filter((cell) => Number.isInteger(cell) && cell >= 0 && cell < layout.w * layout.h);
     if (!validCells.length) return;
     ctx.save();
+    // A conflict hint outlines cells the player already drew, so it is dashed to read as "rethink this".
+    if (hint.kind === 'conflict') ctx.setLineDash([layout.cell * 0.14, layout.cell * 0.1]);
     validCells.forEach((cell, index) => {
       const [cx, cy] = centerOf(cell);
       const pulse = 0.5 + 0.5 * Math.sin(t / 220 + index * 0.7);
@@ -327,7 +334,7 @@ export function createRenderer(canvas) {
     drawBoardOrnament(opts.ornament);
     drawCells(state, theme);
     drawStrands(state, theme, t);
-    drawDots(state, theme, t);
+    drawDots(state, theme, t, opts.symbols === true);
     drawHint(opts.hint, theme, t);
     drawParticles(opts.dt || 0);
   }

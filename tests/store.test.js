@@ -283,3 +283,19 @@ test('daily best time and moves are stored as one matching attempt', () => {
   assert.equal(store.dailyResult('2026-12-11').time, 45000);
   assert.equal(store.dailyResult('2026-12-11').moves, 38);
 });
+
+test('the colour-symbol setting defaults on, survives a backup and rejects bad values', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.getSetting('symbols', false), true);
+
+  const backup = store.exportData();
+  assert.equal(backup.settings.symbols, true);
+  backup.settings.symbols = false;
+  const other = createStore(memoryStorage());
+  assert.ok(other.importData(backup));
+  assert.equal(other.getSetting('symbols', true), false);
+
+  const bad = store.exportData();
+  bad.settings.symbols = 'yes';
+  assert.ok(!createStore(memoryStorage()).importData(bad));
+});

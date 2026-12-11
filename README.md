@@ -2,81 +2,85 @@
 
 **A Persian geometric puzzle, shaped by traditional tilework.**
 
-Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and packaged as a native Android app with Capacitor. The original game engine remains dependency-light; the Android shell adds native lifecycle handling, a launch splash screen, status-bar integration and optional haptic feedback.
+Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and packaged as a native Android app with Capacitor. The game engine remains dependency-light; the Android shell adds native lifecycle handling, splash-screen integration, status-bar integration and optional haptic feedback.
 
 ## Game
 
-- 60 handcrafted-by-generator levels across five chapters.
+- 60 campaign levels across five chapters.
 - Daily seeded puzzle, streak tracking, and a free-play workbench.
 - Undo, redo, hints, move/time tracking, and three-star records.
 - Persian (RTL) and English (LTR), dark and parchment themes.
-- Eight achievements and XP progression.
-- Local-only progress with JSON backup and restore.
+- XP progression, achievements, and equipable rewards.
+- Local-only progress with schema-1 JSON backup and restore.
 - Optional sound and haptic feedback; no account or server required.
 
 ## Run locally
 
-Requires Node.js 22 or later.
+Requires Node.js 22 or later, Python 3, and the Pillow and CairoSVG Python packages.
 
-```bash
+\`\`\`bash
 npm install
+python3 -m pip install Pillow CairoSVG
+python3 scripts/generate-android-icons.py --pwa-only
 npm test
 npm run build
 python3 -m http.server 8080 --directory dist
-```
+\`\`\`
 
-Open `http://localhost:8080`.
+Open \`http://localhost:8080\`.
+
+## Level source
+
+The canonical, editable level catalogue is \`src/data/levels.source.json\`. The runtime module \`src/data/levels.js\` is generated from that source:
+
+\`\`\`bash
+npm run levels:generate
+npm run levels:check
+\`\`\`
+
+The generator compiles the authored catalogue; it does not invent or randomize new level designs. Daily puzzles use the separate runtime generator in \`src/core/generator.js\`.
 
 ## Android development
 
 Requires Android Studio / Android SDK and JDK 21.
 
-```bash
-npm install
+\`\`\`bash
 npm run build
 npx cap add android
 npx cap sync android
+python3 scripts/generate-android-icons.py
 npx cap open android
-```
+\`\`\`
 
-Package ID: `app.gereh.puzzle`  
-App name: `gereh`
+Package ID: \`app.gereh.puzzle\`  
+App name: \`gereh\`
 
 ## Official Android release
 
-GitHub Actions builds a signed release APK when a `v*` tag is pushed or the **Android Release** workflow is run manually. Release signing secrets are required:
+A signed release APK is built only when a \`v*\` Git tag is pushed. Release signing uses the existing PKCS12 keystore and the repository secrets \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\`. Never commit the keystore or passwords. Keep a secure offline backup: future Android updates must use the same signing identity.
 
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded release keystore |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | Signing key alias |
-| `ANDROID_KEY_PASSWORD` | Signing key password |
+The workflow configures the generated Capacitor project through \`scripts/release-signing.init.gradle\`; it does not rewrite generated \`android/app/build.gradle\` text. It verifies the APK signature and publishes a SHA-256 checksum with the GitHub Release.
 
-Never commit the keystore or passwords. Keep a secure offline backup of the keystore: future Android updates must use the same signing identity.
-
-After configuring the secrets, create a release:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-The workflow verifies the APK signature, calculates SHA-256, and attaches both files to the GitHub Release.
+\`\`\`bash
+git tag vX.Y.Z
+git push origin vX.Y.Z
+\`\`\`
 
 ## Project structure
 
-```text
-src/core/          Puzzle rules, level generation, validation, achievements
+\`\`\`text
+src/core/          Puzzle rules, runtime daily generator, validation, achievements
 src/render/        Canvas renderer and themes
-src/data/          60 generated levels
+src/data/          Canonical level JSON and generated runtime catalogue
 src/app.js         Screens, game loop, menus and interactions
-src/store.js       Local progress, settings and backup/restore
+src/store.js       Local progress, settings and validated backup/restore
 src/native.js      Capacitor lifecycle, splash, status bar and haptics
-assets/            App icon
-scripts/           Static build and Android signing configuration
-.github/workflows/ CI and Android release automation
-```
+assets/            Source app icon
+public/            PWA manifest, versioned offline shell and generated icons
+scripts/           Android/PWA icon generation and Gradle release signing
+tools/             Reproducible campaign-level catalogue generator
+.github/workflows/ CI and tag-only Android release automation
+\`\`\`
 
 ## License
 

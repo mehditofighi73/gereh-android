@@ -271,3 +271,19 @@ test('daily date keys with adaptive tiers remain valid in schema-1 backups', () 
   };
   assert.equal(store.importData(invalidDate), false);
 });
+
+test('backup import treats hostile level IDs as data and cannot mutate object prototypes', () => {
+  const store = createStore(memoryStorage());
+  const levels = JSON.parse('{"__proto__":{"done":true,"bestTime":12,"bestMoves":8,"stars":3},"<img src=x onerror=alert(1)>":{"done":true,"bestTime":10,"bestMoves":7,"stars":2}}');
+  const backup = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true },
+    progress: { levels, daily: {} },
+  };
+
+  assert.equal(store.importData(backup), true);
+  const exported = store.exportData();
+  assert.equal(Object.hasOwn(exported.progress.levels, '__proto__'), true);
+  assert.equal(Object.hasOwn(exported.progress.levels, '<img src=x onerror=alert(1)>'), true);
+  assert.equal({}.polluted, undefined);
+});

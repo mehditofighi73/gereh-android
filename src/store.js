@@ -72,7 +72,8 @@ function normalizeBackup(backup) {
   if (settings.sound !== undefined && typeof settings.sound !== 'boolean') return null;
   if (settings.haptics !== undefined && typeof settings.haptics !== 'boolean') return null;
 
-  const levels = {};
+  // Backup keys are untrusted data; a null-prototype map prevents special keys such as __proto__ from mutating the map prototype.
+  const levels = Object.create(null);
   for (const [id, entry] of Object.entries(backup.progress.levels)) {
     if (!id || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;

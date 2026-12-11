@@ -15,19 +15,54 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: npm ci
+      - name: Install icon generator dependencies
+        run: python -m pip install Pillow CairoSVG
       - name: Audit production dependencies
         run: npm audit --omit=dev
       - run: npm test
       - run: npm run build
-      - name: Verify offline web shell
-        run: test -f dist/manifest.webmanifest && test -f dist/assets/icon.svg && test -f dist/sw.js
+      - name: Verify offline web shell and PWA icons
+        run: |
+          test -f dist/manifest.webmanifest
+          test -f dist/assets/icon.svg
+          test -f dist/assets/icon-192.png
+          test -f dist/assets/icon-512.png
+          test -f dist/assets/icon-512-maskable.png
+          grep -q "gereh-shell-1.0.3" dist/sw.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npx cap add android
+      - name: Generate Android launcher icons
+        run: python scripts/generate-android-icons.py
       - run: npx cap sync android
+      - name: Create temporary PKCS12 key for signing integration test
+        run: |
+          keytool -genkeypair -noprompt \
+            -keystore "$RUNNER_TEMP/gereh-ci.p12" \
+            -storetype PKCS12 \
+            -storepass ci-store-password \
+            -alias gereh-ci \
+            -keypass ci-store-password \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=Gereh CI"
+      - name: Exercise release Gradle signing configuration
+        env:
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-ci.p12
+          GEREH_KEYSTORE_PASSWORD: ci-store-password
+          GEREH_KEY_ALIAS: gereh-ci
+          GEREH_VERSION_NAME: "1.0.3"
+          GEREH_VERSION_CODE: "10003"
+        run: cd android && ./gradlew --no-daemon -I ../scripts/release-signing.init.gradle assembleRelease
+      - name: Verify CI-signed APK and version metadata
+        run: |
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+          $ANDROID_HOME/build-tools/36.0.0/aapt dump badging android/app/build/outputs/apk/release/app-release.apk | grep "versionCode='10003' versionName='1.0.3'"

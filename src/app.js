@@ -114,6 +114,8 @@ export function createApp() {
   }
 
   function openModal(html) {
+    // All callers pass application-authored templates and fixed translations only.
+    // User backups and imported strings are never interpolated into this HTML sink.
     modalBody.innerHTML = html;
     modal.hidden = false;
     modalBody.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
@@ -121,7 +123,7 @@ export function createApp() {
 
   function closeModal() {
     modal.hidden = true;
-    modalBody.innerHTML = '';
+    modalBody.replaceChildren();
   }
 
   modal.querySelector('.modal__scrim').addEventListener('click', closeModal);
@@ -140,12 +142,27 @@ export function createApp() {
     const avatar = el('menu-avatar');
     if (levelLabel) levelLabel.textContent = t('profile.level', { level: i18n.num(profile.level) });
     if (avatar) avatar.textContent = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
-    stats.innerHTML = `
-      <span><b>${i18n.num(totals.done)}</b>/${i18n.num(totals.total)}</span>
-      <span><b>${i18n.num(totals.stars)}</b> ★</span>
-      ${streak ? `<span><b>${i18n.num(streak)}</b> ${t('menu.statStreak', { days: '' }).replace(/\{days\}/, '').trim()}</span>` : ''}
-      <span><b>${i18n.num(achievements.unlocked.length)}</b> ${i18n.lang === 'fa' ? 'نشان' : 'badges'}</span>
-    `;
+    stats.replaceChildren();
+    const addStat = (value, suffix = '') => {
+      const item = document.createElement('span');
+      const number = document.createElement('b');
+      number.textContent = i18n.num(value);
+      item.append(number, document.createTextNode(suffix));
+      stats.appendChild(item);
+    };
+    addStat(totals.done, '/' + i18n.num(totals.total));
+    addStat(totals.stars, ' ★');
+    if (streak) {
+      const streakItem = document.createElement('span');
+      const streakValue = document.createElement('b');
+      streakValue.textContent = i18n.num(streak);
+      streakItem.append(
+        streakValue,
+        document.createTextNode(' ' + t('menu.statStreak', { days: '' }).replace(/\{days\}/, '').trim()),
+      );
+      stats.appendChild(streakItem);
+    }
+    addStat(achievements.unlocked.length, i18n.lang === 'fa' ? ' نشان' : ' badges');
   }
 
   function nextLevelIndex() {
@@ -159,7 +176,7 @@ export function createApp() {
   function renderLevels(chapterId = currentChapter) {
     currentChapter = chapterId;
     const tabs = el('chapter-tabs');
-    tabs.innerHTML = '';
+    tabs.replaceChildren();
     CHAPTERS.forEach((ch) => {
       const chip = document.createElement('button');
       chip.type = 'button';
@@ -173,7 +190,7 @@ export function createApp() {
     el('chapter-note').textContent = t(`chapter.${chapter.id}.blurb`, chapter.blurb);
 
     const grid = el('level-grid');
-    grid.innerHTML = '';
+    grid.replaceChildren();
     LEVELS.forEach((def, i) => {
       if (def.chapter !== chapterId) return;
       const cell = document.createElement('button');
@@ -182,10 +199,22 @@ export function createApp() {
       const firstOfChapter = LEVELS[i - 1] && LEVELS[i - 1].chapter !== def.chapter;
       const unlocked = firstOfChapter || i === 0 || store.isLevelDone(LEVELS[i - 1].id);
       cell.className = 'level-cell' + (done ? ' is-done' : '') + (unlocked ? '' : ' is-locked');
-      const pips = Array.from({ length: 5 }, (_, k) => `<i class="${k < def.difficulty ? 'on' : ''}"></i>`).join('');
-      cell.innerHTML = `<span class="level-cell__pips">${pips}</span><span>${i18n.num(i + 1)}</span>${
-        done ? `<span class="level-cell__stars">${'★'.repeat(store.levelResult(def.id)?.stars || 1)}</span>` : ''
-      }`;
+      const pipsNode = document.createElement('span');
+      pipsNode.className = 'level-cell__pips';
+      for (let pip = 0; pip < 5; pip++) {
+        const pipNode = document.createElement('i');
+        if (pip < def.difficulty) pipNode.className = 'on';
+        pipsNode.appendChild(pipNode);
+      }
+      const numberNode = document.createElement('span');
+      numberNode.textContent = i18n.num(i + 1);
+      cell.append(pipsNode, numberNode);
+      if (done) {
+        const starsNode = document.createElement('span');
+        starsNode.className = 'level-cell__stars';
+        starsNode.textContent = '★'.repeat(store.levelResult(def.id)?.stars || 1);
+        cell.appendChild(starsNode);
+      }
       cell.title = t(`level.${def.id}.name`, def.name);
       cell.addEventListener('click', () => {
         if (!unlocked) {

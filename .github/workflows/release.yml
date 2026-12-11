@@ -1,34 +1,28 @@
 name: Gereh Android Release
 on:
-  workflow_dispatch:
   push:
     tags:
       - "v*"
-    branches:
-      - "v*"
-      - "feature/v1.0.2-progression"
 permissions:
   contents: write
+concurrency:
+  group: gereh-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate release signing secrets
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Release signing secrets are not configured. Add all four repository secrets before publishing."
-            exit 1
-          fi
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,27 +30,42 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - run: npx cap add android
-      - run: npx cap sync android
-      - name: Configure release signing
+      - name: Install project dependencies
+        run: |
+          npm ci
+          python -m pip install Pillow CairoSVG
+      - name: Validate release version
+        run: |
+          node scripts/prepare-release-env.mjs
+      - name: Validate release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "Release signing secrets are not configured."
+            exit 1
+          fi
+      - name: Audit, test, and build web app
+        run: |
+          npm audit --omit=dev
+          npm test
+          npm run build
+      - name: Create Android project
+        run: npx cap add android
+      - name: Generate Android launcher icons
+        run: python scripts/generate-android-icons.py
+      - name: Sync Capacitor
+        run: npx cap sync android
+      - name: Decode and validate signing keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.p12
-          GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Release signing secrets are not configured. Add all four repository secrets before publishing."
-            exit 1
-          fi
-          python3 - <<'PY'
+          python - <<'PY'
           import base64
           import os
           import re
@@ -70,40 +79,32 @@ jobs:
           decoded = base64.b64decode(value, validate=False)
           if not decoded:
               raise SystemExit("The Android signing keystore secret decoded to an empty file.")
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "gereh-release.p12"), "wb") as output:
+          path = os.path.join(os.environ["RUNNER_TEMP"], "gereh-release.p12")
+          with open(path, "wb") as output:
               output.write(decoded)
+          print("Decoded Android keystore size:", len(decoded), "bytes")
           PY
-          echo "Decoded Android keystore size: $(stat -c%s "$RUNNER_TEMP/gereh-release.p12") bytes"
-          if ! keytool -list -keystore "$RUNNER_TEMP/gereh-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"; then
-            echo "Keystore validation failed: verify the configured keystore file, store password, and key alias in repository secrets."
-            exit 1
-          fi
-          node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.p12"
-      - name: Generate Android app icons
-        run: |
-          python3 -m pip install --user Pillow CairoSVG
-          python3 scripts/generate-android-icons.py
+          keytool -list -keystore "$RUNNER_TEMP/gereh-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
       - name: Build signed APK
         env:
           GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.p12
           GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: cd android && ./gradlew assembleRelease
+        run: cd android && ./gradlew --no-daemon -I ../scripts/release-signing.init.gradle assembleRelease
       - name: Verify APK signature
-        run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+        run: |
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
       - name: Prepare release files
         id: prepare
         shell: bash
         run: |
-          ARTIFACT_VERSION="${GITHUB_REF_NAME//\//-}"
-          APK_NAME="gereh-${ARTIFACT_VERSION}-android.apk"
-          CHECKSUM_NAME="gereh-${ARTIFACT_VERSION}-android-apk.sha256"
+          APK_NAME="gereh-${GITHUB_REF_NAME}-android.apk"
+          CHECKSUM_NAME="gereh-${GITHUB_REF_NAME}-android-apk.sha256"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           sha256sum "$APK_NAME" > "$CHECKSUM_NAME"
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "checksum_name=$CHECKSUM_NAME" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=gereh-${ARTIFACT_VERSION}-android" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=gereh-${GITHUB_REF_NAME}-android" >> "$GITHUB_OUTPUT"
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -112,20 +113,7 @@ jobs:
             ${{ steps.prepare.outputs.apk_name }}
             ${{ steps.prepare.outputs.checksum_name }}
           retention-days: 30
-      - name: Publish GitHub release from version branch
-        if: startsWith(github.ref, 'refs/heads/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "${{ steps.prepare.outputs.apk_name }}" \
-            "${{ steps.prepare.outputs.checksum_name }}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --target "${GITHUB_SHA}" \
-            --title "gereh ${GITHUB_REF_NAME}" \
-            --generate-notes
-      - name: Publish GitHub release from version tag
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           name: gereh ${{ github.ref_name }}

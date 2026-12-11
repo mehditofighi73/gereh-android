@@ -41,7 +41,7 @@ test('launching the Hidden Knot closes the profile modal before entering the gam
       assert.equal(mode, 'bonus');
       assert.equal(level, bonusLevel);
     },
-    bonusLevel,
+    createBonusLevel: () => bonusLevel,
   });
 
   assert.equal(launched, true);
@@ -56,7 +56,7 @@ test('the Hidden Knot launcher does not close the profile or start a locked game
     xp: 499,
     closeModal: () => events.push('close-modal'),
     startLevel: () => events.push('start-game'),
-    bonusLevel: { id: 'bonus-knot' },
+    createBonusLevel: () => ({ id: 'bonus-knot' }),
   });
 
   assert.equal(launched, false);

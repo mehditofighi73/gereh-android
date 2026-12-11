@@ -30,6 +30,13 @@ const AVATAR_GLYPHS = Object.freeze({
   'avatar-master': '✦',
 });
 
+export function launchBonusGame({ xp, closeModal, startLevel, createBonusLevel }) {
+  if (xp < 500) return false;
+  closeModal();
+  startLevel(-1, 'bonus', createBonusLevel());
+  return true;
+}
+
 export function createApp() {
   const store = createStore();
   const i18n = createI18n(store);
@@ -557,11 +564,13 @@ export function createApp() {
   }
 
   function startBonus() {
-    if (store.playerProfile().xp < 500) {
-      toastMessage('toast.bonusLocked');
-      return;
-    }
-    startLevel(-1, 'bonus', createBonusLevel());
+    const launched = launchBonusGame({
+      xp: store.playerProfile().xp,
+      closeModal,
+      startLevel,
+      createBonusLevel,
+    });
+    if (!launched) toastMessage('toast.bonusLocked');
   }
 
   function startSandbox() {

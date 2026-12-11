@@ -17,10 +17,10 @@ jobs:
 
       - name: Validate release signing secrets
         env:
-          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
             echo "Release signing secrets are not configured."
@@ -57,11 +57,11 @@ jobs:
 
       - name: Configure and verify existing signing identity
         env:
-          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-          GEREH_KEYSTORE_FILE: \${{ runner.temp }}/gereh-release.p12
-          GEREH_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.p12
+          GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           python3 - <<'PY'
           import base64
@@ -93,10 +93,10 @@ jobs:
 
       - name: Build signed release APK
         env:
-          GEREH_KEYSTORE_FILE: \${{ runner.temp }}/gereh-release.p12
-          GEREH_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          GEREH_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-          GEREH_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.p12
+          GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle assembleRelease
 
       - name: Verify APK signature and package metadata

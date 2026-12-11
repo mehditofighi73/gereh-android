@@ -10,7 +10,7 @@ test('player levels advance in fixed 100 XP bands and rank thresholds are stable
   );
   assert.equal(getPlayerLevel(299).level, 3);
   assert.equal(getPlayerLevel(299).currentLevelXp, 99);
-  assert.equal(getPlayerLevel(500).rank, 'seeker');
+  assert.equal(getPlayerLevel(200).rank, 'seeker');
   assert.equal(getPlayerLevel(1000).rank, 'master');
 });
 

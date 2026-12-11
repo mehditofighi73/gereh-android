@@ -1,10 +1,10 @@
 import { getAchievementSummary, getDailyStreak } from './core/achievements.js';
-import { getPlayerProfile } from './core/progression.js';
+import { getPlayerProfile, REWARDS } from './core/progression.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
-  settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true },
+  settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
   progress: { levels: {}, daily: {} },
 };
 
@@ -16,10 +16,40 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const COSMETIC_TYPES = Object.freeze({
+  theme: 'theme',
+  ornament: 'ornament',
+  avatar: 'avatar',
+  badge: 'badge',
+});
+
+function normalizeCosmetics(value, progress) {
+  const normalized = { ...DEFAULTS.settings.cosmetics };
+  if (!isRecord(value)) return normalized;
+
+  const xp = getPlayerProfile(progress).xp;
+  for (const [slot, type] of Object.entries(COSMETIC_TYPES)) {
+    const id = value[slot];
+    if (id === undefined) continue;
+    if ((slot === 'ornament' || slot === 'badge') && id === null) {
+      normalized[slot] = null;
+      continue;
+    }
+    if (slot === 'avatar' && id === 'default') {
+      normalized.avatar = 'default';
+      continue;
+    }
+    const reward = REWARDS.find((item) => item.id === id && item.type === type);
+    if (reward && reward.xp <= xp) normalized[slot] = id;
+  }
+  return normalized;
+}
+
 function normalizeBackup(backup) {
   if (!isRecord(backup) || backup.schema !== 1 || !isRecord(backup.settings) || !isRecord(backup.progress)) return null;
   if (!isRecord(backup.progress.levels) || !isRecord(backup.progress.daily)) return null;
   const settings = backup.settings;
+  if (settings.cosmetics !== undefined && !isRecord(settings.cosmetics)) return null;
   if (settings.lang !== undefined && !['fa', 'en'].includes(settings.lang)) return null;
   if (settings.theme !== undefined && !['dark', 'light'].includes(settings.theme)) return null;
   if (settings.sound !== undefined && typeof settings.sound !== 'boolean') return null;
@@ -46,9 +76,10 @@ function normalizeBackup(backup) {
     daily[date] = { ...entry };
   }
 
+  const progress = { levels, daily };
   return {
-    settings: { ...DEFAULTS.settings, ...settings },
-    progress: { levels, daily },
+    settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
+    progress,
   };
 }
 
@@ -59,12 +90,14 @@ export function createStore(storage = globalThis.localStorage) {
     const raw = storage?.getItem(KEY) || storage?.getItem(LEGACY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const progress = {
+        levels: (parsed.progress && parsed.progress.levels) || {},
+        daily: (parsed.progress && parsed.progress.daily) || {},
+      };
+      const settings = isRecord(parsed.settings) ? parsed.settings : {};
       data = {
-        settings: { ...DEFAULTS.settings, ...(parsed.settings || {}) },
-        progress: {
-          levels: (parsed.progress && parsed.progress.levels) || {},
-          daily: (parsed.progress && parsed.progress.daily) || {},
-        },
+        settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
+        progress,
       };
       migrated = !storage?.getItem(KEY);
     }
@@ -82,9 +115,35 @@ export function createStore(storage = globalThis.localStorage) {
 
   if (migrated) save();
 
+  function setCosmetic(slot, id) {
+    if (!Object.prototype.hasOwnProperty.call(COSMETIC_TYPES, slot)) return false;
+    if (id === null && (slot === 'ornament' || slot === 'badge')) {
+      data.settings.cosmetics[slot] = null;
+      save();
+      return true;
+    }
+    if (slot === 'avatar' && id === 'default') {
+      data.settings.cosmetics.avatar = 'default';
+      save();
+      return true;
+    }
+    const reward = REWARDS.find((item) => item.id === id && item.type === COSMETIC_TYPES[slot]);
+    if (!reward || reward.xp > getPlayerProfile(data.progress).xp) return false;
+    data.settings.cosmetics[slot] = id;
+    save();
+    return true;
+  }
+
   return {
     getSetting(key, fallback) { return data.settings[key] ?? fallback; },
     setSetting(key, value) { data.settings[key] = value; save(); },
+    getCosmetics() { return { ...data.settings.cosmetics }; },
+    setCosmetic(slot, id) { return setCosmetic(slot, id); },
+    equipReward(id) {
+      const reward = REWARDS.find((item) => item.id === id);
+      return reward ? setCosmetic(reward.type, reward.id) : false;
+    },
+    clearCosmetic(slot) { return setCosmetic(slot, null); },
     levelResult(id) { return data.progress.levels[id] || null; },
     isLevelDone(id) { return Boolean(data.progress.levels[id]?.done); },
     recordLevel(id, result) {

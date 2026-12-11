@@ -51,3 +51,23 @@ export const THEMES = {
     strandShade: 0.72,
   },
 };
+
+// Unlockable palette that keeps the established Girih board language.
+THEMES.midnight = {
+  ...THEMES.dark,
+  bg0: '#050914',
+  bg1: '#101a32',
+  boardBg: 'rgba(126,165,255,0.045)',
+  boardEdge: 'rgba(153,185,255,0.20)',
+  socket: 'rgba(153,185,255,0.055)',
+  socketEdge: 'rgba(153,185,255,0.12)',
+  wall: '#152441',
+  wallEdge: 'rgba(153,185,255,0.25)',
+  wallInk: 'rgba(185,205,255,0.30)',
+  ink: '#e8efff',
+  inkSoft: 'rgba(220,230,255,0.62)',
+  gold: '#8faeff',
+  goldSoft: 'rgba(115,151,255,0.22)',
+  shadow: 'rgba(0,0,0,0.62)',
+  strandShade: 0.58,
+};

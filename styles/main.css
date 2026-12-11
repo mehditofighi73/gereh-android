@@ -817,3 +817,54 @@ button {
 .win-xp { color: var(--gold) !important; font-weight: 700; }
 .win-levelup { color: var(--accent) !important; font-weight: 700; }
 .win-unlock { padding: 9px 11px; border-radius: 11px; background: var(--gold-soft); color: var(--ink) !important; }
+
+/* Equipable progression rewards */
+.achievement-list { display: grid; gap: 8px; }
+.achievement-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.achievement-row.is-locked { opacity: .62; }
+.achievement-row__icon { color: var(--gold); font-size: 1.05rem; flex: 0 0 22px; text-align: center; }
+.achievement-row__body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.achievement-row__body b { font-size: .86rem; }
+.achievement-row__body small, .cosmetic-note { color: var(--ink-faint); font-size: .72rem; }
+.cosmetic-equip, .cosmetic-clear { flex: 0 0 auto; min-width: 66px; padding: 7px 10px; font-size: .76rem; }
+.cosmetic-state { flex: 0 0 auto; color: var(--ink-faint); font-size: .72rem; }
+.cosmetic-state.is-equipped { color: var(--accent); font-weight: 700; }
+.profile-card__identity { display: flex; align-items: center; gap: 12px; }
+.profile-avatar {
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 1.65rem;
+}
+.profile-badge { display: inline-block; margin-top: 4px; color: var(--ink-soft); font-size: .72rem; }
+
+[data-skin='midnight'] {
+  --ink: #e8efff;
+  --ink-soft: rgba(220, 230, 255, .66);
+  --ink-faint: rgba(190, 207, 245, .42);
+  --bg: #050914;
+  --bg-2: #101a32;
+  --panel: rgba(126, 165, 255, .05);
+  --panel-strong: rgba(126, 165, 255, .10);
+  --line: rgba(153, 185, 255, .18);
+  --line-strong: rgba(153, 185, 255, .30);
+  --gold: #8faeff;
+  --gold-soft: rgba(115, 151, 255, .20);
+  --accent: #60cdbd;
+  --shadow: 0 18px 44px rgba(0, 0, 0, .58);
+  --board-tile: rgba(126, 165, 255, .055);
+}

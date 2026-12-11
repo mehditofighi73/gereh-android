@@ -22,6 +22,12 @@ import { triggerHaptic } from './native.js';
 
 const el = (id) => document.getElementById(id);
 
+const AVATAR_GLYPHS = Object.freeze({
+  default: '♙',
+  'avatar-rosette': '✺',
+  'avatar-master': '✦',
+});
+
 export function createApp() {
   const store = createStore();
   const i18n = createI18n(store);
@@ -102,6 +108,12 @@ export function createApp() {
     const achievements = store.achievementSummary();
     const xp = el('menu-xp');
     if (xp) xp.textContent = `${i18n.num(achievements.xp)} XP`;
+    const profile = store.playerProfile();
+    const cosmetics = store.getCosmetics();
+    const levelLabel = el('menu-level');
+    const avatar = el('menu-avatar');
+    if (levelLabel) levelLabel.textContent = t('profile.level', { level: i18n.num(profile.level) });
+    if (avatar) avatar.textContent = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
     stats.innerHTML = `
       <span><b>${i18n.num(totals.done)}</b>/${i18n.num(totals.total)}</span>
       <span><b>${i18n.num(totals.stars)}</b> ★</span>
@@ -198,6 +210,13 @@ export function createApp() {
     return i18n.lang === 'fa' ? str.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]) : str;
   }
 
+  function activeRendererTheme() {
+    const baseTheme = store.getSetting('theme', 'dark');
+    const cosmetics = store.getCosmetics();
+    if (baseTheme === 'dark' && cosmetics.theme === 'theme-midnight') return THEMES.midnight;
+    return THEMES[baseTheme] || THEMES.dark;
+  }
+
   function resizeBoard() {
     if (!level) return;
     renderer.resize(level);
@@ -212,10 +231,12 @@ export function createApp() {
       if (state) {
         if (startedAt && !won) elapsed = now - startedAt;
         updateHud();
-        renderer.draw(state, THEMES[store.getSetting('theme', 'dark')], {
+        const cosmetics = store.getCosmetics();
+        renderer.draw(state, activeRendererTheme(), {
           time: now,
           dt,
           hint,
+          ornament: cosmetics.ornament,
         });
         if (hint && performance.now() > hint.until) hint = null;
       }
@@ -515,26 +536,70 @@ export function createApp() {
 
   function openProfile() {
     const profile = store.playerProfile();
+    const cosmetics = store.getCosmetics();
+    const rank = i18n.lang === 'fa' ? profile.rankFa : profile.rankEn;
+    const avatar = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
+    const badge = profile.rewards.find((reward) => reward.id === cosmetics.badge);
+    const badgeLabel = badge ? (i18n.lang === 'fa' ? badge.fa : badge.en) : t('profile.noBadge');
+
     const rewards = profile.rewards.map((reward) => {
       const title = i18n.lang === 'fa' ? reward.fa : reward.en;
+      const slot = reward.type === 'bonus' ? null : reward.type;
+      const equipped = slot && cosmetics[slot] === reward.id;
       const status = reward.unlocked ? t('profile.unlocked') : t('profile.lockedAt', { xp: i18n.num(reward.xp) });
-      return `<div class="achievement-row ${reward.unlocked ? 'is-unlocked' : 'is-locked'}">
-        <span class="achievement-row__icon">${reward.unlocked ? '✦' : '◇'}</span>
-        <span class="achievement-row__body"><b>${title}</b><small>${status}</small></span>
-        <span class="achievement-row__status">${reward.unlocked ? '✓' : '🔒'}</span>
-      </div>`;
+      let action = '';
+      if (reward.type === 'bonus') {
+        action = '<small class="cosmetic-note">' + t('profile.bonusPending') + '</small>';
+      } else if (!reward.unlocked) {
+        action = '<span class="cosmetic-state">' + t('profile.locked') + '</span>';
+      } else if (equipped) {
+        action = '<span class="cosmetic-state is-equipped">✓ ' + t('profile.equipped') + '</span>';
+      } else {
+        action = '<button class="btn btn--ghost cosmetic-equip" type="button" data-equip="' + reward.id + '">' + t('profile.equip') + '</button>';
+      }
+      return '<div class="achievement-row ' + (reward.unlocked ? 'is-unlocked' : 'is-locked') + '">' +
+        '<span class="achievement-row__icon">' + (reward.unlocked ? '✦' : '◇') + '</span>' +
+        '<span class="achievement-row__body"><b>' + title + '</b><small>' + status + '</small></span>' +
+        action +
+      '</div>';
     }).join('');
-    const rank = i18n.lang === 'fa' ? profile.rankFa : profile.rankEn;
-    openModal(`<h3>${t('profile.title')}</h3>
-      <div class="profile-card">
-        <div class="profile-card__top"><strong>${t('profile.level', { level: i18n.num(profile.level) })}</strong><span>${rank}</span></div>
-        <div class="profile-card__xp"><b>${i18n.num(profile.xp)} XP</b><span>${t('profile.nextLevel', { xp: i18n.num(profile.nextLevelXp - profile.currentLevelXp) })}</span></div>
-        <div class="profile-progress"><span style="width:${profile.progressPercent}%"></span></div>
-        <div class="profile-card__stats"><span>${t('profile.completed', { count: i18n.num(profile.completedLevels) })}</span><span>${t('profile.stars', { count: i18n.num(profile.stars) })}</span></div>
-      </div>
-      <h3 class="profile-section-title">${t('profile.rewards')}</h3>
-      <div class="achievement-list">${rewards}</div>
-      <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>`);
+
+    const clearActions = [
+      cosmetics.ornament ? '<button class="btn btn--ghost cosmetic-clear" type="button" data-clear-cosmetic="ornament">' + t('profile.removeOrnament') + '</button>' : '',
+      cosmetics.badge ? '<button class="btn btn--ghost cosmetic-clear" type="button" data-clear-cosmetic="badge">' + t('profile.removeBadge') + '</button>' : '',
+    ].join('');
+
+    openModal(
+      '<h3>' + t('profile.title') + '</h3>' +
+      '<div class="profile-card">' +
+        '<div class="profile-card__identity"><span class="profile-avatar">' + avatar + '</span><div>' +
+          '<div class="profile-card__top"><strong>' + t('profile.level', { level: i18n.num(profile.level) }) + '</strong><span>' + rank + '</span></div>' +
+          '<small class="profile-badge">' + badgeLabel + '</small>' +
+        '</div></div>' +
+        '<div class="profile-card__xp"><b>' + i18n.num(profile.xp) + ' XP</b><span>' + t('profile.nextLevel', { xp: i18n.num(profile.nextLevelXp - profile.currentLevelXp) }) + '</span></div>' +
+        '<div class="profile-progress"><span style="width:' + profile.progressPercent + '%"></span></div>' +
+        '<div class="profile-card__stats"><span>' + t('profile.completed', { count: i18n.num(profile.completedLevels) }) + '</span><span>' + t('profile.stars', { count: i18n.num(profile.stars) }) + '</span></div>' +
+      '</div>' +
+      '<h3 class="profile-section-title">' + t('profile.rewards') + '</h3>' +
+      '<div class="achievement-list">' + rewards + '</div>' +
+      '<div class="modal__actions">' + clearActions + '<button class="btn btn--primary" data-close>' + t('settings.close') + '</button></div>'
+    );
+
+    modalBody.querySelectorAll('[data-equip]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (!store.equipReward(button.dataset.equip)) return;
+        applyTheme();
+        renderMenu();
+        openProfile();
+      });
+    });
+    modalBody.querySelectorAll('[data-clear-cosmetic]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (!store.clearCosmetic(button.dataset.clearCosmetic)) return;
+        renderMenu();
+        openProfile();
+      });
+    });
   }
 
   function openAchievements() {
@@ -674,9 +739,12 @@ export function createApp() {
   /* ── chrome ──────────────────────────────────────── */
   function applyTheme() {
     const theme = store.getSetting('theme', 'dark');
+    const cosmetics = store.getCosmetics();
+    const midnight = theme === 'dark' && cosmetics.theme === 'theme-midnight';
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.skin = midnight ? 'midnight' : 'default';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f3ead9');
+    if (meta) meta.setAttribute('content', midnight ? '#050914' : theme === 'dark' ? '#0b1120' : '#f3ead9');
     el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';
   }
 

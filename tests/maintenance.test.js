@@ -28,6 +28,10 @@ test('release workflow is tag-only and uses a Gradle init script', async () => {
   assert.match(workflow, /tags:\s*\n\s+- "v\*"/);
   assert.doesNotMatch(workflow, /feature\/v1\.0\.2-progression|branches:/);
   assert.match(workflow, /-I \.\.\/scripts\/release-signing\.init\.gradle/);
+  const initScript = await read('scripts/release-signing.init.gradle');
+  assert.match(initScript, /beforeProject/);
+  assert.match(initScript, /finalizeDsl/);
+  assert.doesNotMatch(initScript, /projectsEvaluated/);
   assert.doesNotMatch(workflow, /configure-signing\.mjs|refs\/heads\/v/);
 });
 

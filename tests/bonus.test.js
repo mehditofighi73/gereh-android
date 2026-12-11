@@ -25,3 +25,40 @@ test('the stored bonus solution satisfies the exact runtime win condition', () =
   rebuildOccupancy(state);
   assert.equal(checkSolved(state).solved, true);
 });
+
+
+test('launching the Hidden Knot closes the profile modal before entering the game', async () => {
+  const { launchBonusGame } = await import('../src/app.js');
+  const events = [];
+  const bonusLevel = { id: 'bonus-knot' };
+
+  const launched = launchBonusGame({
+    xp: 500,
+    closeModal: () => events.push('close-modal'),
+    startLevel: (index, mode, level) => {
+      events.push('start-game');
+      assert.equal(index, -1);
+      assert.equal(mode, 'bonus');
+      assert.equal(level, bonusLevel);
+    },
+    bonusLevel,
+  });
+
+  assert.equal(launched, true);
+  assert.deepEqual(events, ['close-modal', 'start-game']);
+});
+
+test('the Hidden Knot launcher does not close the profile or start a locked game', async () => {
+  const { launchBonusGame } = await import('../src/app.js');
+  const events = [];
+
+  const launched = launchBonusGame({
+    xp: 499,
+    closeModal: () => events.push('close-modal'),
+    startLevel: () => events.push('start-game'),
+    bonusLevel: { id: 'bonus-knot' },
+  });
+
+  assert.equal(launched, false);
+  assert.deepEqual(events, []);
+});

@@ -55,7 +55,24 @@ jobs:
             echo "Release signing secrets are not configured. Add all four repository secrets before publishing."
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gereh-release.p12"
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+
+          value = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
+          if value.startswith("data:") and "," in value:
+              value = value.split(",", 1)[1]
+          value = re.sub(r"[^A-Za-z0-9+/_=-]", "", value)
+          value = value.replace("-", "+").replace("_", "/")
+          value += "=" * (-len(value) % 4)
+          decoded = base64.b64decode(value, validate=False)
+          if not decoded:
+              raise SystemExit("The Android signing keystore secret decoded to an empty file.")
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "gereh-release.p12"), "wb") as output:
+              output.write(decoded)
+          PY
+          keytool -list -keystore "$RUNNER_TEMP/gereh-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
           node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.p12"
       - name: Generate Android app icons
         run: |

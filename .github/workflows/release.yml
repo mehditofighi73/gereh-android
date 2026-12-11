@@ -47,7 +47,7 @@ jobs:
           import { VERSION } from './src/version.js';
           import { getAndroidVersionMetadata } from './scripts/android-version.mjs';
           const metadata = getAndroidVersionMetadata(VERSION);
-          appendFileSync(process.env.GITHUB_ENV, `GEREH_VERSION_NAME=${metadata.versionName}\\nGEREH_VERSION_CODE=${metadata.versionCode}\\n`);
+          appendFileSync(process.env.GITHUB_ENV, `GEREH_VERSION_NAME=${metadata.versionName}\nGEREH_VERSION_CODE=${metadata.versionCode}\n`);
           NODE
       - run: npm run build
       - run: npx cap add android
@@ -92,7 +92,6 @@ jobs:
           echo "Keystore decoded and validated; Gradle init script will configure signing without rewriting generated Gradle files."
       - name: Generate Android app icons
         run: |
-          python3 -m pip install --user Pillow CairoSVG
           python3 scripts/generate-android-icons.py
       - name: Build signed APK
         env:
@@ -100,7 +99,6 @@ jobs:
           GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        env:
           GEREH_VERSION_NAME: ${{ env.GEREH_VERSION_NAME }}
           GEREH_VERSION_CODE: ${{ env.GEREH_VERSION_CODE }}
         run: cd android && ./gradlew -I ../scripts/android-release.init.gradle assembleRelease

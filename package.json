@@ -25,6 +25,10 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
+    "@playwright/test": "^1.65.2",
     "vite": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=22 <23"
   }
 }

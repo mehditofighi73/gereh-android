@@ -6,7 +6,7 @@ import { hamiltonianPath } from '../src/core/generator.js';
 test('Hamiltonian search stops when its generation deadline expires mid-attempt', () => {
   const originalNow = Date.now;
   let calls = 0;
-  Date.now = () => (++calls >= 3 ? 10 : 0);
+  Date.now = () => (++calls >= 2 ? 10 : 0);
   try {
     const stats = { attempts: 0, iters: 0 };
     const free = Array.from({ length: 49 }, (_, index) => index);

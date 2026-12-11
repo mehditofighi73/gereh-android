@@ -25,12 +25,12 @@ function formatObject(value, depth = 0) {
   const pad = '  '.repeat(depth);
   if (Array.isArray(value)) {
     if (value.length === 0) return '[]';
-    return '[\\n' + value.map((item) => '  '.repeat(depth + 1) + formatObject(item, depth + 1)).join(',\\n') + '\\n' + pad + ']';
+    return '[\n' + value.map((item) => '  '.repeat(depth + 1) + formatObject(item, depth + 1)).join(',\n') + '\n' + pad + ']';
   }
   if (value && typeof value === 'object') {
     const entries = Object.entries(value);
     if (entries.length === 0) return '{}';
-    return '{\\n' + entries.map(([key, item]) => '  '.repeat(depth + 1) + JSON.stringify(key) + ': ' + formatObject(item, depth + 1)).join(',\\n') + '\\n' + pad + '}';
+    return '{\n' + entries.map(([key, item]) => '  '.repeat(depth + 1) + JSON.stringify(key) + ': ' + formatObject(item, depth + 1)).join(',\n') + '\n' + pad + '}';
   }
   return JSON.stringify(value);
 }
@@ -43,7 +43,7 @@ const output = [
   '',
   'export const LEVELS = ' + JSON.stringify(source.levels) + ';',
   '',
-].join('\\n');
+].join('\n');
 
 if (process.argv.includes('--check')) {
   const current = await readFile(outputPath, 'utf8');

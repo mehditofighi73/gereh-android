@@ -2,6 +2,7 @@ import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
 import { createBonusLevel } from './core/bonus.js';
+import { selectHintTarget } from './core/hint.js';
 import { launchBonusGame } from './core/bonus-launch.js';
 import { getDailyDifficultyProfile } from './core/adaptive.js';
 import { hashString } from './core/rng.js';
@@ -523,29 +524,13 @@ export function createApp() {
     if (!state || !level) return;
     const adaptive = store.adaptiveProfile();
     const policy = getDailyDifficultyProfile(adaptive.tier);
-    let best = null;
-    for (let c = 0; c < state.colors; c++) {
-      if (isColorComplete(state, c)) continue;
-      const strand = state.strands[c];
-      const solution = new Set(level.solution[c]);
-      const incompatible = strand.some((cell) => !solution.has(cell));
-      if (incompatible) {
-        best = { cells: strand.slice(), drawn: -1, incompatible: true };
-        break;
-      }
-      const drawn = new Set(strand);
-      const remaining = level.solution[c].filter((cell) => !drawn.has(cell));
-      if (!remaining.length) continue;
-      if (!best || strand.length < best.drawn) {
-        best = { cells: remaining.slice(0, policy.hintCount), drawn: strand.length };
-      }
-    }
+    const best = selectHintTarget(state, level.solution, policy.hintCount);
     if (!best) {
       toastMessage('toast.full');
       return;
     }
     hint = { cells: best.cells, until: performance.now() + policy.hintDurationMs };
-    toastMessage(best.incompatible ? 'toast.hint' : 'toast.hint');
+    toastMessage('toast.hint');
   }
 
   /* ── daily & sandbox ─────────────────────────────── */

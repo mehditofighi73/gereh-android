@@ -51,3 +51,26 @@ jobs:
           GEREH_KEY_ALIAS: ci-only
           GEREH_KEY_PASSWORD: ci-only
         run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle help
+
+  mobile-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install browser test runner without changing project dependencies
+        run: npm install --no-save --package-lock=false @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run mobile touch regression tests
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gereh-mobile-browser-evidence
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

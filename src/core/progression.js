@@ -1,4 +1,4 @@
-import { getExperience } from './achievements.js';
+// Profile progression is derived from legacy progress so existing saves remain compatible.\nimport { getExperience } from './achievements.js';
 
 export const RANKS = [
   { id: 'novice', minLevel: 1, fa: 'تازه‌کار', en: 'Novice' },

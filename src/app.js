@@ -2,6 +2,7 @@ import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
 import { createBonusLevel } from './core/bonus.js';
+import { launchBonusGame } from './core/bonus-launch.js';
 import { getDailyDifficultyProfile } from './core/adaptive.js';
 import { hashString } from './core/rng.js';
 import {
@@ -13,6 +14,7 @@ import {
   redo,
   resetStrands,
   isColorComplete,
+  reopenStroke,
 } from './core/state.js';
 import { interpolateCellPath } from './core/drag-path.js';
 import { checkSolved } from './core/validate.js';
@@ -32,13 +34,6 @@ const AVATAR_GLYPHS = Object.freeze({
   'avatar-rosette': '✺',
   'avatar-master': '✦',
 });
-
-export function launchBonusGame({ xp, closeModal, startLevel, createBonusLevel }) {
-  if (xp < 500) return false;
-  closeModal();
-  startLevel(-1, 'bonus', createBonusLevel());
-  return true;
-}
 
 export function createApp() {
   const store = createStore();
@@ -311,9 +306,18 @@ export function createApp() {
       let blocked = false;
       for (const cell of path) {
         const color = state.pending.color;
+        const wasSealed = state.sealed;
+        reopenStroke(state, cell);
         const res = dragTo(state, cell);
         if (!res.ok) {
-          showDragError(res);
+          if (res.reason === 'wall') {
+            if (!wasSealed && state.sealed) toastMessage('toast.wall');
+            // Keep the pointer's actual position so the next sample can move
+            // around the obstacle without requiring the player to lift.
+            lastDragCell = cell;
+          } else {
+            showDragError(res);
+          }
           blocked = true;
           break;
         }
@@ -326,7 +330,8 @@ export function createApp() {
           if (won) break;
         }
       }
-      if (blocked || won) break;
+      if (won) break;
+      if (blocked) continue;
     }
   });
 
@@ -520,11 +525,19 @@ export function createApp() {
     const policy = getDailyDifficultyProfile(adaptive.tier);
     let best = null;
     for (let c = 0; c < state.colors; c++) {
-      const drawn = new Set(state.strands[c]);
+      if (isColorComplete(state, c)) continue;
+      const strand = state.strands[c];
+      const solution = new Set(level.solution[c]);
+      const incompatible = strand.some((cell) => !solution.has(cell));
+      if (incompatible) {
+        best = { cells: strand.slice(), drawn: -1, incompatible: true };
+        break;
+      }
+      const drawn = new Set(strand);
       const remaining = level.solution[c].filter((cell) => !drawn.has(cell));
       if (!remaining.length) continue;
-      if (!best || state.strands[c].length < best.drawn) {
-        best = { cells: remaining.slice(0, policy.hintCount), drawn: state.strands[c].length };
+      if (!best || strand.length < best.drawn) {
+        best = { cells: remaining.slice(0, policy.hintCount), drawn: strand.length };
       }
     }
     if (!best) {
@@ -532,7 +545,7 @@ export function createApp() {
       return;
     }
     hint = { cells: best.cells, until: performance.now() + policy.hintDurationMs };
-    toastMessage('toast.hint');
+    toastMessage(best.incompatible ? 'toast.hint' : 'toast.hint');
   }
 
   /* ── daily & sandbox ─────────────────────────────── */

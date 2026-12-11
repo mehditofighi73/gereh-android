@@ -73,7 +73,8 @@ function normalizeBackup(backup) {
   if (settings.haptics !== undefined && typeof settings.haptics !== 'boolean') return null;
 
   // Backup keys are untrusted data; a null-prototype map prevents special keys such as __proto__ from mutating the map prototype.
-  const levels = Object.create(null);\n  for (const [id, entry] of Object.entries(backup.progress.levels)) {
+  const levels = Object.create(null);
+  for (const [id, entry] of Object.entries(backup.progress.levels)) {
     if (!id || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
     if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;

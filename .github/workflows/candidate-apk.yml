@@ -1,0 +1,128 @@
+name: Gereh Android Candidate APK
+
+on:
+  push:
+    branches:
+      - "work/gereh-1.1-phase-1"
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Build signed Android candidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Release signing secrets are not configured."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - run: npm ci
+
+      - name: Install icon generation dependencies
+        run: python3 -m pip install --user Pillow CairoSVG
+
+      - name: Generate PWA icons
+        run: python3 scripts/generate-android-icons.py --pwa-only
+
+      - run: npm test
+      - run: npm run build
+      - run: npx cap add android
+      - run: npx cap sync android
+
+      - name: Configure and verify existing signing identity
+        env:
+          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEYSTORE_FILE: \${{ runner.temp }}/gereh-release.p12
+          GEREH_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          value = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
+          if value.startswith("data:") and "," in value:
+              value = value.split(",", 1)[1]
+          value = re.sub(r"[^A-Za-z0-9+/_=-]", "", value)
+          value = value.replace("-", "+").replace("_", "/")
+          value += "=" * (-len(value) % 4)
+          decoded = base64.b64decode(value, validate=False)
+          if not decoded:
+              raise SystemExit("The Android signing keystore secret decoded to an empty file.")
+          with open(os.environ["GEREH_KEYSTORE_FILE"], "wb") as output:
+              output.write(decoded)
+          PY
+          keytool -list -keystore "$GEREH_KEYSTORE_FILE" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS"
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { VERSION } from './src/version.js';
+          import { getAndroidVersionMetadata } from './scripts/android-version.mjs';
+          const metadata = getAndroidVersionMetadata(VERSION);
+          appendFileSync(process.env.GITHUB_ENV, 'GEREH_VERSION_NAME=' + metadata.versionName + '\nGEREH_VERSION_CODE=' + metadata.versionCode + '\n');
+          NODE
+
+      - name: Generate Android app icons
+        run: python3 scripts/generate-android-icons.py
+
+      - name: Build signed release APK
+        env:
+          GEREH_KEYSTORE_FILE: \${{ runner.temp }}/gereh-release.p12
+          GEREH_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GEREH_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle assembleRelease
+
+      - name: Verify APK signature and package metadata
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 1 | tee /tmp/gereh-badging.txt
+          grep -q "package: name='app.gereh.puzzle' versionCode='10100' versionName='1.1.0'" /tmp/gereh-badging.txt
+
+      - name: Prepare candidate and checksum
+        run: |
+          mkdir -p candidate
+          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.0-android-candidate.apk
+          sha256sum candidate/gereh-v1.1.0-android-candidate.apk > candidate/gereh-v1.1.0-android-candidate.apk.sha256
+          {
+            echo "Version: 1.1.0"
+            echo "Version code: 10100"
+            echo "Package: app.gereh.puzzle"
+            echo "Commit: $GITHUB_SHA"
+            echo "Signing: verified with the configured release keystore"
+            echo "Distribution: GitHub Actions artifact only; no GitHub Release is created"
+          } > candidate/BUILD-INFO.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gereh-v1.1.0-android-candidate
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 30

@@ -16,8 +16,19 @@ if (import.meta.env.DEV) {
 initializeNative(app).catch(() => {});
 export { app };
 
-// Capacitor's Android WebView also uses HTTPS, so protocol checks alone
-// are insufficient: service workers are intentionally web/PWA-only.
-if (!isNative() && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+// Android WebView may retain a service worker from an earlier app build.
+// Remove that registration and its shell cache; PWA caching is web-only.
+if (isNative() && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations()
+    .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+    .catch(() => {});
+  if ('caches' in window) {
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key.startsWith('gereh-shell-')).map((key) => caches.delete(key))
+      ))
+      .catch(() => {});
+  }
+} else if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

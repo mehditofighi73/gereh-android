@@ -4,18 +4,23 @@ import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-test('PWA shell uses a versioned cache and refreshes documents from network first', async () => {
+test('PWA shell uses a versioned cache, precaches icons and refreshes documents from network first', async () => {
   const sw = await read('public/sw.js');
   assert.match(sw, /gereh-shell-v1\.0\.2/);
   assert.match(sw, /request\.mode === 'navigate'/);
   assert.match(sw, /const response = await fetch\(request\)/);
+  assert.match(sw, /icon-192\.png/);
+  assert.match(sw, /icon-512\.png/);
   assert.match(sw, /caches\.delete\(key\)/);
 });
 
-test('native Capacitor builds do not register a service worker and debug hook is development-only', async () => {
+test('native Capacitor builds unregister old service workers and keep the debug hook development-only', async () => {
   const main = await read('src/main.js');
   assert.match(main, /if \(import\.meta\.env\.DEV\)\s*\{\s*window\.__gereh = app;/);
-  assert.match(main, /if \(!isNative\(\) && 'serviceWorker' in navigator/);
+  assert.match(main, /if \(isNative\(\) && 'serviceWorker' in navigator\)/);
+  assert.match(main, /getRegistrations\(\)/);
+  assert.match(main, /registration\.unregister\(\)/);
+  assert.match(main, /else if \('serviceWorker' in navigator/);
 });
 
 test('release workflow is tag-only and uses a Gradle init script', async () => {

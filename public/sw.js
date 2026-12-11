@@ -1,7 +1,14 @@
 // Bump the shell cache version whenever the app version changes.
 const CACHE = 'gereh-shell-v1.0.2';
 const CACHE_PREFIX = 'gereh-shell-';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/icon.svg'];
+const SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './assets/icon.svg',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

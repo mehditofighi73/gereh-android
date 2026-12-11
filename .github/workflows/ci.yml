@@ -44,3 +44,26 @@ jobs:
       - name: Generate Android launcher icons
         run: python scripts/generate-android-icons.py
       - run: npx cap sync android
+      - name: Create temporary PKCS12 key for signing integration test
+        run: |
+          keytool -genkeypair -noprompt \
+            -keystore "$RUNNER_TEMP/gereh-ci.p12" \
+            -storetype PKCS12 \
+            -storepass ci-store-password \
+            -alias gereh-ci \
+            -keypass ci-key-password \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=Gereh CI"
+      - name: Exercise release Gradle signing configuration
+        env:
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-ci.p12
+          GEREH_KEYSTORE_PASSWORD: ci-store-password
+          GEREH_KEY_ALIAS: gereh-ci
+          GEREH_KEY_PASSWORD: ci-key-password
+          GEREH_VERSION_NAME: "1.0.3"
+          GEREH_VERSION_CODE: "10003"
+        run: cd android && ./gradlew --no-daemon -I ../scripts/release-signing.init.gradle assembleRelease
+      - name: Verify CI-signed APK and version metadata
+        run: |
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+          $ANDROID_HOME/build-tools/36.0.0/aapt dump badging android/app/build/outputs/apk/release/app-release.apk | grep "versionCode='10003' versionName='1.0.3'"

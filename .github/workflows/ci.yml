@@ -21,8 +21,6 @@ jobs:
       - run: npm ci
       - name: Install icon generator dependencies
         run: python -m pip install Pillow CairoSVG
-      - name: Generate PWA icons
-        run: python scripts/generate-android-icons.py
       - name: Audit production dependencies
         run: npm audit --omit=dev
       - run: npm test

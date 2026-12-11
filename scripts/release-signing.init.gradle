@@ -12,7 +12,6 @@ gradle.projectsLoaded {
                     'GEREH_KEYSTORE_FILE',
                     'GEREH_KEYSTORE_PASSWORD',
                     'GEREH_KEY_ALIAS',
-                    'GEREH_KEY_PASSWORD',
                     'GEREH_VERSION_NAME',
                     'GEREH_VERSION_CODE'
                 ]
@@ -26,7 +25,8 @@ gradle.projectsLoaded {
                 signing.storeType = 'PKCS12'
                 signing.storePassword = env['GEREH_KEYSTORE_PASSWORD']
                 signing.keyAlias = env['GEREH_KEY_ALIAS']
-                signing.keyPassword = env['GEREH_KEY_PASSWORD']
+                // PKCS12 uses the store password to protect the private key as well.
+                signing.keyPassword = env['GEREH_KEYSTORE_PASSWORD']
 
                 def releaseType = android.buildTypes.findByName('release')
                 if (releaseType == null) throw new GradleException('Android release build type was not found.')

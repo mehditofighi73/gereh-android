@@ -1,4 +1,5 @@
 import { getAchievementSummary, getDailyStreak } from './core/achievements.js';
+import { getPlayerProfile } from './core/progression.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
@@ -40,7 +41,7 @@ function normalizeBackup(backup) {
 
   const daily = {};
   for (const [date, entry] of Object.entries(backup.progress.daily)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.time != null && (!Number.isFinite(entry.time) || entry.time < 0)) return null;
     daily[date] = { ...entry };
   }
@@ -108,6 +109,7 @@ export function createStore(storage = globalThis.localStorage) {
     },
     dailyStreak(now = new Date()) { return getDailyStreak(data.progress.daily, now); },
     achievementSummary(now = new Date()) { return getAchievementSummary(data.progress, now); },
+    playerProfile() { return getPlayerProfile(data.progress); },
     exportData() {
       return { schema: 1, exportedAt: new Date().toISOString(), ...clone(data) };
     },

@@ -11,6 +11,10 @@ test('Android version metadata follows the app semantic version', () => {
     versionName: '1.1.0',
     versionCode: 10100,
   });
+  assert.deepEqual(getAndroidVersionMetadata('1.1.1'), {
+    versionName: '1.1.1',
+    versionCode: 10101,
+  });
 });
 
 test('invalid semantic versions are rejected', () => {

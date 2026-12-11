@@ -49,7 +49,6 @@ test('launching the Hidden Knot closes the profile modal before entering the gam
 });
 
 test('the Hidden Knot launcher does not close the profile or start a locked game', async () => {
-  const { launchBonusGame } = await import('../src/app.js');
   const events = [];
 
   const launched = launchBonusGame({

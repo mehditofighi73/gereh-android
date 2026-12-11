@@ -271,3 +271,31 @@ test('daily date keys with adaptive tiers remain valid in schema-1 backups', () 
   };
   assert.equal(store.importData(invalidDate), false);
 });
+
+test('backup import strips unknown properties and rejects impossible calendar dates', () => {
+  const store = createStore(memoryStorage());
+  const valid = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark', unexpected: '<img src=x onerror=alert(1)>' },
+    progress: {
+      levels: { 'c1-01': { done: true, stars: 2, injected: '<script>' } },
+      daily: { '2026-02-28': { done: true, time: 20, moves: 8, injected: '<script>' } },
+    },
+  };
+  assert.equal(store.importData(valid), true);
+  assert.equal(store.getSetting('unexpected'), undefined);
+  assert.equal(store.levelResult('c1-01').injected, undefined);
+  assert.equal(store.dailyResult('2026-02-28').injected, undefined);
+
+  const invalidDate = {
+    ...valid,
+    progress: { ...valid.progress, daily: { '2026-02-31': { done: true } } },
+  };
+  assert.equal(store.importData(invalidDate), false);
+});
+
+test('backup import rejects more than the supported campaign level count', () => {
+  const store = createStore(memoryStorage());
+  const levels = Object.fromEntries(Array.from({ length: 61 }, (_, index) => ['level-' + index, { done: false }]));
+  assert.equal(store.importData({ schema: 1, settings: {}, progress: { levels, daily: {} } }), false);
+});

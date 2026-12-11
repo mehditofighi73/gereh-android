@@ -23,6 +23,11 @@ import { VERSION } from './version.js';
 import { triggerHaptic } from './native.js';
 
 const el = (id) => document.getElementById(id);
+const MAX_BACKUP_FILE_BYTES = 1_000_000;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>\"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char]);
+}
 
 const AVATAR_GLYPHS = Object.freeze({
   default: '♙',
@@ -113,6 +118,7 @@ export function createApp() {
     }, 1700);
   }
 
+  // Modal templates use app-owned markup; escape dynamic labels before inserting them.
   function openModal(html) {
     modalBody.innerHTML = html;
     modal.hidden = false;
@@ -402,7 +408,7 @@ export function createApp() {
     const xpEarned = Math.max(0, profileAfter.xp - profileBefore.xp);
     const leveledUp = profileAfter.level > profileBefore.level;
     const newlyUnlocked = profileAfter.rewards.filter((reward) => reward.unlocked && !profileBefore.unlockedRewards.includes(reward.id));
-    const unlockedText = newlyUnlocked.map((reward) => i18n.lang === 'fa' ? reward.fa : reward.en).join('، ');
+    const unlockedText = newlyUnlocked.map((reward) => escapeHtml(i18n.lang === 'fa' ? reward.fa : reward.en)).join('، ');
 
     setTimeout(() => {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
@@ -611,13 +617,13 @@ export function createApp() {
     const profile = store.playerProfile();
     const adaptive = store.adaptiveProfile();
     const cosmetics = store.getCosmetics();
-    const rank = i18n.lang === 'fa' ? profile.rankFa : profile.rankEn;
+    const rank = escapeHtml(i18n.lang === 'fa' ? profile.rankFa : profile.rankEn);
     const avatar = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
     const badge = profile.rewards.find((reward) => reward.id === cosmetics.badge);
-    const badgeLabel = badge ? (i18n.lang === 'fa' ? badge.fa : badge.en) : t('profile.noBadge');
+    const badgeLabel = escapeHtml(badge ? (i18n.lang === 'fa' ? badge.fa : badge.en) : t('profile.noBadge'));
 
     const rewards = profile.rewards.map((reward) => {
-      const title = i18n.lang === 'fa' ? reward.fa : reward.en;
+      const title = escapeHtml(i18n.lang === 'fa' ? reward.fa : reward.en);
       const slot = reward.type === 'bonus' ? null : reward.type;
       const equipped = slot && cosmetics[slot] === reward.id;
       const bonusRecord = reward.type === 'bonus' ? store.bonusResult() : null;
@@ -697,8 +703,8 @@ export function createApp() {
   function openAchievements() {
     const summary = store.achievementSummary();
     const rows = summary.achievements.map((achievement) => {
-      const title = i18n.lang === 'fa' ? achievement.fa : achievement.en;
-      const description = i18n.lang === 'fa' ? achievement.descriptionFa : achievement.descriptionEn;
+      const title = escapeHtml(i18n.lang === 'fa' ? achievement.fa : achievement.en);
+      const description = escapeHtml(i18n.lang === 'fa' ? achievement.descriptionFa : achievement.descriptionEn);
       return `<div class="achievement-row ${achievement.unlocked ? 'is-unlocked' : 'is-locked'}">
         <span class="achievement-row__icon">${achievement.unlocked ? '✦' : '◇'}</span>
         <span class="achievement-row__body"><b>${title}</b><small>${description}</small></span>
@@ -884,6 +890,7 @@ export function createApp() {
     event.target.value = '';
     if (!file) return;
     try {
+      if (file.size > MAX_BACKUP_FILE_BYTES) throw new Error('backup too large');
       const backup = JSON.parse(await file.text());
       if (!store.importData(backup)) throw new Error('invalid backup');
       i18n.setLang(store.getSetting('lang', 'fa'));

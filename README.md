@@ -6,7 +6,7 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 
 ## Game
 
-- 60 handcrafted-by-generator levels across five chapters.
+- 60 curated levels across five chapters.
 - Daily seeded puzzle, streak tracking, and a free-play workbench.
 - Undo, redo, hints, move/time tracking, and three-star records.
 - Persian (RTL) and English (LTR), dark and parchment themes.
@@ -21,11 +21,17 @@ Requires Node.js 22 or later.
 ```bash
 npm install
 npm test
+python3 -m pip install --user CairoSVG
+python3 scripts/generate-pwa-icons.py
 npm run build
 python3 -m http.server 8080 --directory dist
 ```
 
 Open `http://localhost:8080`.
+
+## Level data
+
+The 60 authored puzzle layouts live in `src/data/levels.json`. Regenerate the runtime module with `npm run levels:generate`; verify it is in sync with `npm run levels:check`. The generator validates chapter count, unique IDs, endpoints and solution path geometry.
 
 ## Android development
 
@@ -44,7 +50,7 @@ App name: `gereh`
 
 ## Official Android release
 
-GitHub Actions builds a signed release APK when a `v*` tag is pushed or the **Android Release** workflow is run manually. Release signing secrets are required:
+GitHub Actions builds a signed release APK only when a `v*` tag is pushed (or the workflow is manually run against a release tag). Release signing secrets are required:
 
 | Secret | Value |
 | --- | --- |
@@ -67,14 +73,15 @@ The workflow verifies the APK signature, calculates SHA-256, and attaches both f
 ## Project structure
 
 ```text
-src/core/          Puzzle rules, level generation, validation, achievements
+src/core/          Puzzle rules, daily puzzle generation, validation, achievements
 src/render/        Canvas renderer and themes
-src/data/          60 generated levels
+src/data/          Canonical level JSON and generated runtime module
 src/app.js         Screens, game loop, menus and interactions
 src/store.js       Local progress, settings and backup/restore
 src/native.js      Capacitor lifecycle, splash, status bar and haptics
 assets/            App icon
-scripts/           Static build and Android signing configuration
+tools/             Level-data generator and validator
+scripts/           PWA/Android icon generation and Gradle release signing init script
 .github/workflows/ CI and Android release automation
 ```
 

@@ -52,6 +52,30 @@ async function touchDrag(page, from, to) {
   await cdp.detach();
 }
 
+async function touchSequence(page, cells) {
+  const points = await page.evaluate((cells) => {
+    const app = window.__gereh;
+    const rect = document.getElementById('board').getBoundingClientRect();
+    return cells.map((cell) => {
+      const [x, y] = app.renderer.centerOf(cell);
+      return { x: rect.left + x, y: rect.top + y };
+    });
+  }, cells);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [points[0]],
+  });
+  for (const point of points.slice(1)) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [point],
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
 test('mobile touch jump visits every intermediate cell and closes a strand once', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);
@@ -113,7 +137,37 @@ test('mobile fast drag stops at a wall instead of skipping over it', async ({ pa
     toastHidden: document.getElementById('board-toast').hidden,
   }));
   expect(result.moves).toBe(0);
-  expect(result.strand).toEqual([]);
+  expect(result.strand).toEqual([0]);
   expect(result.toastHidden).toBe(false);
+  expect(result.toast).toContain('حفره');
+});
+
+test('mobile touch can resume around a wall without lifting the finger', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.__gereh.startLevel(-1, 'sandbox', {
+      id: 'mobile-wall-resume-test',
+      chapter: 0,
+      name: { fa: 'آزمون ادامه پس از مانع', en: 'Wall resume test' },
+      w: 3,
+      h: 2,
+      colors: 1,
+      walls: [[1, 0]],
+      dots: [[0, 0, 0], [2, 1, 0]],
+      solution: [[[0, 0], [0, 1], [1, 1], [2, 1], [2, 0]]],
+      prefill: {},
+      difficulty: 1,
+    });
+  });
+  await touchSequence(page, [0, 1, 0, 3]);
+  const result = await page.evaluate(() => ({
+    strand: window.__gereh.state.strands[0],
+    moves: window.__gereh.state.moves,
+    pending: window.__gereh.state.pending,
+    toast: document.getElementById('board-toast').textContent,
+  }));
+  expect(result.strand).toEqual([0, 3]);
+  expect(result.moves).toBe(1);
+  expect(result.pending).toBeNull();
   expect(result.toast).toContain('حفره');
 });

@@ -1,9 +1,9 @@
 {
   "name": "gereh-android",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": false,
   "type": "module",
-  "description": "Gereh \u2014 Persian geometric puzzle inspired by traditional tilework",
+  "description": "Gereh — Persian geometric puzzle inspired by traditional tilework",
   "license": "MIT",
   "scripts": {
     "build": "vite build",

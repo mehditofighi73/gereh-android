@@ -1,0 +1,79 @@
+name: Android Release Candidate
+on:
+  push:
+    branches:
+      - "rebuild/v1.1.0-from-stable"
+permissions:
+  contents: read
+jobs:
+  android-release-candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Release signing secrets are not configured. Configure the four repository secrets before building an installable release APK."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.p12
+          GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gereh-release.p12"
+          node scripts/configure-signing.mjs "$RUNNER_TEMP/gereh-release.p12"
+      - name: Generate Android app icons
+        run: |
+          python3 -m pip install --user Pillow CairoSVG
+          python3 scripts/generate-android-icons.py
+      - name: Build signed release APK
+        env:
+          GEREH_KEYSTORE_FILE: ${{ runner.temp }}/gereh-release.p12
+          GEREH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: cd android && ./gradlew assembleRelease
+      - name: Verify APK signature and metadata
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "package: name='app.gereh.puzzle' versionCode='10100' versionName='1.1.0'"
+      - name: Prepare candidate and checksum
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk gereh-1.1.0-android-release-candidate.apk
+          sha256sum gereh-1.1.0-android-release-candidate.apk > gereh-1.1.0-android-release-candidate.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gereh-1.1.0-android-release-candidate
+          path: |
+            gereh-1.1.0-android-release-candidate.apk
+            gereh-1.1.0-android-release-candidate.apk.sha256
+          retention-days: 14

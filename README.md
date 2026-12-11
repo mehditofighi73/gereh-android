@@ -18,57 +18,57 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 
 Requires Node.js 22 or later, Python 3, and the Pillow and CairoSVG Python packages.
 
-\`\`\`bash
+```bash
 npm install
 python3 -m pip install Pillow CairoSVG
 python3 scripts/generate-android-icons.py --pwa-only
 npm test
 npm run build
 python3 -m http.server 8080 --directory dist
-\`\`\`
+```
 
-Open \`http://localhost:8080\`.
+Open `http://localhost:8080`.
 
 ## Level source
 
-The canonical, editable level catalogue is \`src/data/levels.source.json\`. The runtime module \`src/data/levels.js\` is generated from that source:
+The canonical, editable level catalogue is `src/data/levels.source.json`. The runtime module `src/data/levels.js` is generated from that source:
 
-\`\`\`bash
+```bash
 npm run levels:generate
 npm run levels:check
-\`\`\`
+```
 
-The generator compiles the authored catalogue; it does not invent or randomize new level designs. Daily puzzles use the separate runtime generator in \`src/core/generator.js\`.
+The generator compiles the authored catalogue; it does not invent or randomize new level designs. Daily puzzles use the separate runtime generator in `src/core/generator.js`.
 
 ## Android development
 
 Requires Android Studio / Android SDK and JDK 21.
 
-\`\`\`bash
+```bash
 npm run build
 npx cap add android
 npx cap sync android
 python3 scripts/generate-android-icons.py
 npx cap open android
-\`\`\`
+```
 
-Package ID: \`app.gereh.puzzle\`  
-App name: \`gereh\`
+Package ID: `app.gereh.puzzle`  
+App name: `gereh`
 
 ## Official Android release
 
-A signed release APK is built only when a \`v*\` Git tag is pushed. Release signing uses the existing PKCS12 keystore and the repository secrets \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\`. Never commit the keystore or passwords. Keep a secure offline backup: future Android updates must use the same signing identity.
+A signed release APK is built only when a `v*` Git tag is pushed. Release signing uses the existing PKCS12 keystore and the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or passwords. Keep a secure offline backup: future Android updates must use the same signing identity.
 
-The workflow configures the generated Capacitor project through \`scripts/release-signing.init.gradle\`; it does not rewrite generated \`android/app/build.gradle\` text. It verifies the APK signature and publishes a SHA-256 checksum with the GitHub Release.
+The workflow configures the generated Capacitor project through `scripts/release-signing.init.gradle`; it does not rewrite generated `android/app/build.gradle` text. It verifies the APK signature and publishes a SHA-256 checksum with the GitHub Release.
 
-\`\`\`bash
+```bash
 git tag vX.Y.Z
 git push origin vX.Y.Z
-\`\`\`
+```
 
 ## Project structure
 
-\`\`\`text
+```text
 src/core/          Puzzle rules, runtime daily generator, validation, achievements
 src/render/        Canvas renderer and themes
 src/data/          Canonical level JSON and generated runtime catalogue
@@ -80,7 +80,7 @@ public/            PWA manifest, versioned offline shell and generated icons
 scripts/           Android/PWA icon generation and Gradle release signing
 tools/             Reproducible campaign-level catalogue generator
 .github/workflows/ CI and tag-only Android release automation
-\`\`\`
+```
 
 ## License
 

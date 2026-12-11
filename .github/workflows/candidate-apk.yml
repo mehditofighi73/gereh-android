@@ -3,7 +3,7 @@ name: Gereh Android Candidate APK
 on:
   push:
     branches:
-      - "work/gereh-1.1-phase-1"
+      - "work/**"
 
 permissions:
   contents: read

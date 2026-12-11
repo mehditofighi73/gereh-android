@@ -51,6 +51,8 @@ jobs:
         run: python3 scripts/generate-android-icons.py --pwa-only
 
       - run: npm test
+      - name: Ensure Playwright CLI is available
+        run: npm install --no-save --package-lock=false @playwright/test
       - name: Install Chromium for mobile touch regressions
         run: npx playwright install --with-deps chromium
       - name: Run mobile browser regressions

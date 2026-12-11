@@ -42,7 +42,7 @@ jobs:
           import { VERSION } from './src/version.js';
           import { getAndroidVersionMetadata } from './scripts/android-version.mjs';
           const metadata = getAndroidVersionMetadata(VERSION);
-          appendFileSync(process.env.GITHUB_ENV, 'GEREH_VERSION_NAME=' + metadata.versionName + '\\nGEREH_VERSION_CODE=' + metadata.versionCode + '\\n');
+          appendFileSync(process.env.GITHUB_ENV, 'GEREH_VERSION_NAME=' + metadata.versionName + '\nGEREH_VERSION_CODE=' + metadata.versionCode + '\n');
           NODE
       - name: Validate release Gradle init script
         env:

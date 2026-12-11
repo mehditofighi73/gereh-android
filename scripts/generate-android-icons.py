@@ -15,6 +15,8 @@ for size in (192, 512):
 
 # The maskable variant uses a full-bleed background and a centered motif.
 maskable_svg = svg.replace(b'<rect width="512" height="512" rx="112"', b'<rect width="512" height="512"')
+if maskable_svg == svg:
+    raise SystemExit('Could not create the full-bleed maskable icon from assets/icon.svg.')
 maskable_png = cairosvg.svg2png(bytestring=maskable_svg, output_width=512, output_height=512)
 Image.open(BytesIO(maskable_png)).convert('RGBA').save(web_assets / 'icon-512-maskable.png')
 

@@ -9,6 +9,30 @@ permissions:
   contents: read
 
 jobs:
+  patch:
+    name: Generate and validate consolidation patch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Generate patch from the official v1.1.0 baseline
+        run: |
+          BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
+          mkdir -p patch-output
+          git diff --binary "$BASE_COMMIT"...HEAD > patch-output/v1.1.1-consolidation.patch
+          test -s patch-output/v1.1.1-consolidation.patch
+          git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
+          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/patch-output/v1.1.1-consolidation.patch"
+          git worktree remove /tmp/gereh-patch-base
+          sha256sum patch-output/v1.1.1-consolidation.patch > patch-output/v1.1.1-consolidation.patch.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gereh-v1.1.1-consolidation-patch
+          path: patch-output/
+          if-no-files-found: error
+          retention-days: 30
+
   candidate:
     name: Build signed Android candidate
     runs-on: ubuntu-latest

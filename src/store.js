@@ -72,9 +72,11 @@ function normalizeBackup(backup) {
   if (settings.sound !== undefined && typeof settings.sound !== 'boolean') return null;
   if (settings.haptics !== undefined && typeof settings.haptics !== 'boolean') return null;
 
+  const levelEntries = Object.entries(backup.progress.levels);
+  if (levelEntries.length > 60) return null;
   const levels = {};
-  for (const [id, entry] of Object.entries(backup.progress.levels)) {
-    if (!id || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+  for (const [id, entry] of levelEntries) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
     if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;
     if (entry.stars !== undefined && (!Number.isInteger(entry.stars) || entry.stars < 0 || entry.stars > 3)) return null;
@@ -86,12 +88,16 @@ function normalizeBackup(backup) {
     };
   }
 
+  const dailyEntries = Object.entries(backup.progress.daily);
+  if (dailyEntries.length > 3660) return null;
   const daily = {};
-  for (const [date, entry] of Object.entries(backup.progress.daily)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+  for (const [date, entry] of dailyEntries) {
+    const parsedDate = new Date(date + 'T00:00:00.000Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.time != null && (!Number.isFinite(entry.time) || entry.time < 0)) return null;
+    if (entry.moves != null && (!Number.isInteger(entry.moves) || entry.moves < 0)) return null;
     if (entry.adaptiveTier !== undefined && !ADAPTIVE_TIERS.includes(entry.adaptiveTier)) return null;
-    daily[date] = { ...entry };
+    daily[date] = { done: entry.done, time: entry.time ?? null, moves: entry.moves ?? null, ...(entry.adaptiveTier === undefined ? {} : { adaptiveTier: entry.adaptiveTier }) };
   }
 
   const bonus = normalizeBonusProgress(backup.progress.bonus, true);
@@ -101,7 +107,7 @@ function normalizeBackup(backup) {
   if (!adaptiveHistory) return null;
   const progress = { levels, daily, bonus, adaptiveHistory };
   return {
-    settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
+    settings: { lang: settings.lang ?? DEFAULTS.settings.lang, theme: settings.theme ?? DEFAULTS.settings.theme, sound: settings.sound ?? DEFAULTS.settings.sound, haptics: settings.haptics ?? DEFAULTS.settings.haptics, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
     progress,
   };
 }

@@ -1,0 +1,22 @@
+allprojects { project ->
+    project.plugins.withId('com.android.application') {
+        project.afterEvaluate {
+            def env = System.getenv()
+            def required = ['GEREH_KEYSTORE_FILE', 'GEREH_KEYSTORE_PASSWORD', 'GEREH_KEY_ALIAS', 'GEREH_KEY_PASSWORD', 'GEREH_VERSION_NAME', 'GEREH_VERSION_CODE']
+            required.each { key -> if (!env[key]) throw new GradleException("Missing release environment variable: " + key) }
+            def android = project.extensions.getByName('android')
+            def signing = android.signingConfigs.findByName('gerehRelease')
+            if (signing == null) signing = android.signingConfigs.create('gerehRelease')
+            signing.storeFile = new File(env['GEREH_KEYSTORE_FILE'])
+            signing.storeType = 'PKCS12'
+            signing.storePassword = env['GEREH_KEYSTORE_PASSWORD']
+            signing.keyAlias = env['GEREH_KEY_ALIAS']
+            signing.keyPassword = env['GEREH_KEY_PASSWORD']
+            def releaseType = android.buildTypes.findByName('release')
+            if (releaseType == null) throw new GradleException('Android release build type not found.')
+            releaseType.signingConfig = signing
+            android.defaultConfig.versionName = env['GEREH_VERSION_NAME']
+            android.defaultConfig.versionCode = Integer.parseInt(env['GEREH_VERSION_CODE'])
+        }
+    }
+}

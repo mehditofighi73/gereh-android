@@ -88,7 +88,7 @@ function normalizeBackup(backup) {
 
   const daily = {};
   for (const [date, entry] of Object.entries(backup.progress.daily)) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.time != null && (!Number.isFinite(entry.time) || entry.time < 0)) return null;
     if (entry.adaptiveTier !== undefined && !ADAPTIVE_TIERS.includes(entry.adaptiveTier)) return null;
     daily[date] = { ...entry };

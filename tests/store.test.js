@@ -251,3 +251,23 @@ test('backup import rejects malformed adaptive history and unknown daily tiers',
   };
   assert.equal(store.importData(badTier), false);
 });
+
+test('daily date keys with adaptive tiers remain valid in schema-1 backups', () => {
+  const store = createStore(memoryStorage());
+  const valid = {
+    schema: 1,
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: {
+      levels: {},
+      daily: { '2026-12-11': { done: false, adaptiveTier: 'balanced' } },
+    },
+  };
+  assert.equal(store.importData(valid), true);
+  assert.equal(store.dailyResult('2026-12-11').adaptiveTier, 'balanced');
+
+  const invalidDate = {
+    ...valid,
+    progress: { ...valid.progress, daily: { 'not-a-date': { done: false } } },
+  };
+  assert.equal(store.importData(invalidDate), false);
+});

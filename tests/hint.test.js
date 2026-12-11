@@ -29,7 +29,7 @@ test('hint selection skips completed colours and targets an unfinished strand', 
   const hint = selectHintTarget(state, level.solution, 2);
   assert.deepEqual(hint, {
     color: 1,
-    cells: [4, 5],
+    cells: [3, 4],
     drawn: 0,
     incompatible: false,
   });

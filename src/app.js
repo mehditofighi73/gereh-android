@@ -725,7 +725,9 @@ export function createApp() {
     const trigger = event.target.closest('[data-action]');
     if (!trigger) return;
     const action = trigger.dataset.action;
-    if (action === 'profile') {\n      openProfile();\n    } else if (action === 'play') {
+    if (action === 'profile') {
+      openProfile();
+    } else if (action === 'play') {
       startLevel(nextLevelIndex(), 'campaign');
     } else if (action === 'levels') {
       renderLevels();

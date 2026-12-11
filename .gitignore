@@ -7,3 +7,6 @@ android/
 .DS_Store
 *.p12
 *.pfx
+/public/assets/icon-192.png
+/public/assets/icon-512.png
+/public/assets/icon-maskable-512.png

@@ -2,7 +2,7 @@ import { LEVELS, CHAPTERS } from './data/levels.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
 import { createBonusLevel } from './core/bonus.js';
-import { selectHintTarget } from './core/hint.js';
+import { resolveHint } from './core/hint.js';
 import { launchBonusGame } from './core/bonus-launch.js';
 import { getDailyDifficultyProfile } from './core/adaptive.js';
 import { hashString } from './core/rng.js';
@@ -26,7 +26,9 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { triggerHaptic } from './native.js';
+import { triggerHaptic, isNative, shareTextFile } from './native.js';
+import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
+import { actionTrigger } from './ui/action-target.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -246,6 +248,7 @@ export function createApp() {
           dt,
           hint,
           ornament: cosmetics.ornament,
+          symbols: store.getSetting('symbols', true),
         });
         if (hint && performance.now() > hint.until) hint = null;
       }
@@ -524,13 +527,13 @@ export function createApp() {
     if (!state || !level) return;
     const adaptive = store.adaptiveProfile();
     const policy = getDailyDifficultyProfile(adaptive.tier);
-    const best = selectHintTarget(state, level.solution, policy.hintCount);
+    const best = resolveHint(state, level.solution, policy.hintCount);
     if (!best) {
       toastMessage('toast.full');
       return;
     }
-    hint = { cells: best.cells, until: performance.now() + policy.hintDurationMs };
-    toastMessage('toast.hint');
+    hint = { cells: best.cells, kind: best.kind, until: performance.now() + policy.hintDurationMs };
+    toastMessage(best.kind === 'conflict' ? 'toast.hintConflict' : 'toast.hint');
   }
 
   /* ── daily & sandbox ─────────────────────────────── */
@@ -753,6 +756,7 @@ export function createApp() {
     const theme = store.getSetting('theme', 'dark');
     const sound = store.getSetting('sound', true);
     const haptics = store.getSetting('haptics', true);
+    const symbols = store.getSetting('symbols', true);
     openModal(`
       <h3>${t('settings.title')}</h3>
       <div class="settings-row">
@@ -781,6 +785,13 @@ export function createApp() {
         <div class="segmented" data-seg="haptics">
           <button data-val="on" class="${haptics ? 'is-active' : ''}">${t('settings.on')}</button>
           <button data-val="off" class="${haptics ? '' : 'is-active'}">${t('settings.off')}</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span>${t('settings.symbols')}</span>
+        <div class="segmented" data-seg="symbols">
+          <button data-val="on" class="${symbols ? 'is-active' : ''}">${t('settings.on')}</button>
+          <button data-val="off" class="${symbols ? '' : 'is-active'}">${t('settings.off')}</button>
         </div>
       </div>
       <div class="settings-row settings-row--backup">
@@ -825,21 +836,25 @@ export function createApp() {
             updateSoundIcon();
           } else if (kind === 'haptics') {
             store.setSetting('haptics', value === 'on');
+          } else if (kind === 'symbols') {
+            store.setSetting('symbols', value === 'on');
           }
         });
       });
     });
 
-    modalBody.querySelector('[data-act="export-backup"]').addEventListener('click', () => {
-      const backup = store.exportData();
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `gereh-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-      toastMessage('toast.backupExported');
+    modalBody.querySelector('[data-act="export-backup"]').addEventListener('click', async () => {
+      try {
+        await exportBackupFile(store.exportData(), {
+          native: isNative(),
+          shareFile: shareTextFile,
+          download: downloadTextFile,
+        });
+        toastMessage('toast.backupExported');
+      } catch (error) {
+        // Dismissing the share sheet is not a failure.
+        if (!isShareCancelled(error)) toastMessage('toast.backupFailed');
+      }
     });
     modalBody.querySelector('[data-act="import-backup"]').addEventListener('click', () => {
       el('backup-file').click();
@@ -919,7 +934,7 @@ export function createApp() {
   el('btn-settings').addEventListener('click', openSettings);
 
   document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-action]');
+    const trigger = actionTrigger(event);
     if (!trigger) return;
     const action = trigger.dataset.action;
     if (action === 'profile') {

@@ -1,6 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Share } from '@capacitor/share';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
@@ -15,6 +17,17 @@ export async function triggerHaptic(kind = 'light') {
   } catch {
     // Haptics are optional; gameplay must never depend on them.
   }
+}
+
+/** Write a text file to the app cache and hand it to the system share sheet. */
+export async function shareTextFile(name, text) {
+  const { uri } = await Filesystem.writeFile({
+    path: name,
+    data: text,
+    directory: Directory.Cache,
+    encoding: Encoding.UTF8,
+  });
+  await Share.share({ title: name, dialogTitle: name, url: uri });
 }
 
 export async function initializeNative(app) {

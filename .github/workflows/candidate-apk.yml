@@ -20,15 +20,15 @@ jobs:
         run: |
           BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
           mkdir -p patch-output
-          git diff --binary "$BASE_COMMIT"...HEAD > patch-output/v1.1.1-consolidation.patch
-          test -s patch-output/v1.1.1-consolidation.patch
+          git diff --binary "$BASE_COMMIT"...HEAD > patch-output/v1.1.2-consolidation.patch
+          test -s patch-output/v1.1.2-consolidation.patch
           git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
-          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/patch-output/v1.1.1-consolidation.patch"
+          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/patch-output/v1.1.2-consolidation.patch"
           git worktree remove /tmp/gereh-patch-base
-          sha256sum patch-output/v1.1.1-consolidation.patch > patch-output/v1.1.1-consolidation.patch.sha256
+          sha256sum patch-output/v1.1.2-consolidation.patch > patch-output/v1.1.2-consolidation.patch.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: gereh-v1.1.1-consolidation-patch
+          name: gereh-v1.1.2-consolidation-patch
           path: patch-output/
           if-no-files-found: error
           retention-days: 30
@@ -136,24 +136,24 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 1 | tee /tmp/gereh-badging.txt
-          grep -q "package: name='app.gereh.puzzle' versionCode='10101' versionName='1.1.1'" /tmp/gereh-badging.txt
+          grep -q "package: name='app.gereh.puzzle' versionCode='10102' versionName='1.1.2'" /tmp/gereh-badging.txt
 
       - name: Prepare candidate and checksum
         run: |
           mkdir -p candidate
-          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.1-android-candidate.apk
-          sha256sum candidate/gereh-v1.1.1-android-candidate.apk > candidate/gereh-v1.1.1-android-candidate.apk.sha256
+          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.2-android-candidate.apk
+          sha256sum candidate/gereh-v1.1.2-android-candidate.apk > candidate/gereh-v1.1.2-android-candidate.apk.sha256
           BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
-          git diff --binary "$BASE_COMMIT"...HEAD > candidate/v1.1.1-consolidation.patch
-          test -s candidate/v1.1.1-consolidation.patch
+          git diff --binary "$BASE_COMMIT"...HEAD > candidate/v1.1.2-consolidation.patch
+          test -s candidate/v1.1.2-consolidation.patch
           git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
-          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/candidate/v1.1.1-consolidation.patch"
+          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/candidate/v1.1.2-consolidation.patch"
           git worktree remove /tmp/gereh-patch-base
-          sha256sum candidate/v1.1.1-consolidation.patch > candidate/v1.1.1-consolidation.patch.sha256
+          sha256sum candidate/v1.1.2-consolidation.patch > candidate/v1.1.2-consolidation.patch.sha256
           {
             echo "Patch base: $BASE_COMMIT"
             echo "Patch target: $GITHUB_SHA"
-            echo "Patch: v1.1.1-consolidation.patch"
+            echo "Patch: v1.1.2-consolidation.patch"
             echo "Version: $GEREH_VERSION_NAME"
             echo "Version code: $GEREH_VERSION_CODE"
             echo "Package: app.gereh.puzzle"
@@ -164,7 +164,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gereh-v1.1.1-android-candidate
+          name: gereh-v1.1.2-android-candidate
           path: candidate/
           if-no-files-found: error
           retention-days: 30

@@ -47,3 +47,59 @@ test('hint selection highlights the full incompatible strand before suggesting a
     incompatible: true,
   });
 });
+
+import { resolveHint } from '../src/core/hint.js';
+
+function snakeLevel() {
+  const level = normalizeLevel({
+    id: 'hint-snake',
+    w: 3,
+    h: 3,
+    colors: 1,
+    walls: [],
+    dots: [[0, 0, 0], [2, 2, 0]],
+    solution: [[[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1], [0, 2], [1, 2], [2, 2]]],
+    prefill: {},
+  });
+  return { level, state: createState(level) };
+}
+
+test('resolveHint follows the authored solution while the drawn line agrees with it', () => {
+  const { level, state } = snakeLevel();
+  state.strands[0] = [0, 1];
+  rebuildOccupancy(state);
+  assert.deepEqual(resolveHint(state, level.solution, 2), { kind: 'next', color: 0, cells: [2, 5] });
+});
+
+test('resolveHint accepts a valid alternative route instead of calling it a mistake', () => {
+  const { level, state } = snakeLevel();
+  state.strands[0] = [0, 3, 6]; // different from the authored row-by-row route, but still solvable
+  rebuildOccupancy(state);
+  const hint = resolveHint(state, level.solution, 1);
+  assert.equal(hint.kind, 'next');
+  assert.deepEqual(hint.cells, [7]);
+});
+
+test('resolveHint also works from the other end of a strand', () => {
+  const { level, state } = snakeLevel();
+  state.strands[0] = [8, 7]; // drawn from the far dot
+  rebuildOccupancy(state);
+  const hint = resolveHint(state, level.solution, 1);
+  assert.equal(hint.kind, 'next');
+  assert.deepEqual(hint.cells, [6]);
+});
+
+test('resolveHint outlines the strand that blocks the solution', () => {
+  const { level, state } = hintState();
+  state.strands[0] = [0, 1, 4]; // walks into the lower row and cannot reach its second dot
+  rebuildOccupancy(state);
+  assert.deepEqual(resolveHint(state, level.solution, 1), { kind: 'conflict', color: 0, cells: [0, 1, 4] });
+});
+
+test('resolveHint has nothing to suggest on a solved board', () => {
+  const { level, state } = hintState();
+  state.strands[0] = [0, 1, 2];
+  state.strands[1] = [3, 4, 5];
+  rebuildOccupancy(state);
+  assert.equal(resolveHint(state, level.solution, 1), null);
+});

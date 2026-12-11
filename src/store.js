@@ -5,7 +5,7 @@ import { ADAPTIVE_TIERS, getAdaptiveProfile, normalizeAdaptiveHistory } from './
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
-  settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
+  settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, symbols: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
   progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [] },
 };
 
@@ -71,6 +71,7 @@ function normalizeBackup(backup) {
   if (settings.theme !== undefined && !['dark', 'light'].includes(settings.theme)) return null;
   if (settings.sound !== undefined && typeof settings.sound !== 'boolean') return null;
   if (settings.haptics !== undefined && typeof settings.haptics !== 'boolean') return null;
+  if (settings.symbols !== undefined && typeof settings.symbols !== 'boolean') return null;
 
   const levels = {};
   for (const [id, entry] of Object.entries(backup.progress.levels)) {
@@ -111,6 +112,7 @@ function normalizeBackup(backup) {
       theme: settings.theme ?? DEFAULTS.settings.theme,
       sound: settings.sound ?? DEFAULTS.settings.sound,
       haptics: settings.haptics ?? DEFAULTS.settings.haptics,
+      symbols: settings.symbols ?? DEFAULTS.settings.symbols,
       cosmetics: normalizeCosmetics(settings.cosmetics, progress),
     },
     progress,

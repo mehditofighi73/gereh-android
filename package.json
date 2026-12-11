@@ -1,6 +1,6 @@
 {
   "name": "gereh-android",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": false,
   "type": "module",
   "description": "Gereh — Persian geometric puzzle inspired by traditional tilework",
@@ -10,6 +10,7 @@
     "test": "node --test tests/*.test.js",
     "levels:generate": "node tools/gen-levels.mjs",
     "levels:check": "node tools/gen-levels.mjs --check",
+    "levels:uniqueness": "node tools/check-uniqueness.mjs",
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android"
@@ -18,7 +19,9 @@
     "@capacitor/android": "^8.0.0",
     "@capacitor/app": "^8.0.0",
     "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.0",
+    "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.0",
     "@capacitor/status-bar": "^8.0.0",
     "@fontsource/vazirmatn": "^5.2.6"

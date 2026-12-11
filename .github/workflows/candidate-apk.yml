@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Validate release signing secrets
         env:
@@ -117,7 +119,17 @@ jobs:
           mkdir -p candidate
           cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.0-android-candidate.apk
           sha256sum candidate/gereh-v1.1.0-android-candidate.apk > candidate/gereh-v1.1.0-android-candidate.apk.sha256
+          BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
+          git diff --binary "$BASE_COMMIT"...HEAD > candidate/v1.1.1-consolidation.patch
+          test -s candidate/v1.1.1-consolidation.patch
+          git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
+          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/candidate/v1.1.1-consolidation.patch"
+          git worktree remove /tmp/gereh-patch-base
+          sha256sum candidate/v1.1.1-consolidation.patch > candidate/v1.1.1-consolidation.patch.sha256
           {
+            echo "Patch base: $BASE_COMMIT"
+            echo "Patch target: $GITHUB_SHA"
+            echo "Patch: v1.1.1-consolidation.patch"
             echo "Version: 1.1.0"
             echo "Version code: 10100"
             echo "Package: app.gereh.puzzle"

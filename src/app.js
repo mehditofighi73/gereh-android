@@ -19,6 +19,7 @@ import { checkSolved } from './core/validate.js';
 import { createRenderer } from './render/renderer.js';
 import { getActiveTheme } from './render/theme.js';
 import { createI18n } from './i18n.js';
+import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';

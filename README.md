@@ -6,7 +6,7 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 
 ## Game
 
-- 60 handcrafted-by-generator levels across five chapters.
+- 60 curated levels across five chapters.
 - Daily seeded puzzle, streak tracking, and a free-play workbench.
 - Undo, redo, hints, move/time tracking, and three-star records.
 - Persian (RTL) and English (LTR), dark and parchment themes.
@@ -71,13 +71,14 @@ The workflow verifies the APK signature, calculates SHA-256, and attaches both f
 ## Project structure
 
 ```text
-src/core/          Puzzle rules, level generation, validation, achievements
+src/core/          Puzzle rules, daily puzzle generation, validation, achievements
 src/render/        Canvas renderer and themes
-src/data/          60 authored levels
+src/data/          Canonical level JSON and generated runtime module
 src/app.js         Screens, game loop, menus and interactions
 src/store.js       Local progress, settings and backup/restore
 src/native.js      Capacitor lifecycle, splash, status bar and haptics
 assets/            App icon
+tools/             Level-data generator and validator
 scripts/           PWA/Android icon generation and Gradle release signing init script
 .github/workflows/ CI and Android release automation
 ```

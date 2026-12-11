@@ -127,14 +127,18 @@ export function createStore(storage = globalThis.localStorage) {
       const progress = {
         levels: (parsed.progress && parsed.progress.levels) || {},
         daily: (parsed.progress && parsed.progress.daily) || {},
-        bonus: normalizeBonusProgress(parsed.progress?.bonus),
-        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress?.adaptiveHistory),
+        bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
+        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
       };
+      if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
+        progress.bonus = normalizeBonusProgress(undefined);
+      }
+      const settings = isRecord(parsed.settings) ? parsed.settings : {};
       data = {
-        settings: { ...DEFAULTS.settings, ...(parsed.settings || {}), cosmetics: normalizeCosmetics(parsed.settings?.cosmetics, progress) },
+        settings: { ...DEFAULTS.settings, ...settings, cosmetics: normalizeCosmetics(settings.cosmetics, progress) },
         progress,
       };
-      migrated = true;
+      migrated = !storage?.getItem(KEY);
     }
   } catch {
     data = clone(DEFAULTS);
@@ -144,57 +148,58 @@ export function createStore(storage = globalThis.localStorage) {
     try {
       storage?.setItem(KEY, JSON.stringify(data));
     } catch {
-      // Storage can be full or unavailable; the current session still works.
+      // Storage can be unavailable in private browsing; gameplay remains available.
     }
   }
 
-  return {
-    getSetting(name, fallback) { return data.settings[name] ?? fallback; },
-    setSetting(name, value) {
-      if (!(name in DEFAULTS.settings)) return;
-      if (name === 'lang' && !['fa', 'en'].includes(value)) return;
-      if (name === 'theme' && !['dark', 'light'].includes(value)) return;
-      if (name === 'sound' && typeof value !== 'boolean') return;
-      if (name === 'haptics' && typeof value !== 'boolean') return;
-      data.settings[name] = value;
-      save();
-    },
-    getCosmetics() { return { ...data.settings.cosmetics }; },
-    playerProfile() { return getPlayerProfile(data.progress); },
-    totals(totalLevels) {
-      const entries = Object.values(data.progress.levels).filter((entry) => entry?.done);
-      return {
-        done: entries.length,
-        total: totalLevels,
-        stars: entries.reduce((sum, entry) => sum + (entry.stars || 0), 0),
-      };
-    },
-    achievementSummary() { return getAchievementSummary(data.progress, 60); },
-    dailyStreak(now) { return getDailyStreak(data.progress.daily, now); },
-    exportData() {
-      return { schema: 1, exportedAt: new Date().toISOString(), ...clone(data) };
-    },
-    importData(backup) {
-      const normalized = normalizeBackup(backup);
-      if (!normalized) return false;
-      data = normalized;
+  if (migrated) save();
+
+  function setCosmetic(slot, id) {
+    if (!Object.prototype.hasOwnProperty.call(COSMETIC_TYPES, slot)) return false;
+    if (id === null && (slot === 'ornament' || slot === 'badge')) {
+      data.settings.cosmetics[slot] = null;
       save();
       return true;
-    },
-    reset() {
-      data = clone(DEFAULTS);
+    }
+    if (slot === 'avatar' && id === 'default') {
+      data.settings.cosmetics.avatar = 'default';
       save();
+      return true;
+    }
+    const reward = REWARDS.find((item) => item.id === id && item.type === COSMETIC_TYPES[slot]);
+    if (!reward || reward.xp > getPlayerProfile(data.progress).xp) return false;
+    data.settings.cosmetics[slot] = id;
+    save();
+    return true;
+  }
+
+  return {
+    getSetting(key, fallback) { return data.settings[key] ?? fallback; },
+    setSetting(key, value) { data.settings[key] = value; save(); },
+    getCosmetics() { return { ...data.settings.cosmetics }; },
+    setCosmetic(slot, id) { return setCosmetic(slot, id); },
+    equipReward(id) {
+      const reward = REWARDS.find((item) => item.id === id);
+      return reward ? setCosmetic(reward.type, reward.id) : false;
     },
-    isLevelDone(id) { return Boolean(data.progress.levels[id]?.done); },
+    clearCosmetic(slot) { return setCosmetic(slot, null); },
     levelResult(id) { return data.progress.levels[id] || null; },
+    isLevelDone(id) { return Boolean(data.progress.levels[id]?.done); },
     recordLevel(id, result) {
-      const prev = data.progress.levels[id];
-      const firstCompletion = !prev?.done;
-      const bestTime = prev?.bestTime == null ? result.time : Math.min(prev.bestTime, result.time);
-      const bestMoves = prev?.bestMoves == null ? result.moves : Math.min(prev.bestMoves, result.moves);
-      const stars = Math.max(prev?.stars || 0, result.stars || 0);
-      data.progress.levels[id] = { done: true, bestTime, bestMoves, stars };
-      if (firstCompletion && Number.isFinite(result.par) && Number.isFinite(result.difficulty)) {
+      const prev = data.progress.levels[id] || { done: false, bestTime: null, bestMoves: null, stars: 0 };
+      const firstCompletion = !prev.done;
+      const next = {
+        done: true,
+        bestTime: prev.bestTime == null ? result.time : Math.min(prev.bestTime, result.time),
+        bestMoves: prev.bestMoves == null ? result.moves : Math.min(prev.bestMoves, result.moves),
+        stars: Math.max(prev.stars || 0, result.stars),
+      };
+      data.progress.levels[id] = next;
+      if (
+        firstCompletion
+        && Number.isInteger(result.par) && result.par > 0
+        && Number.isInteger(result.difficulty) && result.difficulty >= 1 && result.difficulty <= 5
+      ) {
         data.progress.adaptiveHistory = normalizeAdaptiveHistory([
           ...data.progress.adaptiveHistory,
           {
@@ -208,24 +213,34 @@ export function createStore(storage = globalThis.localStorage) {
         ]);
       }
       save();
-      return { newBest: bestTime === result.time, firstCompletion };
-    },
-    recordBonus(result) {
-      const previous = data.progress.bonus;
-      const unlocked = getExperience(data.progress) >= BONUS_UNLOCK_XP;
-      if (!unlocked) return { unlocked: false, firstCompletion: false, newBest: false };
-      const firstCompletion = !previous.done;
-      const record = {
-        done: true,
-        bestTime: previous.bestTime == null ? result.time : Math.min(previous.bestTime, result.time),
-        bestMoves: previous.bestMoves == null ? result.moves : Math.min(previous.bestMoves, result.moves),
-        stars: Math.max(previous.stars || 0, result.stars || 0),
+      return {
+        record: next,
+        newBest: prev.bestTime == null || result.time < prev.bestTime,
+        firstCompletion,
       };
-      data.progress.bonus = record;
-      save();
-      return { unlocked: true, firstCompletion, newBest: record.bestTime === result.time, record: { ...record } };
     },
     bonusResult() { return { ...data.progress.bonus }; },
+    isBonusDone() { return Boolean(data.progress.bonus.done); },
+    recordBonus(result) {
+      const prev = data.progress.bonus;
+      if (!prev.done && getExperience(data.progress) < BONUS_UNLOCK_XP) {
+        return { record: { ...prev }, newBest: false, unlocked: false, firstCompletion: false };
+      }
+      const next = {
+        done: true,
+        bestTime: prev.bestTime == null ? result.time : Math.min(prev.bestTime, result.time),
+        bestMoves: prev.bestMoves == null ? result.moves : Math.min(prev.bestMoves, result.moves),
+        stars: Math.max(prev.stars || 0, result.stars),
+      };
+      data.progress.bonus = next;
+      save();
+      return {
+        record: { ...next },
+        newBest: prev.bestTime == null || result.time < prev.bestTime,
+        unlocked: true,
+        firstCompletion: !prev.done,
+      };
+    },
     adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },
     adaptiveProfile() { return getAdaptiveProfile(data.progress.adaptiveHistory); },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
@@ -244,5 +259,27 @@ export function createStore(storage = globalThis.localStorage) {
         : { ...(prev || {}), ...result, done: true };
       save();
     },
+    dailyStreak(now = new Date()) { return getDailyStreak(data.progress.daily, now); },
+    achievementSummary(now = new Date()) { return getAchievementSummary(data.progress, now); },
+    playerProfile() { return getPlayerProfile(data.progress); },
+    exportData() {
+      return { schema: 1, exportedAt: new Date().toISOString(), ...clone(data) };
+    },
+    importData(backup) {
+      const normalized = normalizeBackup(backup);
+      if (!normalized) return false;
+      data = normalized;
+      save();
+      return true;
+    },
+    totals(totalLevels) {
+      const entries = Object.values(data.progress.levels).filter((entry) => entry?.done);
+      return {
+        done: entries.length,
+        total: totalLevels,
+        stars: entries.reduce((sum, entry) => sum + (entry.stars || 0), 0),
+      };
+    },
+    reset() { data = clone(DEFAULTS); save(); },
   };
 }

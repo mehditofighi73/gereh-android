@@ -8,9 +8,9 @@ test('PWA shell uses a versioned cache, precaches icons and refreshes documents 
   const sw = await read('public/sw.js');
   assert.match(sw, /const VERSION = '__GEREH_VERSION__'/);
   assert.match(sw, /VERSION\.startsWith\('__'\)/);
-  assert.doesNotMatch(sw, /gereh-shell-v\\d+\\.\\d+\\.\\d+/);
+  assert.doesNotMatch(sw, /gereh-shell-v\d+\.\d+\.\d+/);
   const vite = await read('vite.config.js');
-  assert.match(vite, /\\{ VERSION \\} from '\.\\/src\\/version\\.js'/);
+  assert.match(vite, /\{ VERSION \} from '\.\/src\/version\.js'/);
   assert.match(vite, /replaceAll\('__GEREH_VERSION__', VERSION\)/);
   assert.match(sw, /request\.mode === 'navigate'/);
   assert.match(sw, /const response = await fetch\(request\)/);

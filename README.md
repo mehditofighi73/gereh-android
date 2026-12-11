@@ -81,7 +81,6 @@ src/store.js       Local progress, settings and backup/restore
 src/native.js      Capacitor lifecycle, splash, status bar and haptics
 assets/            App icon
 tools/             Level-data generator and validator
-tools/             Level-data generator and validator
 scripts/           PWA/Android icon generation and Gradle release signing init script
 .github/workflows/ CI and Android release automation
 ```

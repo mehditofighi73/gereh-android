@@ -19,6 +19,13 @@ test('PWA shell uses a versioned cache, precaches icons and refreshes documents 
   assert.match(sw, /caches\.delete\(key\)/);
 });
 
+test('Node runtime is pinned and Playwright is a declared development dependency', async () => {
+  const pkg = JSON.parse(await read('package.json'));
+  assert.equal(pkg.engines.node, '>=22 <23');
+  assert.equal(pkg.devDependencies['@playwright/test'], '^1.65.2');
+  assert.equal((await read('.nvmrc')).trim(), '22');
+});
+
 test('native Capacitor builds unregister old service workers and keep the debug hook development-only', async () => {
   const main = await read('src/main.js');
   assert.match(main, /if \(import\.meta\.env\.DEV\)\s*\{\s*window\.__gereh = app;/);

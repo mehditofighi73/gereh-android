@@ -15,7 +15,7 @@ import {
 } from './core/state.js';
 import { checkSolved } from './core/validate.js';
 import { createRenderer } from './render/renderer.js';
-import { THEMES } from './render/theme.js';
+import { getActiveTheme } from './render/theme.js';
 import { createI18n } from './i18n.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
@@ -241,10 +241,7 @@ export function createApp() {
   }
 
   function activeRendererTheme() {
-    const baseTheme = store.getSetting('theme', 'dark');
-    const cosmetics = store.getCosmetics();
-    if (baseTheme === 'dark' && cosmetics.theme === 'theme-midnight') return THEMES.midnight;
-    return THEMES[baseTheme] || THEMES.dark;
+    return getActiveTheme(store.getSetting('theme', 'dark'), store.getCosmetics().theme);
   }
 
   function resizeBoard() {
@@ -844,10 +841,11 @@ export function createApp() {
     const theme = store.getSetting('theme', 'dark');
     const cosmetics = store.getCosmetics();
     const midnight = theme === 'dark' && cosmetics.theme === 'theme-midnight';
+    const lapis = theme === 'dark' && cosmetics.theme === 'theme-lapis';
     document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.skin = midnight ? 'midnight' : 'default';
+    document.documentElement.dataset.skin = midnight ? 'midnight' : lapis ? 'lapis' : 'default';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', midnight ? '#050914' : theme === 'dark' ? '#0b1120' : '#f3ead9');
+    if (meta) meta.setAttribute('content', midnight ? '#050914' : lapis ? '#08172b' : theme === 'dark' ? '#0b1120' : '#f3ead9');
     el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';
   }
 

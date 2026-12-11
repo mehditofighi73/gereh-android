@@ -889,3 +889,20 @@ button {
 .adaptive-card > small { display: block; margin-top: 8px; color: var(--ink-faint); font-size: .7rem; line-height: 1.6; }
 .adaptive-progress { height: 6px; margin-top: 9px; border-radius: 99px; overflow: hidden; background: var(--panel-strong); }
 .adaptive-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+[data-skin='lapis'] {
+  --ink: #e8f3ff;
+  --ink-soft: rgba(210, 230, 255, .62);
+  --ink-faint: rgba(185, 215, 250, .42);
+  --bg: #08172b;
+  --bg-2: #102b4b;
+  --panel: rgba(105, 175, 245, .055);
+  --panel-strong: rgba(105, 175, 245, .11);
+  --line: rgba(105, 175, 245, .18);
+  --line-strong: rgba(105, 175, 245, .30);
+  --gold: #70b7ff;
+  --gold-soft: rgba(70, 150, 255, .20);
+  --accent: #60cdbd;
+  --shadow: 0 18px 44px rgba(0, 0, 0, .58);
+  --board-tile: rgba(80, 150, 230, .055);
+}

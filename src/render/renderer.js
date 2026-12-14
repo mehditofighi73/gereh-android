@@ -142,8 +142,9 @@ export function createRenderer(canvas) {
   }
 
   function drawBoardOrnament(ornament) {
-    if (ornament !== 'ornament-gold' && ornament !== 'ornament-turquoise') return;
-    const tint = ornament === 'ornament-gold' ? '#e0b65a' : '#2fb8a6';
+    const tints = { 'ornament-gold': '#e0b65a', 'ornament-turquoise': '#2fb8a6' };
+    const isPrismatic = ornament === 'ornament-prismatic';
+    if (!tints[ornament] && !isPrismatic) return;
     const pad = layout.cell * 0.12;
     const x0 = layout.ox - pad * 0.35;
     const y0 = layout.oy - pad * 0.35;
@@ -153,8 +154,17 @@ export function createRenderer(canvas) {
 
     ctx.save();
     ctx.globalAlpha = 0.88;
-    ctx.strokeStyle = tint;
-    ctx.fillStyle = tint;
+    if (isPrismatic) {
+      const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
+      gradient.addColorStop(0, '#9b5de5');
+      gradient.addColorStop(0.5, '#f15bb5');
+      gradient.addColorStop(1, '#00b4d8');
+      ctx.strokeStyle = gradient;
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.strokeStyle = tints[ornament];
+      ctx.fillStyle = tints[ornament];
+    }
     ctx.lineWidth = Math.max(1.2, layout.cell * 0.018);
     for (const [x, y] of corners) {
       starPath(ctx, x, y, layout.cell * 0.095);

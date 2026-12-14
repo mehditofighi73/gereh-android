@@ -10,8 +10,8 @@ const outputPath = new URL('../src/data/levels.js', import.meta.url);
 const source = JSON.parse(await readFile(sourcePath, 'utf8'));
 const configs = [
   { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 2, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
-  { chapter: 9, w: 9, h: 9, colors: 8, walls: 12, checkpoints: 3, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
-  { chapter: 10, w: 10, h: 10, colors: 9, walls: 16, checkpoints: 4, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
+  { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 4, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
+  { chapter: 10, w: 10, h: 10, colors: 9, walls: 18, checkpoints: 5, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
 ];
 const fingerprint = (level) => JSON.stringify({
   w: level.w, h: level.h, walls: level.walls, dots: level.dots, solution: level.solution,
@@ -35,8 +35,8 @@ for (const config of configs) {
   for (let number = 1; number <= 18; number++) {
     let accepted = null;
     let acceptedStats = null;
-    for (let attempt = 0; attempt < 40 && !accepted; attempt++) {
-      const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 20));
+    for (let attempt = 0; attempt < 60 && !accepted; attempt++) {
+      const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 30));
       const raw = generateLevel({
         w: config.w,
         h: config.h,
@@ -67,7 +67,7 @@ for (const config of configs) {
       const key = fingerprint(level);
       if (seen.has(key)) continue;
       const state = createState(normalizeLevel(level));
-      const result = searchCompletions(state, { limit: 2, nodeCap: 1_500_000 });
+      const result = searchCompletions(state, { limit: 2, nodeCap: 3_000_000 });
       if (result.solutions.length !== 1 || !result.exhausted) continue;
       const turns = turnCount(level);
       const minPath = Math.min(...level.solution.map((path) => path.length));
@@ -77,7 +77,7 @@ for (const config of configs) {
       seen.add(key);
     }
     if (!accepted) {
-      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 40 attempts.');
+      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 60 attempts.');
     }
     generated.push(accepted);
     quality.push({ id: accepted.id, ...acceptedStats });

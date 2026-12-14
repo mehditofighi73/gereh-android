@@ -1,6 +1,7 @@
 name: Gereh Android Candidate APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - "work/**"

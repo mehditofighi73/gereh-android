@@ -11,7 +11,7 @@ const source = JSON.parse(await readFile(sourcePath, 'utf8'));
 const configs = [
   { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 2, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
   { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 4, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
-  { chapter: 10, w: 10, h: 10, colors: 8, walls: 24, checkpoints: 5, prefill: [0], labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
+  { chapter: 10, w: 10, h: 10, colors: 8, walls: 18, checkpoints: 5, prefill: [0], budgetMs: 250, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
 ];
 const fingerprint = (level) => JSON.stringify({
   w: level.w, h: level.h, walls: level.walls, dots: level.dots, solution: level.solution,
@@ -47,7 +47,7 @@ for (const config of configs) {
         checkpointsPerColor,
         prefill: config.prefill || [],
         seed: 20261214 + config.chapter * 100000 + number * 1000 + attempt,
-        budgetMs: 120,
+        budgetMs: config.budgetMs || 120,
       });
       if (!raw) { diagnostics.noPath++; continue; }
       if (raw.walls.length < config.walls - 2) { diagnostics.lowWalls++; continue; }

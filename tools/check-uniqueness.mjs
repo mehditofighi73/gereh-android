@@ -3,7 +3,7 @@
 import { LEVELS } from '../src/data/levels.js';
 import { normalizeLevel } from '../src/core/level.js';
 import { createState } from '../src/core/state.js';
-import { countCompletions } from '../src/core/solver.js';
+import { searchCompletions } from '../src/core/solver.js';
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
@@ -22,7 +22,8 @@ const levels = LEVELS.filter((level) => !selected || selected.has(level.chapter)
 
 for (const def of levels) {
   const state = createState(normalizeLevel(def));
-  const { count, exhausted, nodes } = countCompletions(state, LIMIT, nodeCap);
+  const { solutions, exhausted, nodes } = searchCompletions(state, { limit: LIMIT, nodeCap });
+  const count = solutions.length;
   const row = byChapter.get(def.chapter) ?? { unique: 0, multiple: 0, unsolved: 0, unproven: 0, total: 0, nodes: 0 };
   row.total++;
   row.nodes += nodes;

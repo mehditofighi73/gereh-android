@@ -35,6 +35,7 @@ for (const config of configs) {
   for (let number = 1; number <= 18; number++) {
     let accepted = null;
     let acceptedStats = null;
+    const diagnostics = { noPath: 0, lowWalls: 0, duplicate: 0, multiple: 0, unproven: 0, unsolved: 0, lowTurns: 0, shortPath: 0 };
     for (let attempt = 0; attempt < 120 && !accepted; attempt++) {
       const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 60));
       const raw = generateLevel({
@@ -48,7 +49,8 @@ for (const config of configs) {
         seed: 20261214 + config.chapter * 100000 + number * 1000 + attempt,
         budgetMs: 120,
       });
-      if (!raw || raw.walls.length < config.walls - 2) continue;
+      if (!raw) { diagnostics.noPath++; continue; }
+      if (raw.walls.length < config.walls - 2) { diagnostics.lowWalls++; continue; }
       const level = {
         id: 'c' + config.chapter + '-' + String(number).padStart(2, '0'),
         chapter: config.chapter,
@@ -66,19 +68,25 @@ for (const config of configs) {
         difficulty: 5,
       };
       const key = fingerprint(level);
-      if (seen.has(key)) continue;
+      if (seen.has(key)) { diagnostics.duplicate++; continue; }
       const state = createState(normalizeLevel(level));
       const result = searchCompletions(state, { limit: 2, nodeCap: 5_000_000 });
-      if (result.solutions.length !== 1 || !result.exhausted) continue;
+      if (result.solutions.length !== 1 || !result.exhausted) {
+        if (result.solutions.length > 1) diagnostics.multiple++;
+        else if (!result.exhausted) diagnostics.unproven++;
+        else diagnostics.unsolved++;
+        continue;
+      }
       const turns = turnCount(level);
       const minPath = Math.min(...level.solution.map((path) => path.length));
-      if (turns < config.w * 2 || minPath < config.checkpoints + 2) continue;
+      if (turns < config.w * 2) { diagnostics.lowTurns++; continue; }
+      if (minPath < config.checkpoints + 2) { diagnostics.shortPath++; continue; }
       accepted = level;
       acceptedStats = { attempts: attempt + 1, walls: level.walls.length, dots: level.dots.length, turns, nodes: result.nodes };
       seen.add(key);
     }
     if (!accepted) {
-      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 120 attempts.');
+      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 120 attempts: ' + JSON.stringify(diagnostics));
     }
     generated.push(accepted);
     quality.push({ id: accepted.id, ...acceptedStats });

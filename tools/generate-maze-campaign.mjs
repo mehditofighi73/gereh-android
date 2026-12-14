@@ -11,7 +11,7 @@ const source = JSON.parse(await readFile(sourcePath, 'utf8'));
 const configs = [
   { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 2, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
   { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 4, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
-  { chapter: 10, w: 10, h: 10, colors: 9, walls: 18, checkpoints: 5, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
+  { chapter: 10, w: 10, h: 10, colors: 8, walls: 20, checkpoints: 5, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
 ];
 const fingerprint = (level) => JSON.stringify({
   w: level.w, h: level.h, walls: level.walls, dots: level.dots, solution: level.solution,
@@ -96,8 +96,8 @@ const descriptions = {
     en: 'Nine-by-nine and eight colours: three checkpoints per strand, narrow corridors, and one proven solution.',
   },
   10: {
-    fa: 'آزمون نهایی ده‌در‌ده با نه‌رنگ، چهار گرهٔ میانی و دیوارهای متراکم؛ تنها یک راه‌حل کامل وجود دارد.',
-    en: 'The final ten-by-ten trial with nine colours, four checkpoints, dense walls, and exactly one complete solution.',
+    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ، پنج گرهٔ میانی و دیوارهای متراکم؛ تنها یک راه‌حل کامل وجود دارد.',
+    en: 'The final ten-by-ten trial with eight colours, dense walls, five checkpoints, and exactly one complete solution.',
   },
 };
 for (const chapter of source.chapters) if (descriptions[chapter.id]) chapter.blurb = descriptions[chapter.id];

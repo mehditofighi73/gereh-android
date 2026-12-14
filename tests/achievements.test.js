@@ -45,3 +45,35 @@ test('experience is deterministic and rewards stars and daily clears', () => {
   });
   assert.equal(xp, 60);
 });
+
+test('frontier chapters add progression XP and expose chapter achievements', () => {
+  const levels = {};
+  for (let chapter = 7; chapter <= 10; chapter++) {
+    const count = chapter === 7 ? 18 : 1;
+    for (let i = 1; i <= count; i++) levels[`c${chapter}-${String(i).padStart(2, '0')}`] = { done: true, stars: 1, chapter };
+  }
+  const summary = getAchievementSummary({ levels, daily: {} }, date());
+  assert.equal(summary.chapterProgress[7], 18);
+  assert.ok(summary.completedChapters.includes(7));
+  assert.ok(summary.unlocked.includes('eightfold-lab'));
+  assert.ok(summary.unlocked.includes('throne'));
+  assert.ok(summary.xp > 400);
+});
+
+
+test('mirror-lab and eightfold achievements match their actual chapters', () => {
+  const mirrorLevels = {};
+  for (let i = 1; i <= 12; i++) {
+    mirrorLevels[`c6-${String(i).padStart(2, '0')}`] = { done: true, stars: 1, chapter: 6 };
+  }
+  const mirrorSummary = getAchievementSummary({ levels: mirrorLevels, daily: {} }, date());
+  assert.ok(mirrorSummary.unlocked.includes('mirror-lab'));
+  assert.equal(mirrorSummary.unlocked.includes('eightfold-lab'), false);
+
+  const eightfoldLevels = {};
+  for (let i = 1; i <= 18; i++) {
+    eightfoldLevels[`c7-${String(i).padStart(2, '0')}`] = { done: true, stars: 1, chapter: 7 };
+  }
+  const eightfoldSummary = getAchievementSummary({ levels: eightfoldLevels, daily: {} }, date());
+  assert.ok(eightfoldSummary.unlocked.includes('eightfold-lab'));
+});

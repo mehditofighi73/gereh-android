@@ -36,6 +36,9 @@ const AVATAR_GLYPHS = Object.freeze({
   default: '♙',
   'avatar-rosette': '✺',
   'avatar-master': '✦',
+  'avatar-wave': '≋',
+  'avatar-observer': '◉',
+  'avatar-throne': '♛',
 });
 
 export function createApp() {
@@ -147,7 +150,7 @@ export function createApp() {
     CHAPTERS.forEach((ch) => {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'chip' + (ch.id === chapterId ? ' is-active' : '');
+      chip.className = `chip chapter-chip chapter-chip--${ch.id}` + (ch.id === chapterId ? ' is-active' : '');
       chip.textContent = t(`chapter.${ch.id}.name`, ch.name);
       chip.addEventListener('click', () => renderLevels(ch.id));
       tabs.appendChild(chip);
@@ -157,6 +160,7 @@ export function createApp() {
     el('chapter-note').textContent = t(`chapter.${chapter.id}.blurb`, chapter.blurb);
 
     const grid = el('level-grid');
+    grid.className = `level-grid level-grid--chapter-${chapter.id}`;
     grid.innerHTML = '';
     LEVELS.forEach((def, i) => {
       if (def.chapter !== chapterId) return;
@@ -400,7 +404,7 @@ export function createApp() {
     const def = LEVELS[levelIndex];
     let newBest = false;
     if (mode === 'campaign' && def) {
-      const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars, par: par(), difficulty: level.difficulty });
+      const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars, par: par(), difficulty: level.difficulty, chapter: def.chapter });
       newBest = res.newBest;
     } else if (mode === 'daily') {
       const key = dailyKey();
@@ -673,7 +677,7 @@ export function createApp() {
     openModal(
       '<h3>' + t('profile.title') + '</h3>' +
       '<div class="profile-card">' +
-        '<div class="profile-card__identity"><span class="profile-avatar">' + avatar + '</span><div>' +
+        '<div class="profile-card__identity"><span class="profile-avatar profile-avatar--' + cosmetics.avatar + '">' + avatar + '</span><div>' +
           '<div class="profile-card__top"><strong>' + t('profile.level', { level: i18n.num(profile.level) }) + '</strong><span>' + rank + '</span></div>' +
           '<small class="profile-badge">' + badgeLabel + '</small>' +
         '</div></div>' +

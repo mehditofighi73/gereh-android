@@ -8,10 +8,66 @@ test('canonical level source exactly matches the generated runtime catalogue', a
   const source = JSON.parse(await readFile(new URL('../src/data/levels.source.json', import.meta.url), 'utf8'));
   assert.deepEqual(CHAPTERS, source.chapters);
   assert.deepEqual(LEVELS, source.levels);
-  assert.equal(CHAPTERS.length, 7);
-  assert.equal(LEVELS.length, 90);
+  assert.equal(CHAPTERS.length, 10);
+  assert.equal(LEVELS.length, 144);
 });
 
 test('the checked-in level catalogue can be regenerated deterministically', () => {
   execFileSync(process.execPath, ['tools/gen-levels.mjs', '--check'], { stdio: 'pipe' });
+});
+
+
+const cellKey = ([x, y]) => `${x},${y}`;
+
+test('every campaign solution is orthogonal, non-overlapping, and covers the playable board', () => {
+  const ids = new Set();
+  for (const level of LEVELS) {
+    assert.equal(ids.has(level.id), false, `duplicate level id: ${level.id}`);
+    ids.add(level.id);
+    const walls = new Set(level.walls.map(cellKey));
+    assert.equal(walls.size, level.walls.length, `${level.id}: duplicate wall`);
+    for (const [x, y] of level.walls) {
+      assert.ok(x >= 0 && x < level.w && y >= 0 && y < level.h, `${level.id}: wall out of bounds`);
+    }
+    const dotsByColor = Array.from({ length: level.colors }, () => []);
+    for (const [x, y, color] of level.dots) {
+      assert.ok(Number.isInteger(color) && color >= 0 && color < level.colors, `${level.id}: invalid dot color`);
+      assert.ok(x >= 0 && x < level.w && y >= 0 && y < level.h, `${level.id}: dot out of bounds`);
+      assert.equal(walls.has(`${x},${y}`), false, `${level.id}: dot on wall`);
+      dotsByColor[color].push(`${x},${y}`);
+    }
+    assert.equal(level.solution.length, level.colors, `${level.id}: path count`);
+    const occupied = new Set();
+    for (let color = 0; color < level.solution.length; color++) {
+      const path = level.solution[color];
+      assert.ok(path.length >= 2, `${level.id}: path too short`);
+      const keys = path.map(cellKey);
+      assert.ok(dotsByColor[color].includes(keys[0]), `${level.id}: start is not a matching endpoint`);
+      assert.ok(dotsByColor[color].includes(keys.at(-1)), `${level.id}: end is not a matching endpoint`);
+      for (const dot of dotsByColor[color]) assert.ok(keys.includes(dot), `${level.id}: missing colour endpoint`);
+      for (let i = 0; i < path.length; i++) {
+        const [x, y] = path[i], key = keys[i];
+        assert.ok(x >= 0 && x < level.w && y >= 0 && y < level.h, `${level.id}: path out of bounds`);
+        assert.equal(walls.has(key), false, `${level.id}: path crosses wall`);
+        assert.equal(occupied.has(key), false, `${level.id}: overlapping path cell ${key}`);
+        occupied.add(key);
+        if (i > 0) {
+          const [px, py] = path[i - 1];
+          assert.equal(Math.abs(x - px) + Math.abs(y - py), 1, `${level.id}: non-orthogonal step`);
+        }
+      }
+    }
+    assert.equal(occupied.size, level.w * level.h - walls.size, `${level.id}: board not fully covered`);
+    for (const [rawColor, points] of Object.entries(level.prefill || {})) {
+      const color = Number(rawColor);
+      assert.ok(Number.isInteger(color) && color >= 0 && color < level.colors, `${level.id}: invalid prefill color`);
+      assert.ok(Array.isArray(points) && points.length > 0, `${level.id}: invalid prefill path`);
+      const solution = level.solution[color];
+      assert.ok(points.length <= solution.length, `${level.id}: prefill exceeds solution`);
+      for (let i = 0; i < points.length; i++) {
+        assert.deepEqual(points[i], solution[i], `${level.id}: prefill must match the solution prefix`);
+      }
+    }
+  }
+  assert.equal(ids.size, 144);
 });

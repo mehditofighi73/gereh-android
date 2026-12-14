@@ -20,6 +20,11 @@ export const REWARDS = [
   { id: 'bonus-knot', type: 'bonus', fa: 'معمای پنهان: گره راز', en: 'Secret puzzle: Hidden Knot', xp: 500 },
   { id: 'ornament-turquoise', type: 'ornament', fa: 'تزئین فیروزه‌ای', en: 'Turquoise ornament', xp: 700 },
   { id: 'avatar-master', type: 'avatar', fa: 'آواتار استاد', en: 'Master avatar', xp: 900 },
+  { id: 'avatar-wave', type: 'avatar', fa: 'آواتار موج‌سوار', en: 'Wave Rider avatar', xp: 1100 },
+  { id: 'avatar-observer', type: 'avatar', fa: 'آواتار رصدبان', en: 'Observatory avatar', xp: 1400 },
+  { id: 'avatar-throne', type: 'avatar', fa: 'آواتار وارث عرش', en: 'Throne Heir avatar', xp: 1800 },
+  { id: 'theme-observatory', type: 'theme', fa: 'تم رصدخانه‌ای', en: 'Observatory theme', xp: 1600 },
+  { id: 'ornament-prismatic', type: 'ornament', fa: 'تزئین منشوری', en: 'Prismatic ornament', xp: 2000 },
 ];
 
 export function getPlayerLevel(xp = 0) {

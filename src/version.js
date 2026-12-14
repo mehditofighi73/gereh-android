@@ -1,2 +1,2 @@
-export const VERSION = '1.1.2';
-export const RELEASE_NAME = 'گره v1.1.2';
+export const VERSION = '1.3.0';
+export const RELEASE_NAME = 'گره v1.3.0';

@@ -50,8 +50,8 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - run: npm ci
-      - name: Generate unique late-game maze campaign
-        run: npm run levels:generate:maze
+      - name: Validate the committed maze campaign
+        run: npm run levels:check
 
       - name: Install icon generation dependencies
         run: python3 -m pip install --user Pillow CairoSVG

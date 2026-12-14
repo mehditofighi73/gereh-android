@@ -9,9 +9,9 @@ const sourcePath = new URL('../src/data/levels.source.json', import.meta.url);
 const outputPath = new URL('../src/data/levels.js', import.meta.url);
 const source = JSON.parse(await readFile(sourcePath, 'utf8'));
 const configs = [
-  { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 0, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
-  { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 1, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
-  { chapter: 10, w: 10, h: 10, colors: 8, walls: 6, checkpoints: 2, prefill: [0], wallPattern: 'scatter', budgetMs: 300, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
+  { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 2, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
+  { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 3, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
+  { chapter: 10, w: 10, h: 10, colors: 8, walls: 6, checkpoints: 4, prefill: [0], wallPattern: 'scatter', budgetMs: 300, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
 ];
 const fingerprint = (level) => JSON.stringify({
   w: level.w, h: level.h, walls: level.walls, dots: level.dots, solution: level.solution,
@@ -96,16 +96,16 @@ for (const config of configs) {
 source.levels = source.levels.filter((level) => level.chapter <= 7).concat(generated);
 const descriptions = {
   8: {
-    fa: 'هشت‌درهشت و هفت‌رنگ؛ فقط دو گره برای هر رشته، دیوارهای هزارتویی و مسیرهایی که باید تمام صفحه را پوشش دهند.',
-    en: 'Eight-by-eight and seven colours: only two endpoint knots per strand, maze walls, and paths that cover every playable cell.',
+    fa: 'هشت‌درهشت و هفت‌رنگ؛ دو گرهٔ میانی برای هر رشته، با فاصلهٔ بیشتر، دیوارهای هزارتویی و پوشش کامل صفحه.',
+    en: 'Eight-by-eight and seven colours: two checkpoints per strand, more breathing room between knots, maze walls, and full-board paths.',
   },
   9: {
-    fa: 'نه‌درنه و هشت‌رنگ؛ فقط یک گرهٔ میانی برای هر رشته، گذرگاه‌های باریک و راه‌حل یکتا.',
-    en: 'Nine-by-nine and eight colours: one checkpoint per strand, narrow corridors, and one proven solution.',
+    fa: 'نه‌درنه و هشت‌رنگ؛ سه گرهٔ میانی با فاصلهٔ بیشتر برای هر رشته، گذرگاه‌های باریک و راه‌حل یکتا.',
+    en: 'Nine-by-nine and eight colours: three more widely spaced checkpoints per strand, narrow corridors, and one proven solution.',
   },
   10: {
-    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ؛ دو گرهٔ میانی برای هر رشته و مسیرهای بلند و پیچیده با راه‌حل یکتا.',
-    en: 'The final ten-by-ten trial with eight colours: two checkpoints per strand and long, intricate paths with exactly one solution.',
+    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ؛ چهار گرهٔ میانی با فاصلهٔ بیشتر برای هر رشته و مسیرهای بلند و پیچیده با راه‌حل یکتا.',
+    en: 'The final ten-by-ten trial with eight colours: four more widely spaced checkpoints per strand and long, intricate paths with exactly one solution.',
   },
 };
 for (const chapter of source.chapters) if (descriptions[chapter.id]) chapter.blurb = descriptions[chapter.id];

@@ -16,3 +16,9 @@ test('the explicit light setting takes precedence over equipped dark skins', () 
   assert.equal(getActiveTheme('light', 'theme-midnight'), THEMES.light);
   assert.equal(getActiveTheme('light', 'theme-lapis'), THEMES.light);
 });
+
+
+test('the observatory reward applies its dedicated dark palette', () => {
+  assert.equal(getActiveTheme('dark', 'theme-observatory'), THEMES.observatory);
+  assert.notEqual(THEMES.observatory.bg0, THEMES.dark.bg0);
+});

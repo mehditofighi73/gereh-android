@@ -35,8 +35,8 @@ for (const config of configs) {
   for (let number = 1; number <= 18; number++) {
     let accepted = null;
     let acceptedStats = null;
-    for (let attempt = 0; attempt < 60 && !accepted; attempt++) {
-      const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 30));
+    for (let attempt = 0; attempt < 120 && !accepted; attempt++) {
+      const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 60));
       const raw = generateLevel({
         w: config.w,
         h: config.h,
@@ -45,7 +45,7 @@ for (const config of configs) {
         wallCount: config.walls,
         checkpointsPerColor,
         seed: 20261214 + config.chapter * 100000 + number * 1000 + attempt,
-        budgetMs: 100,
+        budgetMs: 120,
       });
       if (!raw || raw.walls.length < config.walls - 2) continue;
       const level = {
@@ -67,7 +67,7 @@ for (const config of configs) {
       const key = fingerprint(level);
       if (seen.has(key)) continue;
       const state = createState(normalizeLevel(level));
-      const result = searchCompletions(state, { limit: 2, nodeCap: 3_000_000 });
+      const result = searchCompletions(state, { limit: 2, nodeCap: 5_000_000 });
       if (result.solutions.length !== 1 || !result.exhausted) continue;
       const turns = turnCount(level);
       const minPath = Math.min(...level.solution.map((path) => path.length));
@@ -77,7 +77,7 @@ for (const config of configs) {
       seen.add(key);
     }
     if (!accepted) {
-      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 60 attempts.');
+      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 120 attempts.');
     }
     generated.push(accepted);
     quality.push({ id: accepted.id, ...acceptedStats });

@@ -59,7 +59,15 @@ jobs:
 
       - run: npm test
       - name: Measure late-campaign puzzle uniqueness
-        run: npm run levels:uniqueness -- --chapters=8,9,10 --node-cap=5000000
+        run: set -o pipefail; npm run levels:uniqueness -- --chapters=8,9,10 --node-cap=5000000 | tee /tmp/late-uniqueness.txt
+      - name: Upload late-campaign quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gereh-late-campaign-quality-${{ github.run_number }}
+          path: /tmp/late-uniqueness.txt
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Ensure Playwright CLI is available
         run: npm install --no-save --package-lock=false @playwright/test
       - name: Install Chromium for mobile touch regressions
@@ -127,6 +135,7 @@ jobs:
           APK_NAME="gereh-$GEREH_VERSION_NAME-android-candidate.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "candidate/$APK_NAME"
           sha256sum "candidate/$APK_NAME" > "candidate/$APK_NAME.sha256"
+          if [ -f /tmp/late-uniqueness.txt ]; then cp /tmp/late-uniqueness.txt candidate/LEVEL-QUALITY.txt; fi
           {
             echo "Version: $GEREH_VERSION_NAME"
             echo "Version code: $GEREH_VERSION_CODE"

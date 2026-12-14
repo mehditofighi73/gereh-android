@@ -8,8 +8,8 @@ test('canonical level source exactly matches the generated runtime catalogue', a
   const source = JSON.parse(await readFile(new URL('../src/data/levels.source.json', import.meta.url), 'utf8'));
   assert.deepEqual(CHAPTERS, source.chapters);
   assert.deepEqual(LEVELS, source.levels);
-  assert.equal(CHAPTERS.length, 5);
-  assert.equal(LEVELS.length, 60);
+  assert.equal(CHAPTERS.length, 7);
+  assert.equal(LEVELS.length, 90);
 });
 
 test('the checked-in level catalogue can be regenerated deterministically', () => {

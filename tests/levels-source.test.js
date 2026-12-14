@@ -95,3 +95,27 @@ test('late maze chapters use distinct checkpointed puzzles', () => {
     }
   }
 });
+
+
+test('late maze chapters scale board size, colours, walls, and checkpoints', () => {
+  const expectations = {
+    8: { w: 8, h: 8, colors: 7, walls: 6, dotsPerColor: 5 },
+    9: { w: 9, h: 9, colors: 8, walls: 10, dotsPerColor: 7 },
+    10: { w: 10, h: 10, colors: 8, walls: 18, dotsPerColor: 8 },
+  };
+  for (const [chapter, expected] of Object.entries(expectations)) {
+    const levels = LEVELS.filter((level) => level.chapter === Number(chapter));
+    assert.equal(levels.length, 18);
+    for (const level of levels) {
+      assert.equal(level.w, expected.w, `${level.id}: board width`);
+      assert.equal(level.h, expected.h, `${level.id}: board height`);
+      assert.equal(level.colors, expected.colors, `${level.id}: colour count`);
+      assert.ok(level.walls.length >= expected.walls, `${level.id}: maze wall density`);
+      const counts = Array.from({ length: level.colors }, () => 0);
+      for (const [, , color] of level.dots) counts[color]++;
+      for (let color = 0; color < level.colors; color++) {
+        assert.ok(counts[color] >= expected.dotsPerColor, `${level.id}: checkpoint density for colour ${color}`);
+      }
+    }
+  }
+});

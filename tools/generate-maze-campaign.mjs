@@ -1,0 +1,124 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { generateLevel } from '../src/core/generator.js';
+import { normalizeLevel } from '../src/core/level.js';
+import { createState } from '../src/core/state.js';
+import { searchCompletions } from '../src/core/solver.js';
+
+const root = new URL('../', import.meta.url);
+const sourcePath = new URL('../src/data/levels.source.json', import.meta.url);
+const outputPath = new URL('../src/data/levels.js', import.meta.url);
+const source = JSON.parse(await readFile(sourcePath, 'utf8'));
+const configs = [
+  { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 2, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
+  { chapter: 9, w: 9, h: 9, colors: 8, walls: 12, checkpoints: 3, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
+  { chapter: 10, w: 10, h: 10, colors: 9, walls: 16, checkpoints: 4, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
+];
+const fingerprint = (level) => JSON.stringify({
+  w: level.w, h: level.h, walls: level.walls, dots: level.dots, solution: level.solution,
+});
+const seen = new Set(source.levels.filter((level) => level.chapter <= 7).map(fingerprint));
+const generated = [];
+const quality = [];
+
+function turnCount(level) {
+  return level.solution.reduce((sum, path) => {
+    let turns = 0;
+    for (let i = 2; i < path.length; i++) {
+      const a = path[i - 2], b = path[i - 1], c = path[i];
+      if (b[0] - a[0] !== c[0] - b[0] || b[1] - a[1] !== c[1] - b[1]) turns++;
+    }
+    return sum + turns;
+  }, 0);
+}
+
+for (const config of configs) {
+  for (let number = 1; number <= 18; number++) {
+    let accepted = null;
+    let acceptedStats = null;
+    for (let attempt = 0; attempt < 100 && !accepted; attempt++) {
+      const checkpointsPerColor = config.checkpoints + Math.min(2, Math.floor(attempt / 25));
+      const raw = generateLevel({
+        w: config.w,
+        h: config.h,
+        colors: config.colors,
+        wallPattern: 'maze',
+        wallCount: config.walls,
+        checkpointsPerColor,
+        seed: 20261214 + config.chapter * 100000 + number * 1000 + attempt,
+        budgetMs: 350,
+      });
+      if (!raw || raw.walls.length < config.walls - 2) continue;
+      const level = {
+        id: 'c' + config.chapter + '-' + String(number).padStart(2, '0'),
+        chapter: config.chapter,
+        name: {
+          fa: config.labelFa + ' ' + String(number).padStart(2, '۰'),
+          en: config.labelEn + ' ' + String(number).padStart(2, '0'),
+        },
+        w: config.w,
+        h: config.h,
+        colors: config.colors,
+        walls: raw.walls,
+        dots: raw.dots,
+        solution: raw.solution,
+        prefill: raw.prefill,
+        difficulty: 5,
+      };
+      const key = fingerprint(level);
+      if (seen.has(key)) continue;
+      const state = createState(normalizeLevel(level));
+      const result = searchCompletions(state, { limit: 2, nodeCap: 1_500_000 });
+      if (result.solutions.length !== 1 || !result.exhausted) continue;
+      const turns = turnCount(level);
+      const minPath = Math.min(...level.solution.map((path) => path.length));
+      if (turns < config.w * 2 || minPath < config.checkpoints + 2) continue;
+      accepted = level;
+      acceptedStats = { attempts: attempt + 1, walls: level.walls.length, dots: level.dots.length, turns, nodes: result.nodes };
+      seen.add(key);
+    }
+    if (!accepted) {
+      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 100 attempts.');
+    }
+    generated.push(accepted);
+    quality.push({ id: accepted.id, ...acceptedStats });
+    console.log('Accepted ' + accepted.id + ': ' + JSON.stringify(acceptedStats));
+  }
+}
+
+source.levels = source.levels.filter((level) => level.chapter <= 7).concat(generated);
+const descriptions = {
+  8: {
+    fa: 'هشت‌درهشت، هفت‌رنگ و دیوارهای بیشتر؛ هر رشته دو گرهٔ میانی دارد و همهٔ خانه‌ها باید پوشش داده شوند.',
+    en: 'Eight-by-eight, seven colours, and denser walls. Each strand has two checkpoints and every playable cell must be covered.',
+  },
+  9: {
+    fa: 'نه‌درنه و هشت‌رنگ؛ سه گرهٔ میانی برای هر رشته، گذرگاه‌های باریک و راه‌حل یکتا.',
+    en: 'Nine-by-nine and eight colours: three checkpoints per strand, narrow corridors, and one proven solution.',
+  },
+  10: {
+    fa: 'آزمون نهایی ده‌در‌ده با نه‌رنگ، چهار گرهٔ میانی و دیوارهای متراکم؛ تنها یک راه‌حل کامل وجود دارد.',
+    en: 'The final ten-by-ten trial with nine colours, four checkpoints, dense walls, and exactly one complete solution.',
+  },
+};
+for (const chapter of source.chapters) if (descriptions[chapter.id]) chapter.blurb = descriptions[chapter.id];
+if (source.levels.length !== 144) throw new Error('Expected exactly 144 levels after maze generation.');
+const late = source.levels.filter((level) => level.chapter >= 8);
+if (late.length !== 54 || new Set(late.map(fingerprint)).size !== 54) {
+  throw new Error('Late campaign must contain 54 distinct puzzles.');
+}
+await writeFile(sourcePath, JSON.stringify(source));
+const output = [
+  '// GENERATED from src/data/levels.source.json by tools/gen-levels.mjs — do not edit by hand.',
+  'export const CHAPTERS = ' + JSON.stringify(source.chapters, null, 2) + ';',
+  '',
+  'export const LEVELS = ' + JSON.stringify(source.levels) + ';',
+  '',
+].join('\n');
+await writeFile(outputPath, output);
+console.log('Generated 54 unique maze puzzles. Total campaign: 144 levels.');
+for (const chapter of [8, 9, 10]) {
+  const rows = quality.filter((row) => row.id.startsWith('c' + chapter + '-'));
+  console.log('Chapter ' + chapter + ': ' + rows.length + ' unique puzzles; average walls=' +
+    (rows.reduce((sum, row) => sum + row.walls, 0) / rows.length).toFixed(1) +
+    ', average turns=' + (rows.reduce((sum, row) => sum + row.turns, 0) / rows.length).toFixed(1));
+}

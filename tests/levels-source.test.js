@@ -74,24 +74,24 @@ test('every campaign solution is orthogonal, non-overlapping, and covers the pla
 
 
 test('late maze chapters use distinct checkpointed puzzles', () => {
+  const fingerprint = (level) => JSON.stringify({
+    w: level.w,
+    h: level.h,
+    walls: level.walls,
+    dots: level.dots,
+    solution: level.solution,
+  });
   const late = LEVELS.filter((level) => level.chapter >= 8);
   assert.equal(late.length, 54);
-  const seen = new Set();
+  const seen = new Set(LEVELS.filter((level) => level.chapter < 8).map(fingerprint));
   for (const level of late) {
-    const fingerprint = JSON.stringify({
-      w: level.w,
-      h: level.h,
-      walls: level.walls,
-      dots: level.dots,
-      solution: level.solution,
-    });
-    assert.equal(seen.has(fingerprint), false, `${level.id}: duplicate late-campaign puzzle`);
-    seen.add(fingerprint);
+    const key = fingerprint(level);
+    assert.equal(seen.has(key), false, `${level.id}: duplicates a campaign puzzle`);
+    seen.add(key);
     const dotsByColor = Array.from({ length: level.colors }, () => 0);
     for (const [, , color] of level.dots) dotsByColor[color]++;
     for (let color = 0; color < level.colors; color++) {
       assert.ok(dotsByColor[color] >= 3, `${level.id}: colour ${color} needs intermediate checkpoints`);
     }
   }
-  assert.equal(seen.size, 54);
 });

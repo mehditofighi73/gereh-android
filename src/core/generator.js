@@ -9,13 +9,17 @@ import { DIRS, cellIndex, inBounds } from './grid.js';
  * one colour's strand: its two ends become the dots, and the segment itself is
  * the stored solution.
  */
-export const WALL_PATTERNS = ['none', 'cross', 'corners', 'diamond', 'scatter'];
+export const WALL_PATTERNS = ['none', 'cross', 'corners', 'diamond', 'scatter', 'maze'];
 
-export function makeWalls(w, h, pattern, rng) {
+export function makeWalls(w, h, pattern, rng, requestedCount = null) {
   const walls = [];
+  const wallKeys = new Set();
   const add = (x, y) => {
     if (!inBounds(w, h, x, y)) return;
     if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return; // keep the frame playable
+    const key = cellIndex(w, x, y);
+    if (wallKeys.has(key)) return;
+    wallKeys.add(key);
     walls.push([x, y]);
   };
   const cx = Math.floor(w / 2);
@@ -52,6 +56,17 @@ export function makeWalls(w, h, pattern, rng) {
         const y = 1 + rng.int(Math.max(1, h - 2));
         add(x, y);
         add(w - 1 - x, h - 1 - y); // keep the layout symmetric
+      }
+      break;
+    }
+    case 'maze': {
+      const target = requestedCount ?? Math.max(8, Math.round(w * h * 0.14));
+      let attempts = 0;
+      while (walls.length < target && attempts++ < target * 30) {
+        const x = 1 + rng.int(Math.max(1, w - 2));
+        const y = 1 + rng.int(Math.max(1, h - 2));
+        add(x, y);
+        if (walls.length < target && rng.chance(0.8)) add(w - 1 - x, h - 1 - y);
       }
       break;
     }
@@ -288,7 +303,7 @@ function cutIntoSegments(path, K, rng, minLens) {
  * @param {number[]} opts.multiDot    colour indices that get a third dot
  */
 export function generateLevel(opts) {
-  const { w, h, colors, wallPattern = 'none', seed = 1, budgetMs = 500 } = opts;
+  const { w, h, colors, wallPattern = 'none', seed = 1, budgetMs = 500, wallCount = null } = opts;
   const rng = createRng(seed);
   const prefill = new Set(opts.prefill || []);
   const multiDot = new Set(opts.multiDot || []);
@@ -296,7 +311,7 @@ export function generateLevel(opts) {
 
   for (let wallTry = 0; wallTry < 12; wallTry++) {
     if (Date.now() > deadline) return null;
-    const wallCells = makeWalls(w, h, wallPattern, rng);
+    const wallCells = makeWalls(w, h, wallPattern, rng, wallCount);
     const wallSet = new Set(wallCells.map(([x, y]) => cellIndex(w, x, y)));
     let free = freeCells(w, h, wallSet);
 
@@ -331,7 +346,12 @@ export function generateLevel(opts) {
 
       const minLens = [];
       for (let ci = 0; ci < colors; ci++) {
-        minLens.push(prefill.has(ci) || multiDot.has(ci) ? 4 : 2);
+        const checkpoints = Array.isArray(opts.checkpointsPerColor)
+          ? (Number(opts.checkpointsPerColor[ci]) || 0)
+          : Number.isInteger(opts.checkpointsPerColor)
+            ? opts.checkpointsPerColor
+            : (multiDot.has(ci) ? 1 : 0);
+        minLens.push(Math.max(2 + checkpoints, prefill.has(ci) ? 3 : 2));
       }
       const segments = cutIntoSegments(path, colors, rng, minLens);
       if (!segments) continue;
@@ -343,14 +363,29 @@ export function generateLevel(opts) {
 
       for (let ci = 0; ci < segments.length; ci++) {
         const seg = segments[ci];
-        const segDots = [seg[0], seg[seg.length - 1]];
-        if (multiDot.has(ci)) {
-          if (seg.length < 3) {
+        const checkpoints = Array.isArray(opts.checkpointsPerColor)
+          ? (Number(opts.checkpointsPerColor[ci]) || 0)
+          : Number.isInteger(opts.checkpointsPerColor)
+            ? opts.checkpointsPerColor
+            : (multiDot.has(ci) ? 1 : 0);
+        if (seg.length < checkpoints + 2) {
+          usable = false;
+          break;
+        }
+        const segDots = [seg[0]];
+        const checkpointIndexes = [];
+        for (let j = 1; j <= checkpoints; j++) {
+          let index = Math.floor((j * (seg.length - 1)) / (checkpoints + 1));
+          while (checkpointIndexes.includes(index) && index < seg.length - 2) index++;
+          if (checkpointIndexes.includes(index)) {
             usable = false;
             break;
           }
-          segDots.push(seg[1 + rng.int(seg.length - 2)]);
+          checkpointIndexes.push(index);
         }
+        if (!usable) break;
+        for (const index of checkpointIndexes) segDots.push(seg[index]);
+        segDots.push(seg[seg.length - 1]);
         for (const c of segDots) dots.push([c % w, Math.floor(c / w), ci]);
         solution.push(seg.map((c) => [c % w, Math.floor(c / w)]));
 

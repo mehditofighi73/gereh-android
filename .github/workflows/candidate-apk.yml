@@ -50,6 +50,8 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - run: npm ci
+      - name: Generate unique late-game maze campaign
+        run: npm run levels:generate:maze
 
       - name: Install icon generation dependencies
         run: python3 -m pip install --user Pillow CairoSVG
@@ -58,6 +60,16 @@ jobs:
         run: python3 scripts/generate-android-icons.py --pwa-only
 
       - run: npm test
+      - name: Verify every late puzzle has exactly one solution
+        run: set -o pipefail; npm run levels:uniqueness -- --chapters=8,9,10 --node-cap=5000000 --strict | tee /tmp/late-uniqueness.txt
+      - name: Upload late-campaign quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gereh-late-campaign-quality-${{ github.run_number }}
+          path: /tmp/late-uniqueness.txt
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Ensure Playwright CLI is available
         run: npm install --no-save --package-lock=false @playwright/test
       - name: Install Chromium for mobile touch regressions
@@ -125,6 +137,9 @@ jobs:
           APK_NAME="gereh-$GEREH_VERSION_NAME-android-candidate.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "candidate/$APK_NAME"
           sha256sum "candidate/$APK_NAME" > "candidate/$APK_NAME.sha256"
+          cp src/data/levels.source.json candidate/levels.source.json
+          cp src/data/levels.js candidate/levels.js
+          if [ -f /tmp/late-uniqueness.txt ]; then cp /tmp/late-uniqueness.txt candidate/LEVEL-QUALITY.txt; fi
           {
             echo "Version: $GEREH_VERSION_NAME"
             echo "Version code: $GEREH_VERSION_CODE"

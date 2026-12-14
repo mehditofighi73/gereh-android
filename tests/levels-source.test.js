@@ -71,3 +71,51 @@ test('every campaign solution is orthogonal, non-overlapping, and covers the pla
   }
   assert.equal(ids.size, 144);
 });
+
+
+test('late maze chapters use distinct checkpointed puzzles', () => {
+  const fingerprint = (level) => JSON.stringify({
+    w: level.w,
+    h: level.h,
+    walls: level.walls,
+    dots: level.dots,
+    solution: level.solution,
+  });
+  const late = LEVELS.filter((level) => level.chapter >= 8);
+  assert.equal(late.length, 54);
+  const seen = new Set(LEVELS.filter((level) => level.chapter < 8).map(fingerprint));
+  for (const level of late) {
+    const key = fingerprint(level);
+    assert.equal(seen.has(key), false, `${level.id}: duplicates a campaign puzzle`);
+    seen.add(key);
+    const dotsByColor = Array.from({ length: level.colors }, () => 0);
+    for (const [, , color] of level.dots) dotsByColor[color]++;
+    for (let color = 0; color < level.colors; color++) {
+      assert.ok(dotsByColor[color] >= 3, `${level.id}: colour ${color} needs intermediate checkpoints`);
+    }
+  }
+});
+
+
+test('late maze chapters scale board size, colours, walls, and checkpoints', () => {
+  const expectations = {
+    8: { w: 8, h: 8, colors: 7, walls: 6, dotsPerColor: 4 },
+    9: { w: 9, h: 9, colors: 8, walls: 10, dotsPerColor: 5 },
+    10: { w: 10, h: 10, colors: 8, walls: 4, dotsPerColor: 6 },
+  };
+  for (const [chapter, expected] of Object.entries(expectations)) {
+    const levels = LEVELS.filter((level) => level.chapter === Number(chapter));
+    assert.equal(levels.length, 18);
+    for (const level of levels) {
+      assert.equal(level.w, expected.w, `${level.id}: board width`);
+      assert.equal(level.h, expected.h, `${level.id}: board height`);
+      assert.equal(level.colors, expected.colors, `${level.id}: colour count`);
+      assert.ok(level.walls.length >= expected.walls, `${level.id}: maze wall density`);
+      const counts = Array.from({ length: level.colors }, () => 0);
+      for (const [, , color] of level.dots) counts[color]++;
+      for (let color = 0; color < level.colors; color++) {
+        assert.ok(counts[color] >= expected.dotsPerColor, `${level.id}: checkpoint density for colour ${color}`);
+      }
+    }
+  }
+});

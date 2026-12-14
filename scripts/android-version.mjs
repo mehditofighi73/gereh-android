@@ -1,5 +1,5 @@
 export function getAndroidVersionMetadata(version) {
-  const match = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(alpha|beta|rc)\\.(0|[1-9]\\d*))?$/.exec(String(version));
+  const match = /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(?:-(alpha|beta|rc)[.](0|[1-9][0-9]*))?$/.exec(String(version));
   if (!match) {
     throw new Error('Expected MAJOR.MINOR.PATCH with an optional alpha.N, beta.N or rc.N prerelease.');
   }

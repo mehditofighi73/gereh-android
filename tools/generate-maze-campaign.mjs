@@ -35,8 +35,8 @@ for (const config of configs) {
   for (let number = 1; number <= 18; number++) {
     let accepted = null;
     let acceptedStats = null;
-    for (let attempt = 0; attempt < 100 && !accepted; attempt++) {
-      const checkpointsPerColor = config.checkpoints + Math.min(2, Math.floor(attempt / 25));
+    for (let attempt = 0; attempt < 40 && !accepted; attempt++) {
+      const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 20));
       const raw = generateLevel({
         w: config.w,
         h: config.h,
@@ -45,7 +45,7 @@ for (const config of configs) {
         wallCount: config.walls,
         checkpointsPerColor,
         seed: 20261214 + config.chapter * 100000 + number * 1000 + attempt,
-        budgetMs: 350,
+        budgetMs: 100,
       });
       if (!raw || raw.walls.length < config.walls - 2) continue;
       const level = {
@@ -77,7 +77,7 @@ for (const config of configs) {
       seen.add(key);
     }
     if (!accepted) {
-      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 100 attempts.');
+      throw new Error('Unable to generate a proven unique maze for ' + config.chapter + '-' + number + ' after 40 attempts.');
     }
     generated.push(accepted);
     quality.push({ id: accepted.id, ...acceptedStats });

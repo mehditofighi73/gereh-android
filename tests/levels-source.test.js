@@ -26,6 +26,9 @@ test('every campaign solution is orthogonal, non-overlapping, and covers the pla
     ids.add(level.id);
     const walls = new Set(level.walls.map(cellKey));
     assert.equal(walls.size, level.walls.length, `${level.id}: duplicate wall`);
+    for (const [x, y] of level.walls) {
+      assert.ok(x >= 0 && x < level.w && y >= 0 && y < level.h, `${level.id}: wall out of bounds`);
+    }
     const dotsByColor = Array.from({ length: level.colors }, () => []);
     for (const [x, y, color] of level.dots) {
       assert.ok(Number.isInteger(color) && color >= 0 && color < level.colors, `${level.id}: invalid dot color`);
@@ -55,6 +58,16 @@ test('every campaign solution is orthogonal, non-overlapping, and covers the pla
       }
     }
     assert.equal(occupied.size, level.w * level.h - walls.size, `${level.id}: board not fully covered`);
+    for (const [rawColor, points] of Object.entries(level.prefill || {})) {
+      const color = Number(rawColor);
+      assert.ok(Number.isInteger(color) && color >= 0 && color < level.colors, `${level.id}: invalid prefill color`);
+      assert.ok(Array.isArray(points) && points.length > 0, `${level.id}: invalid prefill path`);
+      const solution = level.solution[color];
+      assert.ok(points.length <= solution.length, `${level.id}: prefill exceeds solution`);
+      for (let i = 0; i < points.length; i++) {
+        assert.deepEqual(points[i], solution[i], `${level.id}: prefill must match the solution prefix`);
+      }
+    }
   }
   assert.equal(ids.size, 144);
 });

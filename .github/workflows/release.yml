@@ -33,6 +33,8 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm ci
+      - name: Generate the late-game maze campaign
+        run: npm run levels:generate:maze
       - name: Install icon generation dependencies
         run: python3 -m pip install --user Pillow CairoSVG
       - name: Generate PWA icons

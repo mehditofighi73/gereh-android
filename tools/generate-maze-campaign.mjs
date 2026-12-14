@@ -42,7 +42,7 @@ for (const config of configs) {
         w: config.w,
         h: config.h,
         colors: config.colors,
-        wallPattern: 'maze',
+        wallPattern: config.wallPattern || 'maze',
         wallCount: config.walls,
         checkpointsPerColor,
         prefill: config.prefill || [],
@@ -105,8 +105,8 @@ const descriptions = {
     en: 'Nine-by-nine and eight colours: three checkpoints per strand, narrow corridors, and one proven solution.',
   },
   10: {
-    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ، پنج گرهٔ میانی و دیوارهای متراکم؛ تنها یک راه‌حل کامل وجود دارد.',
-    en: 'The final ten-by-ten trial with eight colours, dense walls, five checkpoints, and exactly one complete solution.',
+    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ، رشته‌های بلندتر و پنج گرهٔ میانی؛ تنها یک راه‌حل کامل وجود دارد.',
+    en: 'The final ten-by-ten trial with eight colours, longer strands, five checkpoints, and exactly one complete solution.',
   },
 };
 for (const chapter of source.chapters) if (descriptions[chapter.id]) chapter.blurb = descriptions[chapter.id];

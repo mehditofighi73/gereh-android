@@ -101,7 +101,7 @@ test('late maze chapters scale board size, colours, walls, and checkpoints', () 
   const expectations = {
     8: { w: 8, h: 8, colors: 7, walls: 6, dotsPerColor: 5 },
     9: { w: 9, h: 9, colors: 8, walls: 10, dotsPerColor: 7 },
-    10: { w: 10, h: 10, colors: 8, walls: 16, dotsPerColor: 8 },
+    10: { w: 10, h: 10, colors: 8, walls: 14, dotsPerColor: 8 },
   };
   for (const [chapter, expected] of Object.entries(expectations)) {
     const levels = LEVELS.filter((level) => level.chapter === Number(chapter));

@@ -92,9 +92,29 @@ THEMES.lapis = {
   strandShade: 0.58,
 };
 
+THEMES.observatory = {
+  ...THEMES.dark,
+  bg0: '#10051f',
+  bg1: '#25104a',
+  boardBg: 'rgba(155,93,229,0.055)',
+  boardEdge: 'rgba(241,91,181,0.22)',
+  socket: 'rgba(155,93,229,0.07)',
+  socketEdge: 'rgba(241,91,181,0.14)',
+  wall: '#28134d',
+  wallEdge: 'rgba(241,91,181,0.28)',
+  wallInk: 'rgba(255,190,230,0.34)',
+  ink: '#fff0fb',
+  inkSoft: 'rgba(255,225,246,0.64)',
+  gold: '#f4a261',
+  goldSoft: 'rgba(241,91,181,0.22)',
+  shadow: 'rgba(20,0,40,0.68)',
+  strandShade: 0.58,
+};
+
 export function getActiveTheme(baseTheme = 'dark', cosmeticTheme = 'theme-lapis') {
   if (baseTheme !== 'dark') return THEMES[baseTheme] || THEMES.dark;
   if (cosmeticTheme === 'theme-midnight') return THEMES.midnight;
   if (cosmeticTheme === 'theme-lapis') return THEMES.lapis;
+  if (cosmeticTheme === 'theme-observatory') return THEMES.observatory;
   return THEMES.dark;
 }

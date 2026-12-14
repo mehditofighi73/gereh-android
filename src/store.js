@@ -79,11 +79,13 @@ function normalizeBackup(backup) {
     if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
     if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;
     if (entry.stars !== undefined && (!Number.isInteger(entry.stars) || entry.stars < 0 || entry.stars > 3)) return null;
+    if (entry.chapter !== undefined && (!Number.isInteger(entry.chapter) || entry.chapter < 1 || entry.chapter > 10)) return null;
     levels[id] = {
       done: entry.done,
       bestTime: entry.bestTime ?? null,
       bestMoves: entry.bestMoves ?? null,
       stars: entry.stars ?? 0,
+      ...(entry.chapter === undefined ? {} : { chapter: entry.chapter }),
     };
   }
 
@@ -196,6 +198,7 @@ export function createStore(storage = globalThis.localStorage) {
         bestMoves: prev.bestMoves == null ? result.moves : Math.min(prev.bestMoves, result.moves),
         stars: Math.max(prev.stars || 0, result.stars),
       };
+      if (Number.isInteger(result.chapter)) next.chapter = result.chapter;
       data.progress.levels[id] = next;
       if (
         firstCompletion

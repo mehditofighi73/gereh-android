@@ -906,3 +906,33 @@ button {
   --shadow: 0 18px 44px rgba(0, 0, 0, .58);
   --board-tile: rgba(80, 150, 230, .055);
 }
+
+/* New campaign halls: each late-game chapter gets its own visual mood. */
+.chapter-chip--7.is-active { background: linear-gradient(135deg, #9b5de5, #f15bb5); border-color: transparent; color: #fff; }
+.chapter-chip--8.is-active { background: linear-gradient(135deg, #00b4d8, #0077b6); border-color: transparent; color: #fff; }
+.chapter-chip--9.is-active { background: linear-gradient(135deg, #4361ee, #7209b7); border-color: transparent; color: #fff; }
+.chapter-chip--10.is-active { background: linear-gradient(135deg, #f4a261, #e76f51); border-color: transparent; color: #fff; }
+.level-grid--chapter-7 .level-cell { background: linear-gradient(145deg, rgba(155,93,229,.14), var(--panel)); border-color: rgba(241,91,181,.25); }
+.level-grid--chapter-8 .level-cell { background: linear-gradient(145deg, rgba(0,180,216,.14), var(--panel)); border-color: rgba(0,180,216,.25); }
+.level-grid--chapter-9 .level-cell { background: linear-gradient(145deg, rgba(67,97,238,.15), var(--panel)); border-color: rgba(114,9,183,.3); }
+.level-grid--chapter-10 .level-cell { background: linear-gradient(145deg, rgba(244,162,97,.15), var(--panel)); border-color: rgba(231,111,81,.28); }
+.level-grid--chapter-7 .level-cell.is-done { box-shadow: 0 0 22px rgba(241,91,181,.16); }
+.level-grid--chapter-8 .level-cell.is-done { box-shadow: 0 0 22px rgba(0,180,216,.16); }
+.level-grid--chapter-9 .level-cell.is-done { box-shadow: 0 0 22px rgba(67,97,238,.18); }
+.level-grid--chapter-10 .level-cell.is-done { box-shadow: 0 0 22px rgba(244,162,97,.18); }
+.profile-card { position: relative; overflow: hidden; }
+.profile-card::after { content: '✦  ✧  ✦'; position: absolute; inset-inline-end: 14px; inset-block-start: 9px; color: var(--gold); opacity: .22; letter-spacing: 7px; pointer-events: none; }
+.profile-avatar { transition: transform .2s ease, box-shadow .2s ease; }
+.profile-avatar:hover { transform: rotate(-6deg) scale(1.06); box-shadow: 0 0 22px var(--gold-soft); }
+.profile-avatar--avatar-wave { background: linear-gradient(135deg, #00b4d8, #48cae4); color: #06283d; }
+.profile-avatar--avatar-observer { background: radial-gradient(circle at 35% 30%, #f8f9fa, #4361ee 42%, #240046); color: #fff; }
+.profile-avatar--avatar-throne { background: linear-gradient(135deg, #f4a261, #9b2226); color: #fff3b0; }
+.achievement-row.is-unlocked { border-color: var(--gold); box-shadow: 0 0 18px var(--gold-soft); }
+.achievement-row__status { color: var(--ink-faint); font-size: .7rem; white-space: nowrap; }
+.achievement-row.is-unlocked .achievement-row__status { color: var(--accent); font-weight: 700; }
+.profile-progress span { background: linear-gradient(90deg, var(--accent), var(--gold)); }
+.win-levelup { text-shadow: 0 0 16px var(--gold-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .level-grid--chapter-7 .level-cell.is-done, .level-grid--chapter-8 .level-cell.is-done, .level-grid--chapter-9 .level-cell.is-done, .level-grid--chapter-10 .level-cell.is-done { animation: hall-glow 3.2s ease-in-out infinite alternate; }
+  @keyframes hall-glow { from { transform: translateY(0); } to { transform: translateY(-1px); } }
+}

@@ -16,6 +16,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Generate the late-game maze campaign before validation
+        run: npm run levels:generate:maze
       - name: Install PWA icon generation dependencies
         run: python3 -m pip install --user Pillow CairoSVG
       - name: Generate PWA icons

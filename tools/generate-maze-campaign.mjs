@@ -9,9 +9,9 @@ const sourcePath = new URL('../src/data/levels.source.json', import.meta.url);
 const outputPath = new URL('../src/data/levels.js', import.meta.url);
 const source = JSON.parse(await readFile(sourcePath, 'utf8'));
 const configs = [
-  { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 2, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
-  { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 4, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
-  { chapter: 10, w: 10, h: 10, colors: 8, walls: 6, checkpoints: 5, prefill: [0], wallPattern: 'scatter', budgetMs: 300, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
+  { chapter: 8, w: 8, h: 8, colors: 7, walls: 8, checkpoints: 0, labelFa: 'پیچِ موج', labelEn: 'Wave Maze' },
+  { chapter: 9, w: 9, h: 9, colors: 8, walls: 14, checkpoints: 1, labelFa: 'گرهِ رصد', labelEn: 'Observatory Knot' },
+  { chapter: 10, w: 10, h: 10, colors: 8, walls: 6, checkpoints: 2, prefill: [0], wallPattern: 'scatter', budgetMs: 300, labelFa: 'آزمونِ عرش', labelEn: 'Throne Trial' },
 ];
 const fingerprint = (level) => JSON.stringify({
   w: level.w, h: level.h, walls: level.walls, dots: level.dots, solution: level.solution,
@@ -37,14 +37,13 @@ for (const config of configs) {
     let acceptedStats = null;
     const diagnostics = { noPath: 0, lowWalls: 0, duplicate: 0, multiple: 0, unproven: 0, unsolved: 0, lowTurns: 0, shortPath: 0 };
     for (let attempt = 0; attempt < 120 && !accepted; attempt++) {
-      const checkpointsPerColor = config.checkpoints + 1 + Math.min(1, Math.floor(attempt / 60));
       const raw = generateLevel({
         w: config.w,
         h: config.h,
         colors: config.colors,
         wallPattern: config.wallPattern || 'maze',
         wallCount: config.walls,
-        checkpointsPerColor,
+        checkpointsPerColor: config.checkpoints,
         prefill: config.prefill || [],
         seed: 20261214 + config.chapter * 100000 + number * 1000 + attempt,
         budgetMs: config.budgetMs || 120,
@@ -97,16 +96,16 @@ for (const config of configs) {
 source.levels = source.levels.filter((level) => level.chapter <= 7).concat(generated);
 const descriptions = {
   8: {
-    fa: 'هشت‌درهشت، هفت‌رنگ و دیوارهای بیشتر؛ هر رشته دو گرهٔ میانی دارد و همهٔ خانه‌ها باید پوشش داده شوند.',
-    en: 'Eight-by-eight, seven colours, and denser walls. Each strand has two checkpoints and every playable cell must be covered.',
+    fa: 'هشت‌درهشت و هفت‌رنگ؛ فقط دو گره برای هر رشته، دیوارهای هزارتویی و مسیرهایی که باید تمام صفحه را پوشش دهند.',
+    en: 'Eight-by-eight and seven colours: only two endpoint knots per strand, maze walls, and paths that cover every playable cell.',
   },
   9: {
-    fa: 'نه‌درنه و هشت‌رنگ؛ سه گرهٔ میانی برای هر رشته، گذرگاه‌های باریک و راه‌حل یکتا.',
-    en: 'Nine-by-nine and eight colours: three checkpoints per strand, narrow corridors, and one proven solution.',
+    fa: 'نه‌درنه و هشت‌رنگ؛ فقط یک گرهٔ میانی برای هر رشته، گذرگاه‌های باریک و راه‌حل یکتا.',
+    en: 'Nine-by-nine and eight colours: one checkpoint per strand, narrow corridors, and one proven solution.',
   },
   10: {
-    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ، رشته‌های بلندتر و پنج گرهٔ میانی؛ تنها یک راه‌حل کامل وجود دارد.',
-    en: 'The final ten-by-ten trial with eight colours, longer strands, five checkpoints, and exactly one complete solution.',
+    fa: 'آزمون نهایی ده‌در‌ده با هشت‌رنگ؛ دو گرهٔ میانی برای هر رشته و مسیرهای بلند و پیچیده با راه‌حل یکتا.',
+    en: 'The final ten-by-ten trial with eight colours: two checkpoints per strand and long, intricate paths with exactly one solution.',
   },
 };
 for (const chapter of source.chapters) if (descriptions[chapter.id]) chapter.blurb = descriptions[chapter.id];
@@ -129,5 +128,6 @@ for (const chapter of [8, 9, 10]) {
   const rows = quality.filter((row) => row.id.startsWith('c' + chapter + '-'));
   console.log('Chapter ' + chapter + ': ' + rows.length + ' unique puzzles; average walls=' +
     (rows.reduce((sum, row) => sum + row.walls, 0) / rows.length).toFixed(1) +
-    ', average turns=' + (rows.reduce((sum, row) => sum + row.turns, 0) / rows.length).toFixed(1));
+    ', average turns=' + (rows.reduce((sum, row) => sum + row.turns, 0) / rows.length).toFixed(1) +
+    ', average visible knots=' + (rows.reduce((sum, row) => sum + row.dots, 0) / rows.length).toFixed(1));
 }

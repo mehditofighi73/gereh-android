@@ -4,37 +4,14 @@ on:
   push:
     branches:
       - "work/**"
+      - "beta/**"
 
 permissions:
   contents: read
 
 jobs:
-  patch:
-    name: Generate and validate consolidation patch
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Generate patch from the official v1.1.0 baseline
-        run: |
-          BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
-          mkdir -p patch-output
-          git diff --binary "$BASE_COMMIT"...HEAD > patch-output/v1.1.2-consolidation.patch
-          test -s patch-output/v1.1.2-consolidation.patch
-          git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
-          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/patch-output/v1.1.2-consolidation.patch"
-          git worktree remove /tmp/gereh-patch-base
-          sha256sum patch-output/v1.1.2-consolidation.patch > patch-output/v1.1.2-consolidation.patch.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gereh-v1.1.2-consolidation-patch
-          path: patch-output/
-          if-no-files-found: error
-          retention-days: 30
-
   candidate:
-    name: Build signed Android candidate
+    name: Build signed Android test APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +64,7 @@ jobs:
       - run: npx cap add android
       - run: npx cap sync android
 
-      - name: Configure and verify existing signing identity
+      - name: Configure existing release signing identity and derive version
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -136,35 +113,27 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 1 | tee /tmp/gereh-badging.txt
-          grep -q "package: name='app.gereh.puzzle' versionCode='10102' versionName='1.1.2'" /tmp/gereh-badging.txt
+          grep -F "package: name='app.gereh.puzzle' versionCode='$GEREH_VERSION_CODE' versionName='$GEREH_VERSION_NAME'" /tmp/gereh-badging.txt
 
       - name: Prepare candidate and checksum
         run: |
           mkdir -p candidate
-          cp android/app/build/outputs/apk/release/app-release.apk candidate/gereh-v1.1.2-android-candidate.apk
-          sha256sum candidate/gereh-v1.1.2-android-candidate.apk > candidate/gereh-v1.1.2-android-candidate.apk.sha256
-          BASE_COMMIT="15a59ca0a3d159d5c1cab263374a9e43e86d10dd"
-          git diff --binary "$BASE_COMMIT"...HEAD > candidate/v1.1.2-consolidation.patch
-          test -s candidate/v1.1.2-consolidation.patch
-          git worktree add --detach /tmp/gereh-patch-base "$BASE_COMMIT"
-          git -C /tmp/gereh-patch-base apply --check "$GITHUB_WORKSPACE/candidate/v1.1.2-consolidation.patch"
-          git worktree remove /tmp/gereh-patch-base
-          sha256sum candidate/v1.1.2-consolidation.patch > candidate/v1.1.2-consolidation.patch.sha256
+          APK_NAME="gereh-$GEREH_VERSION_NAME-android-candidate.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "candidate/$APK_NAME"
+          sha256sum "candidate/$APK_NAME" > "candidate/$APK_NAME.sha256"
           {
-            echo "Patch base: $BASE_COMMIT"
-            echo "Patch target: $GITHUB_SHA"
-            echo "Patch: v1.1.2-consolidation.patch"
             echo "Version: $GEREH_VERSION_NAME"
             echo "Version code: $GEREH_VERSION_CODE"
             echo "Package: app.gereh.puzzle"
             echo "Commit: $GITHUB_SHA"
+            echo "Branch: $GITHUB_REF_NAME"
             echo "Signing: verified with the configured release keystore"
-            echo "Distribution: GitHub Actions artifact only; no GitHub Release is created"
+            echo "Distribution: GitHub Actions candidate artifact only; no GitHub Release is created"
           } > candidate/BUILD-INFO.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gereh-v1.1.2-android-candidate
+          name: gereh-android-candidate-${{ github.run_number }}
           path: candidate/
           if-no-files-found: error
           retention-days: 30

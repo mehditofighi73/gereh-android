@@ -1061,3 +1061,37 @@ button {
 @media (max-width: 520px) {
   .tool--knowledge .tool__label { font-size: .58rem; white-space: normal; }
 }
+
+
+.about-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 14px 0 10px;
+  color: var(--ink-soft);
+  font-size: .86rem;
+}
+.about-meta strong { color: var(--ink); }
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+.about-links a {
+  color: var(--gold);
+  font-size: .82rem;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-strong);
+}
+.about-links a:hover { color: var(--ink); }
+.about-update { margin: 2px 0 10px; }
+.about-update .btn { width: 100%; }
+.about-update .btn:disabled { opacity: .6; cursor: wait; }
+.about-update__status {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: .78rem;
+  line-height: 1.7;
+}

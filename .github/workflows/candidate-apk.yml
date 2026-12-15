@@ -78,6 +78,8 @@ jobs:
         run: npx playwright test
       - run: npm run build
       - run: npx cap add android
+      - name: Configure native APK updater
+        run: node scripts/patch-android-updater.mjs
       - run: npx cap sync android
 
       - name: Configure existing release signing identity and derive version

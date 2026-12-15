@@ -90,6 +90,47 @@ export function resetStrands(state) {
   rebuildOccupancy(state);
 }
 
+/**
+ * Apply a complete, validated solution strand as one undoable action.
+ * `cells` contains only the cells to append (or the whole path for an empty strand).
+ */
+export function applyStrandCompletion(state, color, cells) {
+  if (!state || !Number.isInteger(color) || color < 0 || color >= state.colors) return false;
+  if (!Array.isArray(cells) || !cells.length || state.pending) return false;
+
+  const current = state.strands[color] || [];
+  const path = current.concat(cells);
+  if (path.length < 2 || state.dots[path[0]] !== color || state.dots[path[path.length - 1]] !== color) return false;
+
+  const visited = new Set();
+  for (let i = 0; i < path.length; i++) {
+    const cell = path[i];
+    if (!Number.isInteger(cell) || cell < 0 || cell >= state.w * state.h) return false;
+    if (visited.has(cell) || state.walls[cell]) return false;
+    visited.add(cell);
+    if (i > 0 && !areAdjacent(state.w, path[i - 1], cell)) return false;
+    const dotOwner = state.dots[cell];
+    if (dotOwner >= 0 && dotOwner !== color) return false;
+    if (dotOwner === color && i !== 0 && i !== path.length - 1) return false;
+    const owner = state.occupancy[cell];
+    if (owner >= 0 && owner !== color) return false;
+    for (let other = 0; other < state.colors; other++) {
+      if (other !== color && state.prefill[other]?.includes(cell)) return false;
+    }
+  }
+
+  if (state.dotCells[color].some((dot) => !visited.has(dot))) return false;
+  pushHistory(state);
+  state.strands[color] = path;
+  state.moves += cells.length;
+  state.pending = null;
+  state.sealed = false;
+  state.sealedTip = null;
+  state.solved = false;
+  rebuildOccupancy(state);
+  return true;
+}
+
 export function cellOwner(state, cell) {
   return state.occupancy[cell];
 }

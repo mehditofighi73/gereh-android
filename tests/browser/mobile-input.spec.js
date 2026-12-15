@@ -203,3 +203,53 @@ test('mobile touch can resume around a wall without lifting the finger', async (
   expect(result.pending).toBeNull();
   expect(result.toast).toContain('حفره');
 });
+
+test('knowledge assist completes one knot in early chapters and two in later chapters', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('/');
+  await page.locator('[data-action="play"]').click();
+  await expect(page.locator('#btn-knowledge-assist')).toBeEnabled();
+  await page.locator('#btn-knowledge-assist').click();
+  await expect(page.locator('[data-knowledge-category="geography"]')).toBeVisible();
+  await page.locator('[data-knowledge-category="geography"]').click();
+  await expect(page.locator('[data-knowledge-answer]')).toHaveCount(4);
+
+  const seenId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  const question = (await import('../../src/data/knowledge-questions.json', { with: { type: 'json' } })).default.questions.find((item) => item.id === seenId);
+  const options = await page.locator('[data-knowledge-answer]').allTextContents();
+  const correctIndex = options.indexOf(question.options[question.correctIndex]);
+  expect(correctIndex).toBeGreaterThanOrEqual(0);
+  await page.locator(`[data-knowledge-answer="${correctIndex}"]`).click();
+  await expect(page.locator('#modal')).toBeHidden();
+
+  const early = await page.evaluate(() => {
+    const app = window.__gereh;
+    return {
+      completed: app.state.strands.filter((strand, color) => app.state.dotCells[color].every((dot) => strand.includes(dot))).length,
+      moves: app.state.moves,
+      seen: JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.length,
+    };
+  });
+  expect(early.completed).toBe(1);
+  expect(early.moves).toBeGreaterThan(0);
+  expect(early.seen).toBe(1);
+  await expect(page.locator('#btn-knowledge-assist')).toBeDisabled();
+
+  const chapterSixIndex = (await import('../../src/data/levels.js')).LEVELS.findIndex((level) => level.chapter === 6);
+  expect(chapterSixIndex).toBeGreaterThanOrEqual(0);
+  await page.evaluate((index) => window.__gereh.startLevel(index, 'campaign'), chapterSixIndex);
+  await expect(page.locator('#btn-knowledge-assist')).toBeEnabled();
+  await page.locator('#btn-knowledge-assist').click();
+  await page.locator('[data-knowledge-category="history"]').click();
+  const laterId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  const laterQuestion = (await import('../../src/data/knowledge-questions.json', { with: { type: 'json' } })).default.questions.find((item) => item.id === laterId);
+  const laterOptions = await page.locator('[data-knowledge-answer]').allTextContents();
+  const laterCorrectIndex = laterOptions.indexOf(laterQuestion.options[laterQuestion.correctIndex]);
+  await page.locator(`[data-knowledge-answer="${laterCorrectIndex}"]`).click();
+  await expect(page.locator('#modal')).toBeHidden();
+  const later = await page.evaluate(() => {
+    const app = window.__gereh;
+    return app.state.strands.filter((strand, color) => app.state.dotCells[color].every((dot) => strand.includes(dot))).length;
+  });
+  expect(later).toBe(2);
+});

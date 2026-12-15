@@ -73,10 +73,15 @@ const STRINGS = {
     'action.sound': 'صدا',
     'action.help': 'راهنما',
     'action.settings': 'تنظیمات',
-    'action.undo': 'برگشت',
-    'action.redo': 'انجام دوباره',
-    'action.hint': 'راهنمایی',
-    'action.reset': 'از نو',
+    'action.about': 'درباره',
+    'action.undo': 'بازگشت',
+    'action.redo': 'جلو رفتن',
+    'action.hint': 'راهنما',
+    'action.reset': 'تکرار',
+
+    'about.title': 'دربارهٔ گره',
+    'about.description': 'گره یک بازی پازل هندسی با الهام از هنر گره‌چینی و کاشی‌کاری ایرانی است. مسیرها را کامل کن و نقش‌ها را به هم پیوند بده.',
+    'about.version': 'نسخهٔ {version}',
 
     'win.title': 'کاشی‌کاری کامل شد',
     'win.sub': 'گره‌ها بسته شدند.',
@@ -214,10 +219,15 @@ const STRINGS = {
     'action.sound': 'Sound',
     'action.help': 'Help',
     'action.settings': 'Settings',
+    'action.about': 'About',
     'action.undo': 'Undo',
     'action.redo': 'Redo',
     'action.hint': 'Hint',
-    'action.reset': 'Reset',
+    'action.reset': 'Restart',
+
+    'about.title': 'About Gereh',
+    'about.description': 'Gereh is a geometric puzzle inspired by Persian girih patterns and traditional tilework. Complete the paths and bring each design together.',
+    'about.version': 'Version {version}',
 
     'win.title': 'Tilework complete',
     'win.sub': 'Every knot is closed.',
@@ -323,6 +333,9 @@ export function createI18n(store) {
     });
     root.querySelectorAll('[data-i18n-title]').forEach((el) => {
       el.title = t(el.dataset.i18nTitle);
+    });
+    root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+      el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
     });
     const label = document.getElementById('lang-label');
     if (label) label.textContent = lang === 'fa' ? 'EN' : 'فا';

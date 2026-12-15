@@ -44,17 +44,31 @@
         </button>
 
         <nav class="topbar__actions">
-          <button class="icon-btn" id="btn-lang" type="button" data-i18n-title="action.language">
-            <span id="lang-label">EN</span>
+          <button class="icon-btn" id="btn-lang" type="button" data-i18n-title="action.language" data-i18n-aria-label="action.language">
+            <span class="icon-btn__glyph" aria-hidden="true">文</span>
+            <span class="icon-btn__label" data-i18n="action.language">زبان</span>
+            <span class="icon-btn__badge" id="lang-label" aria-hidden="true">EN</span>
           </button>
-          <button class="icon-btn" id="btn-theme" type="button" data-i18n-title="action.theme">
-            <span id="theme-icon">◐</span>
+          <button class="icon-btn" id="btn-theme" type="button" data-i18n-title="action.theme" data-i18n-aria-label="action.theme">
+            <span class="icon-btn__glyph" id="theme-icon" aria-hidden="true">◐</span>
+            <span class="icon-btn__label" data-i18n="action.theme">پوسته</span>
           </button>
-          <button class="icon-btn" id="btn-sound" type="button" data-i18n-title="action.sound">
-            <span id="sound-icon">♪</span>
+          <button class="icon-btn" id="btn-sound" type="button" data-i18n-title="action.sound" data-i18n-aria-label="action.sound">
+            <span class="icon-btn__glyph" id="sound-icon" aria-hidden="true">♪</span>
+            <span class="icon-btn__label" data-i18n="action.sound">صدا</span>
           </button>
-          <button class="icon-btn" id="btn-settings" type="button" data-i18n-title="action.settings">⚙</button>
-          <button class="icon-btn" id="btn-help" type="button" data-i18n-title="action.help">؟</button>
+          <button class="icon-btn" id="btn-settings" type="button" data-i18n-title="action.settings" data-i18n-aria-label="action.settings">
+            <span class="icon-btn__glyph" aria-hidden="true">⚙</span>
+            <span class="icon-btn__label" data-i18n="action.settings">تنظیمات</span>
+          </button>
+          <button class="icon-btn" id="btn-help" type="button" data-i18n-title="action.help" data-i18n-aria-label="action.help">
+            <span class="icon-btn__glyph" aria-hidden="true">؟</span>
+            <span class="icon-btn__label" data-i18n="action.help">راهنما</span>
+          </button>
+          <button class="icon-btn" id="btn-about" type="button" data-i18n-title="action.about" data-i18n-aria-label="action.about">
+            <span class="icon-btn__glyph" aria-hidden="true">ⓘ</span>
+            <span class="icon-btn__label" data-i18n="action.about">درباره</span>
+          </button>
         </nav>
       </header>
 
@@ -161,16 +175,20 @@
 
             <div class="game__bar">
               <button class="tool" type="button" data-action="undo" data-i18n-title="action.undo">
-                <span aria-hidden="true">↶</span>
+                <span class="tool__glyph" aria-hidden="true">↶</span>
+                <span class="tool__label" data-i18n="action.undo">برگشت</span>
               </button>
               <button class="tool" type="button" data-action="redo" data-i18n-title="action.redo">
-                <span aria-hidden="true">↷</span>
+                <span class="tool__glyph" aria-hidden="true">↷</span>
+                <span class="tool__label" data-i18n="action.redo">جلو رفتن</span>
               </button>
               <button class="tool" type="button" data-action="hint" data-i18n-title="action.hint">
-                <span aria-hidden="true">✦</span>
+                <span class="tool__glyph" aria-hidden="true">✦</span>
+                <span class="tool__label" data-i18n="action.hint">راهنما</span>
               </button>
               <button class="tool" type="button" data-action="reset" data-i18n-title="action.reset">
-                <span aria-hidden="true">⟲</span>
+                <span class="tool__glyph" aria-hidden="true">⟲</span>
+                <span class="tool__label" data-i18n="action.reset">تکرار</span>
               </button>
             </div>
           </div>

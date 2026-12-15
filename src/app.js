@@ -112,6 +112,7 @@ export function createApp() {
   }
 
   modal.querySelector('.modal__scrim').addEventListener('click', closeModal);
+  modal.querySelector('.modal__close').addEventListener('click', closeModal);
 
   /* ── menu ────────────────────────────────────────── */
   function renderMenu() {
@@ -755,6 +756,16 @@ export function createApp() {
     `);
   }
 
+  function openAbout() {
+    openModal(`
+      <div class="modal__about-mark" aria-hidden="true">✺</div>
+      <h3>${t('about.title')}</h3>
+      <p>${t('about.description')}</p>
+      <span class="modal__about-version">${t('about.version', { version: VERSION })}</span>
+      <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>
+    `);
+  }
+
   function openSettings() {
     const lang = store.getSetting('lang', 'fa');
     const theme = store.getSetting('theme', 'dark');
@@ -917,6 +928,7 @@ export function createApp() {
     }
   });
   el('btn-help').addEventListener('click', openHelp);
+  el('btn-about').addEventListener('click', openAbout);
   el('backup-file').addEventListener('change', async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';

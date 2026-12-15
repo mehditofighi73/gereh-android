@@ -510,8 +510,6 @@ export function createApp() {
     state = createState(level);
     won = false;
     hint = null;
-    knowledgeHintUsed = false;
-    updateKnowledgeButton();
     elapsed = 0;
     startedAt = 0;
     updateHud();
@@ -540,8 +538,6 @@ export function createApp() {
     startedAt = 0;
     elapsed = 0;
     won = false;
-    knowledgeHintUsed = false;
-    updateKnowledgeButton();
     audio.undo();
     updateHud();
   }

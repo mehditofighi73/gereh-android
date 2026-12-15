@@ -6,7 +6,7 @@ const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, symbols: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
-  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [] },
+  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [], knowledgeQuiz: { seen: [] } },
 };
 
 function clone(value) {
@@ -60,6 +60,16 @@ function normalizeBonusProgress(value, strict = false) {
     bestMoves: value.bestMoves ?? null,
     stars: value.stars ?? 0,
   };
+}
+
+function normalizeKnowledgeQuiz(value, strict = false) {
+  if (value === undefined || value === null) return { seen: [] };
+  if (!isRecord(value) || (value.seen !== undefined && !Array.isArray(value.seen))) return strict ? null : { seen: [] };
+  const seen = value.seen ?? [];
+  if (seen.length > 300 || seen.some((id) => typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id))) {
+    return strict ? null : { seen: [] };
+  }
+  return { seen: [...new Set(seen)] };
 }
 
 function normalizeBackup(backup) {
@@ -132,7 +142,7 @@ export function createStore(storage = globalThis.localStorage) {
         levels: (parsed.progress && parsed.progress.levels) || {},
         daily: (parsed.progress && parsed.progress.daily) || {},
         bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
-        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
+        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),\n        knowledgeQuiz: normalizeKnowledgeQuiz(parsed.progress && parsed.progress.knowledgeQuiz),
       };
       if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
         progress.bonus = normalizeBonusProgress(undefined);
@@ -246,7 +256,7 @@ export function createStore(storage = globalThis.localStorage) {
         firstCompletion: !prev.done,
       };
     },
-    adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },
+    adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },\n    knowledgeQuizSeenIds() { return [...data.progress.knowledgeQuiz.seen]; },\n    markKnowledgeQuestionSeen(id) {\n      if (typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id)) return false;\n      if (data.progress.knowledgeQuiz.seen.includes(id)) return false;\n      if (data.progress.knowledgeQuiz.seen.length >= 300) return false;\n      data.progress.knowledgeQuiz.seen.push(id);\n      save();\n      return true;\n    },
     adaptiveProfile() { return getAdaptiveProfile(data.progress.adaptiveHistory); },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
     setDailyAdaptiveTier(dateKey, tier) {

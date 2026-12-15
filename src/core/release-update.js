@@ -42,6 +42,6 @@ export async function fetchLatestAndroidRelease(fetchImpl = fetch) {
     headers: { Accept: 'application/vnd.github+json' },
     cache: 'no-store',
   });
-  if (!response.ok) throw new Error(\`GitHub release check failed (\${response.status}).\`);
+  if (!response.ok) throw new Error('GitHub release check failed (' + response.status + ').');
   return response.json();
 }

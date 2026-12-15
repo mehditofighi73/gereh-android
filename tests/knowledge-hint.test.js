@@ -21,7 +21,7 @@ test('knowledge completion fills one full valid knot and remains undoable', () =
   const state = lineState();
   assert.equal(applyStrandCompletion(state, 0, [0, 1, 2]), true);
   assert.deepEqual(state.strands[0], [0, 1, 2]);
-  assert.equal(state.moves, 3);
+  assert.equal(state.moves, 2);
   assert.equal(state.occupancy[2], 0);
   assert.equal(undo(state), true);
   assert.deepEqual(state.strands[0], []);

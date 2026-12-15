@@ -30,7 +30,6 @@ import { VERSION } from './version.js';
 import { triggerHaptic, isNative, shareTextFile } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { actionTrigger } from './ui/action-target.js';
-import { applyStrandCompletion } from './core/state.js';
 import { pickKnowledgeQuestion, getKnowledgeCategoryProgress } from './core/knowledge-quiz.js';
 import KNOWLEDGE_DATA from './data/knowledge-questions.json' with { type: 'json' };
 

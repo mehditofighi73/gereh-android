@@ -65,7 +65,7 @@ public class GerehUpdaterPlugin extends Plugin {
         String fileName = call.getString("fileName");
         if (url == null || fileName == null ||
             !url.startsWith("https://github.com/mehditofighi73/gereh-android/releases/download/") ||
-            !fileName.matches("gereh-v[0-9]+\\.[0-9]+\\.[0-9]+-android\\.apk")) {
+            !fileName.matches("gereh-v[0-9]+[.][0-9]+[.][0-9]+-android[.]apk")) {
             call.reject("Untrusted APK download request.");
             return;
         }

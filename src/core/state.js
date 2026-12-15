@@ -111,7 +111,6 @@ export function applyStrandCompletion(state, color, cells) {
     if (i > 0 && !areAdjacent(state.w, path[i - 1], cell)) return false;
     const dotOwner = state.dots[cell];
     if (dotOwner >= 0 && dotOwner !== color) return false;
-    if (dotOwner === color && i !== 0 && i !== path.length - 1) return false;
     const owner = state.occupancy[cell];
     if (owner >= 0 && owner !== color) return false;
     for (let other = 0; other < state.colors; other++) {

@@ -161,9 +161,9 @@ await writeFile(join(javaDir, 'GerehUpdaterPlugin.java'), plugin);
 const manifestPath = join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
 let manifest = await readFile(manifestPath, 'utf8');
 if (!manifest.includes('android.permission.REQUEST_INSTALL_PACKAGES')) {
-  const opening = manifest.match(/<manifest\\b[^>]*>/);
+  const opening = manifest.match(/<manifest\b[^>]*>/);
   if (!opening) throw new Error('Android manifest root element was not found.');
-  manifest = manifest.replace(opening[0], opening[0] + '\\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />');
+  manifest = manifest.replace(opening[0], opening[0] + '\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />');
   await writeFile(manifestPath, manifest);
 }
 console.log('GerehUpdater native plugin and install permission configured.');

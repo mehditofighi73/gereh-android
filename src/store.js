@@ -117,7 +117,9 @@ function normalizeBackup(backup) {
   if (bonus.done && getExperience({ levels, daily }) < BONUS_UNLOCK_XP) return null;
   const adaptiveHistory = normalizeAdaptiveHistory(backup.progress.adaptiveHistory, true);
   if (!adaptiveHistory) return null;
-  const progress = { levels, daily, bonus, adaptiveHistory };
+  const knowledgeQuiz = normalizeKnowledgeQuiz(backup.progress.knowledgeQuiz, true);
+  if (!knowledgeQuiz) return null;
+  const progress = { levels, daily, bonus, adaptiveHistory, knowledgeQuiz };
   return {
     settings: {
       lang: settings.lang ?? DEFAULTS.settings.lang,
@@ -142,7 +144,8 @@ export function createStore(storage = globalThis.localStorage) {
         levels: (parsed.progress && parsed.progress.levels) || {},
         daily: (parsed.progress && parsed.progress.daily) || {},
         bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
-        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),\n        knowledgeQuiz: normalizeKnowledgeQuiz(parsed.progress && parsed.progress.knowledgeQuiz),
+        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
+        knowledgeQuiz: normalizeKnowledgeQuiz(parsed.progress && parsed.progress.knowledgeQuiz),
       };
       if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
         progress.bonus = normalizeBonusProgress(undefined);
@@ -256,7 +259,16 @@ export function createStore(storage = globalThis.localStorage) {
         firstCompletion: !prev.done,
       };
     },
-    adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },\n    knowledgeQuizSeenIds() { return [...data.progress.knowledgeQuiz.seen]; },\n    markKnowledgeQuestionSeen(id) {\n      if (typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id)) return false;\n      if (data.progress.knowledgeQuiz.seen.includes(id)) return false;\n      if (data.progress.knowledgeQuiz.seen.length >= 300) return false;\n      data.progress.knowledgeQuiz.seen.push(id);\n      save();\n      return true;\n    },
+    adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },
+    knowledgeQuizSeenIds() { return [...data.progress.knowledgeQuiz.seen]; },
+    markKnowledgeQuestionSeen(id) {
+      if (typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id)) return false;
+      if (data.progress.knowledgeQuiz.seen.includes(id)) return false;
+      if (data.progress.knowledgeQuiz.seen.length >= 300) return false;
+      data.progress.knowledgeQuiz.seen.push(id);
+      save();
+      return true;
+    },
     adaptiveProfile() { return getAdaptiveProfile(data.progress.adaptiveHistory); },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
     setDailyAdaptiveTier(dateKey, tier) {

@@ -88,7 +88,7 @@ test('action buttons show localized labels and the about dialog follows the sele
 
   await page.locator('#btn-about').click();
   await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
-  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.5.1');
+  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.6.0-rc.1');
   await page.locator('.modal__close').click();
 
   await page.locator('#btn-lang').click();

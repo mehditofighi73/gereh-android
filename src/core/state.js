@@ -122,7 +122,7 @@ export function applyStrandCompletion(state, color, cells) {
   if (state.dotCells[color].some((dot) => !visited.has(dot))) return false;
   pushHistory(state);
   state.strands[color] = path;
-  state.moves += cells.length;
+  state.moves += Math.max(0, cells.length - (current.length ? 0 : 1));
   state.pending = null;
   state.sealed = false;
   state.sealedTip = null;

@@ -73,7 +73,7 @@ test('every campaign solution is orthogonal, non-overlapping, and covers the pla
 });
 
 
-test('late maze chapters use distinct checkpointed puzzles', () => {
+test('late maze chapters use distinct puzzles with fewer, better-spaced knots', () => {
   const fingerprint = (level) => JSON.stringify({
     w: level.w,
     h: level.h,
@@ -91,31 +91,52 @@ test('late maze chapters use distinct checkpointed puzzles', () => {
     const dotsByColor = Array.from({ length: level.colors }, () => 0);
     for (const [, , color] of level.dots) dotsByColor[color]++;
     for (let color = 0; color < level.colors; color++) {
-      assert.ok(dotsByColor[color] >= 3, `${level.id}: colour ${color} needs intermediate checkpoints`);
+      assert.ok(dotsByColor[color] >= 2, `${level.id}: each colour needs its two endpoints`);
+      assert.ok(dotsByColor[color] <= 5, `${level.id}: too many knots on one colour`);
     }
   }
 });
 
 
-test('late maze chapters scale board size, colours, walls, and checkpoints', () => {
+test('late maze chapters scale board size while keeping visible knots sparse and separated', () => {
   const expectations = {
-    8: { w: 8, h: 8, colors: 7, walls: 6, dotsPerColor: 4 },
-    9: { w: 9, h: 9, colors: 8, walls: 10, dotsPerColor: 5 },
-    10: { w: 10, h: 10, colors: 8, walls: 4, dotsPerColor: 6 },
+    8: { w: 8, h: 8, colors: 6, walls: 7, maxDots: 16, maxAverageDots: 15, maxAdjacentPairs: 9, maxPairsWithin2: 20 },
+    9: { w: 9, h: 9, colors: 7, walls: 12, maxDots: 18, maxAverageDots: 16, maxAdjacentPairs: 10, maxPairsWithin2: 19 },
+    10: { w: 10, h: 10, colors: 7, walls: 9, maxDots: 26, maxAverageDots: 19, maxAdjacentPairs: 9, maxPairsWithin2: 25 },
   };
   for (const [chapter, expected] of Object.entries(expectations)) {
     const levels = LEVELS.filter((level) => level.chapter === Number(chapter));
     assert.equal(levels.length, 18);
+    assert.ok(levels.reduce((sum, level) => sum + level.dots.length, 0) / levels.length <= expected.maxAverageDots, `chapter ${chapter}: too many visible knots on average`);
+    let totalAdjacentPairs = 0;
+    let totalPairsWithin2 = 0;
     for (const level of levels) {
       assert.equal(level.w, expected.w, `${level.id}: board width`);
       assert.equal(level.h, expected.h, `${level.id}: board height`);
       assert.equal(level.colors, expected.colors, `${level.id}: colour count`);
       assert.ok(level.walls.length >= expected.walls, `${level.id}: maze wall density`);
+      assert.ok(level.dots.length <= expected.maxDots, `${level.id}: too many visible knots`);
+      assert.ok(level.difficulty >= 1 && level.difficulty <= 5, `${level.id}: difficulty must stay within the five-level UI scale`);
       const counts = Array.from({ length: level.colors }, () => 0);
       for (const [, , color] of level.dots) counts[color]++;
       for (let color = 0; color < level.colors; color++) {
-        assert.ok(counts[color] >= expected.dotsPerColor, `${level.id}: checkpoint density for colour ${color}`);
+        assert.ok(counts[color] >= 2, `${level.id}: colour ${color} needs both endpoints`);
       }
+      let adjacentPairs = 0;
+      let pairsWithin2 = 0;
+      for (let i = 0; i < level.dots.length; i++) {
+        for (let j = i + 1; j < level.dots.length; j++) {
+          const distance = Math.abs(level.dots[i][0] - level.dots[j][0]) + Math.abs(level.dots[i][1] - level.dots[j][1]);
+          if (distance === 1) adjacentPairs++;
+          if (distance <= 2) pairsWithin2++;
+        }
+      }
+      assert.ok(adjacentPairs <= expected.maxAdjacentPairs, `${level.id}: too many adjacent knot pairs`);
+      assert.ok(pairsWithin2 <= expected.maxPairsWithin2, `${level.id}: knots are too crowded`);
+      totalAdjacentPairs += adjacentPairs;
+      totalPairsWithin2 += pairsWithin2;
     }
+    assert.ok(totalAdjacentPairs / levels.length <= 8, `chapter ${chapter}: too many adjacent knot pairs on average`);
+    assert.ok(totalPairsWithin2 / levels.length <= 16, `chapter ${chapter}: knots are too crowded on average`);
   }
 });

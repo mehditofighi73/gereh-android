@@ -1,6 +1,6 @@
 {
   "name": "gereh-android",
-  "version": "1.4.1",
+  "version": "1.5.0-rc.1",
   "private": false,
   "type": "module",
   "description": "Gereh — Persian geometric puzzle inspired by traditional tilework",
@@ -14,7 +14,8 @@
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
-    "levels:generate:maze": "node tools/generate-maze-campaign.mjs"
+    "levels:generate:maze": "node tools/generate-maze-campaign.mjs && npm run levels:optimize:maze",
+    "levels:optimize:maze": "node tools/optimize-maze-campaign.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",

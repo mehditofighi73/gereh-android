@@ -89,7 +89,8 @@ public class GerehUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void getDownloadStatus(PluginCall call) {
-        long id = call.getLong("downloadId", -1L);
+        Long idValue = call.getLong("downloadId");
+        long id = idValue == null ? -1L : idValue;
         if (id < 0) {
             call.reject("Invalid download ID.");
             return;

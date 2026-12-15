@@ -254,3 +254,22 @@ test('knowledge assist completes one knot in early chapters and two in later cha
   });
   expect(later).toBe(2);
 });
+
+test('knowledge quiz consumes a timed-out question and selects a different one next', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-action="play"]').click();
+  await page.locator('#btn-knowledge-assist').click();
+  await page.locator('[data-knowledge-category="science-tech"]').click();
+  const firstId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  await page.evaluate(() => {
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + 31_000;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('#modal-body')).toContainText('زمان پاسخ‌گویی تمام شد');
+  await expect(page.locator('#modal-body')).toContainText('پاسخ درست');
+  await page.locator('[data-knowledge-next]').click();
+  const secondId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  expect(secondId).not.toBe(firstId);
+  await expect(page.locator('[data-knowledge-answer]')).toHaveCount(4);
+});

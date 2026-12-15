@@ -88,7 +88,11 @@ test('action buttons show localized labels and the about dialog follows the sele
 
   await page.locator('#btn-about').click();
   await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
-  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.6.0-rc.1');
+  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.6.0');
+  await expect(page.locator('#modal-body')).toContainText('مهدی توفیقی نعیم');
+  await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73"]')).toBeVisible();
+  await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73/gereh-android"]')).toBeVisible();
+  await expect(page.locator('#about-update')).toHaveText('بررسی و نصب بروزرسانی');
   await page.locator('.modal__close').click();
 
   await page.locator('#btn-lang').click();

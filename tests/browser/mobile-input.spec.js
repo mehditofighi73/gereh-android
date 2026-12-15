@@ -102,6 +102,7 @@ test('action buttons show localized labels and the about dialog follows the sele
   await expect(page.locator('[data-action="undo"] .tool__label')).toHaveText('Undo');
   await expect(page.locator('[data-action="redo"] .tool__label')).toHaveText('Redo');
   await expect(page.locator('[data-action="hint"] .tool__label')).toHaveText('Hint');
+  await expect(page.locator('[data-action="knowledge-assist"] .tool__label')).toHaveText('Knowledge help');
   await expect(page.locator('[data-action="reset"] .tool__label')).toHaveText('Restart');
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

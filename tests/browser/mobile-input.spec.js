@@ -76,6 +76,38 @@ async function touchSequence(page, cells) {
   await cdp.detach();
 }
 
+test('action buttons show localized labels and the about dialog follows the selected language', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+
+  await expect(page.locator('#btn-lang .icon-btn__label')).toHaveText('زبان');
+  await expect(page.locator('#btn-theme .icon-btn__label')).toHaveText('پوسته');
+  await expect(page.locator('#btn-sound .icon-btn__label')).toHaveText('صدا');
+  await expect(page.locator('#btn-settings .icon-btn__label')).toHaveText('تنظیمات');
+  await expect(page.locator('#btn-about .icon-btn__label')).toHaveText('درباره');
+
+  await page.locator('#btn-about').click();
+  await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
+  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.5.0');
+  await page.locator('.modal__close').click();
+
+  await page.locator('#btn-lang').click();
+  await expect(page.locator('#btn-about .icon-btn__label')).toHaveText('About');
+  await expect(page.locator('#btn-settings .icon-btn__label')).toHaveText('Settings');
+  await page.locator('#btn-about').click();
+  await expect(page.locator('#modal-body h3')).toHaveText('About Gereh');
+  await page.locator('.modal__actions [data-close]').click();
+
+  await page.locator('[data-action="play"]').click();
+  await expect(page.locator('[data-action="undo"] .tool__label')).toHaveText('Undo');
+  await expect(page.locator('[data-action="redo"] .tool__label')).toHaveText('Redo');
+  await expect(page.locator('[data-action="hint"] .tool__label')).toHaveText('Hint');
+  await expect(page.locator('[data-action="reset"] .tool__label')).toHaveText('Restart');
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+});
+
 test('mobile touch jump visits every intermediate cell and closes a strand once', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);

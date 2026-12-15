@@ -27,7 +27,8 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { triggerHaptic, isNative, shareTextFile } from './native.js';
+import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
+import { triggerHaptic, isNative, shareTextFile, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { actionTrigger } from './ui/action-target.js';
 import { pickKnowledgeQuestion, getKnowledgeCategoryProgress } from './core/knowledge-quiz.js';
@@ -930,14 +931,82 @@ export function createApp() {
     `);
   }
 
+  async function updateApplication(button, status) {
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = t('about.updateChecking');
+    try {
+      const release = await fetchLatestAndroidRelease();
+      const asset = findLatestAndroidAsset(release);
+      if (compareVersions(VERSION, asset.version) >= 0) {
+        status.textContent = t('about.updateCurrent');
+        return;
+      }
+      status.textContent = t('about.updateFound', { version: asset.version });
+      if (!isNative()) {
+        window.location.assign(asset.url);
+        return;
+      }
+
+      const permission = await GerehUpdater.canInstallPackages();
+      if (!permission.allowed) {
+        await GerehUpdater.openInstallSettings();
+        status.textContent = t('about.updatePermission');
+        return;
+      }
+
+      const { downloadId } = await GerehUpdater.downloadApk({
+        url: asset.url,
+        fileName: asset.name,
+      });
+      for (let attempt = 0; attempt < 600; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const progress = await GerehUpdater.getDownloadStatus({ downloadId });
+        if (progress.status === 'failed') {
+          throw new Error(t('about.updateDownloadFailed', { reason: progress.reason ?? '' }));
+        }
+        if (progress.status === 'successful') {
+          status.textContent = t('about.updateInstalling');
+          const install = await GerehUpdater.installDownloaded({ downloadId });
+          if (install.permissionRequired) {
+            await GerehUpdater.openInstallSettings();
+            status.textContent = t('about.updatePermission');
+          }
+          return;
+        }
+        status.textContent = t('about.updateProgress', { progress: progress.progress ?? 0 });
+      }
+      throw new Error(t('about.updateTimeout'));
+    } catch (error) {
+      status.textContent = error?.message || t('about.updateFailed');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function openAbout() {
     openModal(`
       <div class="modal__about-mark" aria-hidden="true">✺</div>
       <h3>${t('about.title')}</h3>
       <p>${t('about.description')}</p>
+      <div class="about-meta">
+        <strong>${t('about.creator')}</strong>
+        <span>مهدی توفیقی نعیم</span>
+      </div>
+      <div class="about-links">
+        <a href="https://github.com/mehditofighi73" target="_blank" rel="noopener noreferrer">${t('about.github')}</a>
+        <a href="https://github.com/mehditofighi73/gereh-android" target="_blank" rel="noopener noreferrer">${t('about.project')}</a>
+      </div>
       <span class="modal__about-version">${t('about.version', { version: VERSION })}</span>
-      <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>
+      <div class="about-update">
+        <button class="btn btn--primary" id="about-update" type="button">${t('about.update')}</button>
+        <p id="about-update-status" class="about-update__status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="modal__actions"><button class="btn" data-close>${t('settings.close')}</button></div>
     `);
+    const updateButton = el('about-update');
+    const updateStatus = el('about-update-status');
+    updateButton.addEventListener('click', () => updateApplication(updateButton, updateStatus));
   }
 
   function openSettings() {

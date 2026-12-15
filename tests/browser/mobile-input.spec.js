@@ -88,7 +88,11 @@ test('action buttons show localized labels and the about dialog follows the sele
 
   await page.locator('#btn-about').click();
   await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
-  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.5.1');
+  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.6.0');
+  await expect(page.locator('#modal-body')).toContainText('مهدی توفیقی نعیم');
+  await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73"]')).toBeVisible();
+  await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73/gereh-android"]')).toBeVisible();
+  await expect(page.locator('#about-update')).toHaveText('بررسی و نصب بروزرسانی');
   await page.locator('.modal__close').click();
 
   await page.locator('#btn-lang').click();
@@ -102,6 +106,7 @@ test('action buttons show localized labels and the about dialog follows the sele
   await expect(page.locator('[data-action="undo"] .tool__label')).toHaveText('Undo');
   await expect(page.locator('[data-action="redo"] .tool__label')).toHaveText('Redo');
   await expect(page.locator('[data-action="hint"] .tool__label')).toHaveText('Hint');
+  await expect(page.locator('[data-action="knowledge-assist"] .tool__label')).toHaveText('Knowledge help');
   await expect(page.locator('[data-action="reset"] .tool__label')).toHaveText('Restart');
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
@@ -202,4 +207,94 @@ test('mobile touch can resume around a wall without lifting the finger', async (
   expect(result.moves).toBe(1);
   expect(result.pending).toBeNull();
   expect(result.toast).toContain('حفره');
+});
+
+test('knowledge assist completes one knot in early chapters and two in later chapters', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('/');
+  await page.locator('[data-action="play"]').click();
+  await expect(page.locator('#btn-knowledge-assist')).toBeEnabled();
+  await page.locator('#btn-knowledge-assist').click();
+  await expect(page.locator('[data-knowledge-category="geography"]')).toBeVisible();
+  await page.locator('[data-knowledge-category="geography"]').click();
+  await expect(page.locator('[data-knowledge-answer]')).toHaveCount(4);
+
+  const seenId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  const question = (await import('../../src/data/knowledge-questions.json', { with: { type: 'json' } })).default.questions.find((item) => item.id === seenId);
+  const options = await page.locator('[data-knowledge-answer]').allTextContents();
+  const correctIndex = options.indexOf(question.options[question.correctIndex]);
+  expect(correctIndex).toBeGreaterThanOrEqual(0);
+  await page.locator(`[data-knowledge-answer="${correctIndex}"]`).click();
+  await expect(page.locator('#modal')).toBeHidden();
+
+  const early = await page.evaluate(() => {
+    const app = window.__gereh;
+    return {
+      completed: app.state.strands.filter((strand, color) => app.state.dotCells[color].every((dot) => strand.includes(dot))).length,
+      moves: app.state.moves,
+      seen: JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.length,
+    };
+  });
+  expect(early.completed).toBe(1);
+  expect(early.moves).toBeGreaterThan(0);
+  expect(early.seen).toBe(1);
+  await expect(page.locator('#btn-knowledge-assist')).toBeDisabled();
+
+  const chapterSixIndex = (await import('../../src/data/levels.js')).LEVELS.findIndex((level) => level.chapter === 6);
+  expect(chapterSixIndex).toBeGreaterThanOrEqual(0);
+  await page.evaluate((index) => window.__gereh.startLevel(index, 'campaign'), chapterSixIndex);
+  await expect(page.locator('#btn-knowledge-assist')).toBeEnabled();
+  await page.locator('#btn-knowledge-assist').click();
+  await page.locator('[data-knowledge-category="history"]').click();
+  const laterId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  const laterQuestion = (await import('../../src/data/knowledge-questions.json', { with: { type: 'json' } })).default.questions.find((item) => item.id === laterId);
+  const laterOptions = await page.locator('[data-knowledge-answer]').allTextContents();
+  const laterCorrectIndex = laterOptions.indexOf(laterQuestion.options[laterQuestion.correctIndex]);
+  await page.locator(`[data-knowledge-answer="${laterCorrectIndex}"]`).click();
+  await expect(page.locator('#modal')).toBeHidden();
+  const later = await page.evaluate(() => {
+    const app = window.__gereh;
+    return app.state.strands.filter((strand, color) => app.state.dotCells[color].every((dot) => strand.includes(dot))).length;
+  });
+  expect(later).toBe(2);
+});
+
+test('knowledge quiz consumes a timed-out question and selects a different one next', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-action="play"]').click();
+  await page.locator('#btn-knowledge-assist').click();
+  await page.locator('[data-knowledge-category="science-tech"]').click();
+  const firstId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  await page.evaluate(() => {
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + 31_000;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('#modal-body')).toContainText('زمان پاسخ‌گویی تمام شد');
+  await expect(page.locator('#modal-body')).toContainText('پاسخ درست');
+  await page.locator('[data-knowledge-next]').click();
+  const secondId = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).progress.knowledgeQuiz.seen.at(-1));
+  expect(secondId).not.toBe(firstId);
+  await expect(page.locator('[data-knowledge-answer]')).toHaveCount(4);
+});
+
+test('about updater checks GitHub and navigates to the exact latest stable APK asset', async ({ page }) => {
+  const apiUrl = 'https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest';
+  const apkUrl = 'https://github.com/mehditofighi73/gereh-android/releases/download/v1.6.1/gereh-v1.6.1-android.apk';
+  await page.route(apiUrl, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      tag_name: 'v1.6.1',
+      draft: false,
+      prerelease: false,
+      assets: [{ name: 'gereh-v1.6.1-android.apk', browser_download_url: apkUrl }],
+    }),
+  }));
+  await page.route(apkUrl, (route) => route.abort());
+  await page.goto('/');
+  await page.locator('#btn-about').click();
+  const downloadRequest = page.waitForRequest((request) => request.url() === apkUrl);
+  await page.locator('#about-update').click();
+  await downloadRequest;
 });

@@ -16,6 +16,7 @@ import {
   resetStrands,
   isColorComplete,
   reopenStroke,
+  applyStrandCompletion,
 } from './core/state.js';
 import { interpolateCellPath } from './core/drag-path.js';
 import { checkSolved } from './core/validate.js';
@@ -26,9 +27,12 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { triggerHaptic, isNative, shareTextFile } from './native.js';
+import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
+import { triggerHaptic, isNative, shareTextFile, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { actionTrigger } from './ui/action-target.js';
+import { pickKnowledgeQuestion, getKnowledgeCategoryProgress } from './core/knowledge-quiz.js';
+import KNOWLEDGE_DATA from './data/knowledge-questions.json' with { type: 'json' };
 
 const el = (id) => document.getElementById(id);
 
@@ -68,6 +72,10 @@ export function createApp() {
   let lastErrorAt = 0;
   let currentChapter = 1;
   let won = false;
+  let knowledgeHintUsed = false;
+  let activeKnowledgeQuestion = null;
+  let activeKnowledgeCategory = null;
+  let knowledgeDeadline = 0;
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -88,8 +96,8 @@ export function createApp() {
     if (store.getSetting('haptics', true)) triggerHaptic(kind);
   }
 
-  function toastMessage(key) {
-    toast.textContent = t(key);
+  function toastMessage(key, vars) {
+    toast.textContent = t(key, vars);
     toast.hidden = false;
     toast.style.animation = 'none';
     void toast.offsetWidth;
@@ -107,6 +115,11 @@ export function createApp() {
   }
 
   function closeModal() {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    knowledgeDeadline = 0;
+    activeKnowledgeQuestion = null;
+    activeKnowledgeCategory = null;
     modal.hidden = true;
     modalBody.innerHTML = '';
   }
@@ -197,6 +210,8 @@ export function createApp() {
     state = createState(level);
     won = false;
     hint = null;
+    knowledgeHintUsed = false;
+    updateKnowledgeButton();
     elapsed = 0;
     startedAt = 0;
 
@@ -541,6 +556,166 @@ export function createApp() {
     toastMessage(best.kind === 'conflict' ? 'toast.hintConflict' : 'toast.hint');
   }
 
+  function updateKnowledgeButton() {
+    const button = el('btn-knowledge-assist');
+    if (button) button.disabled = mode !== 'campaign' || !level || level.chapter < 1 || level.chapter > 10 || knowledgeHintUsed;
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
+  }
+
+  function openKnowledgeCategories() {
+    if (!state || !level || mode !== 'campaign' || level.chapter < 1 || level.chapter > 10) {
+      toastMessage('toast.knowledgeUnavailable');
+      return;
+    }
+    if (knowledgeHintUsed) {
+      toastMessage('knowledge.used');
+      return;
+    }
+    const possible = resolveHint(state, level.solution, level.w * level.h);
+    if (!possible || possible.kind !== 'next') {
+      toastMessage(possible?.kind === 'conflict' ? 'knowledge.blocked' : 'toast.full');
+      return;
+    }
+
+    const seen = store.knowledgeQuizSeenIds();
+    const categories = KNOWLEDGE_DATA.categories.map((category) => {
+      const progress = getKnowledgeCategoryProgress(category.id, seen);
+      const title = i18n.lang === 'fa' ? category.titleFa : category.titleEn;
+      return `
+        <button class="knowledge-category" type="button" data-knowledge-category="${category.id}" ${progress.complete ? 'disabled' : ''}>
+          <span>
+            <span class="knowledge-category__title">${escapeHtml(title)}</span>
+            <span class="knowledge-category__meta">${progress.complete ? t('knowledge.complete') : t('knowledge.progress', { used: i18n.num(progress.used), total: i18n.num(progress.total) })}</span>
+          </span>
+          <span class="knowledge-category__count">${i18n.num(progress.used)}/${i18n.num(progress.total)}</span>
+        </button>`;
+    }).join('');
+
+    openModal(`
+      <div class="knowledge-intro">
+        <h3>${t('knowledge.title')}</h3>
+        <p>${t('knowledge.subtitle')}</p>
+      </div>
+      <h4>${t('knowledge.categories')}</h4>
+      <div class="knowledge-category-list">${categories}</div>
+    `);
+    modalBody.querySelectorAll('[data-knowledge-category]').forEach((button) => {
+      button.addEventListener('click', () => startKnowledgeQuestion(button.dataset.knowledgeCategory));
+    });
+  }
+
+  function startKnowledgeQuestion(categoryId) {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    const question = pickKnowledgeQuestion(categoryId, store.knowledgeQuizSeenIds());
+    if (!question) {
+      openKnowledgeCategories();
+      return;
+    }
+    if (!store.markKnowledgeQuestionSeen(question.id)) {
+      startKnowledgeQuestion(categoryId);
+      return;
+    }
+    activeKnowledgeQuestion = question;
+    activeKnowledgeCategory = categoryId;
+    const options = question.options.map((option, index) => `
+      <button class="knowledge-option" type="button" data-knowledge-answer="${index}">${escapeHtml(option)}</button>
+    `).join('');
+    openModal(`
+      <div class="knowledge-timer">
+        <div class="knowledge-timer__row"><span>${t('knowledge.timer')}</span><strong id="knowledge-timer">۳۰</strong></div>
+        <div class="knowledge-timer__track"><div class="knowledge-timer__fill" id="knowledge-timer-fill"></div></div>
+      </div>
+      <small>${t('knowledge.question')}</small>
+      <h3 class="knowledge-question">${escapeHtml(question.question)}</h3>
+      <div class="knowledge-options">${options}</div>
+    `);
+    modalBody.querySelectorAll('[data-knowledge-answer]').forEach((button) => {
+      button.addEventListener('click', () => finishKnowledgeAnswer(Number(button.dataset.knowledgeAnswer), false));
+    });
+    knowledgeDeadline = Date.now() + 30_000;
+    updateKnowledgeTimer();
+    timerId = setInterval(updateKnowledgeTimer, 200);
+  }
+
+  function updateKnowledgeTimer() {
+    if (!activeKnowledgeQuestion || !knowledgeDeadline) return;
+    const remaining = Math.max(0, knowledgeDeadline - Date.now());
+    const seconds = Math.ceil(remaining / 1000);
+    const timer = modalBody.querySelector('#knowledge-timer');
+    const fill = modalBody.querySelector('#knowledge-timer-fill');
+    if (timer) timer.textContent = i18n.num(seconds);
+    if (fill) fill.style.width = (remaining / 30_000 * 100) + '%';
+    if (remaining <= 0) finishKnowledgeAnswer(null, true);
+  }
+
+  function applyKnowledgeAssist() {
+    if (!state || !level) return 0;
+    endStroke(state);
+    const target = level.chapter >= 6 ? 2 : 1;
+    let applied = 0;
+    for (let i = 0; i < target; i++) {
+      const suggestion = resolveHint(state, level.solution, level.w * level.h);
+      if (!suggestion || suggestion.kind !== 'next') break;
+      if (!applyStrandCompletion(state, suggestion.color, suggestion.cells)) break;
+      applied++;
+      audio.place(suggestion.color);
+      haptic('success');
+      afterMove();
+      if (won) break;
+    }
+    return applied;
+  }
+
+  function showKnowledgeFeedback(categoryId, question, status, blocked = false) {
+    activeKnowledgeQuestion = null;
+    const title = blocked
+      ? t('knowledge.blocked')
+      : status === 'timeout' ? t('knowledge.timeout') : status === 'correct' ? t('knowledge.correct') : t('knowledge.incorrect');
+    const correct = question.options[question.correctIndex];
+    openModal(`
+      <div class="knowledge-feedback">
+        <span class="knowledge-feedback__mark" aria-hidden="true">${status === 'correct' && !blocked ? '✦' : '✓'}</span>
+        <h3>${title}</h3>
+        <p class="knowledge-feedback__answer">${t('knowledge.answer')} <b>${escapeHtml(correct)}</b></p>
+        <div class="modal__actions">
+          <button class="btn btn--primary" type="button" data-knowledge-next>${t('knowledge.next')}</button>
+          <button class="btn btn--ghost" type="button" data-knowledge-categories>${t('knowledge.categoriesBack')}</button>
+        </div>
+      </div>
+    `);
+    modalBody.querySelector('[data-knowledge-next]').addEventListener('click', () => startKnowledgeQuestion(categoryId));
+    modalBody.querySelector('[data-knowledge-categories]').addEventListener('click', openKnowledgeCategories);
+  }
+
+  function finishKnowledgeAnswer(answerIndex, timedOut) {
+    const question = activeKnowledgeQuestion;
+    const categoryId = activeKnowledgeCategory;
+    if (!question || !categoryId) return;
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    knowledgeDeadline = 0;
+    const correct = !timedOut && answerIndex === question.correctIndex;
+    if (correct) {
+      const applied = applyKnowledgeAssist();
+      if (applied > 0) {
+        knowledgeHintUsed = true;
+        updateKnowledgeButton();
+        closeModal();
+        toastMessage('toast.knowledgeSuccess', { count: i18n.num(applied) });
+        return;
+      }
+      showKnowledgeFeedback(categoryId, question, 'correct', true);
+      return;
+    }
+    showKnowledgeFeedback(categoryId, question, timedOut ? 'timeout' : 'incorrect');
+  }
+
   /* ── daily & sandbox ─────────────────────────────── */
   function dailyKey() {
     const d = new Date();
@@ -756,14 +931,82 @@ export function createApp() {
     `);
   }
 
+  async function updateApplication(button, status) {
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = t('about.updateChecking');
+    try {
+      const release = await fetchLatestAndroidRelease();
+      const asset = findLatestAndroidAsset(release);
+      if (compareVersions(VERSION, asset.version) >= 0) {
+        status.textContent = t('about.updateCurrent');
+        return;
+      }
+      status.textContent = t('about.updateFound', { version: asset.version });
+      if (!isNative()) {
+        window.location.assign(asset.url);
+        return;
+      }
+
+      const permission = await GerehUpdater.canInstallPackages();
+      if (!permission.allowed) {
+        await GerehUpdater.openInstallSettings();
+        status.textContent = t('about.updatePermission');
+        return;
+      }
+
+      const { downloadId } = await GerehUpdater.downloadApk({
+        url: asset.url,
+        fileName: asset.name,
+      });
+      for (let attempt = 0; attempt < 600; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const progress = await GerehUpdater.getDownloadStatus({ downloadId });
+        if (progress.status === 'failed') {
+          throw new Error(t('about.updateDownloadFailed', { reason: progress.reason ?? '' }));
+        }
+        if (progress.status === 'successful') {
+          status.textContent = t('about.updateInstalling');
+          const install = await GerehUpdater.installDownloaded({ downloadId });
+          if (install.permissionRequired) {
+            await GerehUpdater.openInstallSettings();
+            status.textContent = t('about.updatePermission');
+          }
+          return;
+        }
+        status.textContent = t('about.updateProgress', { progress: progress.progress ?? 0 });
+      }
+      throw new Error(t('about.updateTimeout'));
+    } catch (error) {
+      status.textContent = error?.message || t('about.updateFailed');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function openAbout() {
     openModal(`
       <div class="modal__about-mark" aria-hidden="true">✺</div>
       <h3>${t('about.title')}</h3>
       <p>${t('about.description')}</p>
+      <div class="about-meta">
+        <strong>${t('about.creator')}</strong>
+        <span>مهدی توفیقی نعیم</span>
+      </div>
+      <div class="about-links">
+        <a href="https://github.com/mehditofighi73" target="_blank" rel="noopener noreferrer">${t('about.github')}</a>
+        <a href="https://github.com/mehditofighi73/gereh-android" target="_blank" rel="noopener noreferrer">${t('about.project')}</a>
+      </div>
       <span class="modal__about-version">${t('about.version', { version: VERSION })}</span>
-      <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>
+      <div class="about-update">
+        <button class="btn btn--primary" id="about-update" type="button">${t('about.update')}</button>
+        <p id="about-update-status" class="about-update__status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="modal__actions"><button class="btn" data-close>${t('settings.close')}</button></div>
     `);
+    const updateButton = el('about-update');
+    const updateStatus = el('about-update-status');
+    updateButton.addEventListener('click', () => updateApplication(updateButton, updateStatus));
   }
 
   function openSettings() {
@@ -984,6 +1227,8 @@ export function createApp() {
       doRedo();
     } else if (action === 'hint') {
       doHint();
+    } else if (action === 'knowledge-assist') {
+      openKnowledgeCategories();
     } else if (action === 'reset') {
       doReset();
     }
@@ -1032,6 +1277,7 @@ export function createApp() {
   });
 
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && activeKnowledgeQuestion) updateKnowledgeTimer();
     const gameActive = document.querySelector('[data-screen="game"]').classList.contains('is-active');
     if (document.hidden && startedAt && !won) {
       elapsed = performance.now() - startedAt;

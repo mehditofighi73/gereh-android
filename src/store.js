@@ -6,7 +6,7 @@ const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, haptics: true, symbols: true, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
-  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [] },
+  progress: { levels: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [], knowledgeQuiz: { seen: [] } },
 };
 
 function clone(value) {
@@ -62,6 +62,16 @@ function normalizeBonusProgress(value, strict = false) {
   };
 }
 
+function normalizeKnowledgeQuiz(value, strict = false) {
+  if (value === undefined || value === null) return { seen: [] };
+  if (!isRecord(value) || (value.seen !== undefined && !Array.isArray(value.seen))) return strict ? null : { seen: [] };
+  const seen = value.seen ?? [];
+  if (seen.length > 300 || seen.some((id) => typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id))) {
+    return strict ? null : { seen: [] };
+  }
+  return { seen: [...new Set(seen)] };
+}
+
 function normalizeBackup(backup) {
   if (!isRecord(backup) || backup.schema !== 1 || !isRecord(backup.settings) || !isRecord(backup.progress)) return null;
   if (!isRecord(backup.progress.levels) || !isRecord(backup.progress.daily)) return null;
@@ -107,7 +117,9 @@ function normalizeBackup(backup) {
   if (bonus.done && getExperience({ levels, daily }) < BONUS_UNLOCK_XP) return null;
   const adaptiveHistory = normalizeAdaptiveHistory(backup.progress.adaptiveHistory, true);
   if (!adaptiveHistory) return null;
-  const progress = { levels, daily, bonus, adaptiveHistory };
+  const knowledgeQuiz = normalizeKnowledgeQuiz(backup.progress.knowledgeQuiz, true);
+  if (!knowledgeQuiz) return null;
+  const progress = { levels, daily, bonus, adaptiveHistory, knowledgeQuiz };
   return {
     settings: {
       lang: settings.lang ?? DEFAULTS.settings.lang,
@@ -133,6 +145,7 @@ export function createStore(storage = globalThis.localStorage) {
         daily: (parsed.progress && parsed.progress.daily) || {},
         bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
         adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
+        knowledgeQuiz: normalizeKnowledgeQuiz(parsed.progress && parsed.progress.knowledgeQuiz),
       };
       if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
         progress.bonus = normalizeBonusProgress(undefined);
@@ -247,6 +260,15 @@ export function createStore(storage = globalThis.localStorage) {
       };
     },
     adaptiveHistory() { return data.progress.adaptiveHistory.map((attempt) => ({ ...attempt })); },
+    knowledgeQuizSeenIds() { return [...data.progress.knowledgeQuiz.seen]; },
+    markKnowledgeQuestionSeen(id) {
+      if (typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id)) return false;
+      if (data.progress.knowledgeQuiz.seen.includes(id)) return false;
+      if (data.progress.knowledgeQuiz.seen.length >= 300) return false;
+      data.progress.knowledgeQuiz.seen.push(id);
+      save();
+      return true;
+    },
     adaptiveProfile() { return getAdaptiveProfile(data.progress.adaptiveHistory); },
     dailyResult(dateKey) { return data.progress.daily[dateKey] || null; },
     setDailyAdaptiveTier(dateKey, tier) {

@@ -2,7 +2,7 @@
 
 **A Persian geometric puzzle, shaped by traditional tilework.**
 
-Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and packaged as a native Android app with Capacitor. The game engine remains dependency-light; the Android shell adds native lifecycle handling, splash-screen integration, status-bar integration and optional haptic feedback.
+Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and packaged as a native Android app with Capacitor. The game engine remains dependency-light; the Android shell adds native lifecycle handling, splash-screen integration, status-bar integration, optional haptic feedback, and a GitHub-release APK updater.
 
 ## Game
 
@@ -59,7 +59,7 @@ App name: `gereh`
 
 A signed release APK is built only when a `v*` Git tag is pushed. Release signing uses the existing PKCS12 keystore and the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or passwords. Keep a secure offline backup: future Android updates must use the same signing identity.
 
-The workflow configures the generated Capacitor project through `scripts/release-signing.init.gradle`; it does not rewrite generated `android/app/build.gradle` text. It verifies the APK signature and publishes a SHA-256 checksum with the GitHub Release.
+The workflow configures the generated Capacitor project through `scripts/release-signing.init.gradle` and `scripts/patch-android-updater.mjs`; it does not rewrite generated `android/app/build.gradle` text. It verifies the APK signature and publishes a SHA-256 checksum with the GitHub Release. The About screen checks the latest stable GitHub Release, downloads its exact APK asset with Android DownloadManager, and opens the Android package installer. Android requires the user to allow installs from this app once and confirm the installation; silent installation is not permitted for ordinary apps.
 
 ```bash
 git tag vX.Y.Z

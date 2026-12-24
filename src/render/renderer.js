@@ -40,6 +40,20 @@ export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let layout = { cell: 0, ox: 0, oy: 0, size: 0, w: 0, h: 0, dpr: 1 };
   let particles = [];
+  let ripples = [];
+  let shake = 0;
+  let victoryWave = -1;
+  const reducedMotion = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motes = Array.from({ length: 14 }, (_, i) => ({
+    x: (i * 0.6180339) % 1,
+    y: ((i * 0.381966) + 0.17) % 1,
+    r: 0.7 + (i % 3) * 0.55,
+    speed: 0.008 + (i % 4) * 0.004,
+    phase: i * 1.13,
+  }));
 
   function resize(level) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -122,6 +136,56 @@ export function createRenderer(canvas) {
     g.addColorStop(1, theme.bg0);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, layout.size, layout.size);
+
+    if (!reducedMotion()) {
+      ctx.save();
+      for (const m of motes) {
+        const px = ((m.x + Math.sin(t / 6500 + m.phase) * 0.03) % 1) * layout.size;
+        const py = (((m.y - (t * m.speed) / 1000) % 1) + 1) % 1 * layout.size;
+        const alpha = 0.07 + 0.07 * (0.5 + 0.5 * Math.sin(t / 1400 + m.phase));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = theme.gold;
+        ctx.beginPath();
+        ctx.arc(px, py, m.r, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawVictoryRays(theme, t) {
+    if (victoryWave < 0 || reducedMotion()) return;
+    const cx = layout.size / 2;
+    const cy = layout.size / 2;
+    const fade = victoryWave < 0.3 ? victoryWave / 0.3 : Math.max(0, 1 - (victoryWave - 0.3) / 1.0);
+    if (fade <= 0.01) return;
+    const rayCount = 12;
+    const rot = t / 5200;
+    const maxR = layout.size * 0.72;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    for (let i = 0; i < rayCount; i++) {
+      const a0 = (i / rayCount) * TAU;
+      const spread = (TAU / rayCount) * 0.24;
+      const grad = ctx.createRadialGradient(0, 0, layout.size * 0.06, 0, 0, maxR);
+      grad.addColorStop(0, theme.gold);
+      grad.addColorStop(1, 'rgba(224,161,60,0)');
+      ctx.globalAlpha = fade * 0.16;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, maxR, a0 - spread, a0 + spread);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = fade * 0.32;
+    ctx.strokeStyle = theme.gold;
+    ctx.lineWidth = Math.max(1.5, layout.cell * 0.04);
+    ctx.beginPath();
+    ctx.arc(0, 0, layout.size * (0.14 + victoryWave * 0.44), 0, TAU);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawBoardFrame(theme) {
@@ -176,24 +240,45 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawCells(state, theme) {
+  function drawCells(state, theme, t) {
     const { cell } = layout;
+    const waveActive = victoryWave >= 0 && !reducedMotion();
     for (let i = 0; i < layout.w * layout.h; i++) {
+      const gx = i % layout.w;
+      const gy = Math.floor(i / layout.w);
+      const [cx, cy] = centerOf(i);
       if (state.walls[i]) {
-        const [cx, cy] = centerOf(i);
         const s = cell * 0.86;
-        roundRect(ctx, cx - s / 2, cy - s / 2, s, s, cell * 0.14);
+        const x = cx - s / 2;
+        const y = cy - s / 2;
+        // subtle drop shadow for ceramic tile depth
+        roundRect(ctx, x, y + Math.max(1.5, cell * 0.03), s, s, cell * 0.14);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fill();
+
+        roundRect(ctx, x, y, s, s, cell * 0.14);
         ctx.fillStyle = theme.wall;
         ctx.fill();
+        // top specular bevel highlight
+        const bevel = ctx.createLinearGradient(x, y, x, y + s);
+        bevel.addColorStop(0, 'rgba(255,255,255,0.10)');
+        bevel.addColorStop(0.45, 'rgba(255,255,255,0.0)');
+        bevel.addColorStop(1, 'rgba(0,0,0,0.18)');
+        ctx.fillStyle = bevel;
+        ctx.fill();
         ctx.strokeStyle = theme.wallEdge;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.15;
         ctx.stroke();
-        starPath(ctx, cx, cy, cell * 0.26);
+
+        starPath(ctx, cx, cy, cell * 0.25);
         ctx.strokeStyle = theme.wallInk;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.25;
         ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.045, 0, TAU);
+        ctx.fillStyle = theme.wallInk;
+        ctx.fill();
       } else if (state.occupancy[i] < 0) {
-        const [cx, cy] = centerOf(i);
         const s = cell * 0.82;
         roundRect(ctx, cx - s / 2, cy - s / 2, s, s, cell * 0.16);
         ctx.fillStyle = theme.socket;
@@ -201,6 +286,19 @@ export function createRenderer(canvas) {
         ctx.strokeStyle = theme.socketEdge;
         ctx.lineWidth = 1;
         ctx.stroke();
+      } else if (waveActive) {
+        const diag = (gx + gy) / Math.max(1, layout.w + layout.h - 2);
+        const distWave = Math.abs(diag - victoryWave);
+        if (distWave < 0.22) {
+          const glow = (1 - distWave / 0.22) * 0.28;
+          const s = cell * 0.86;
+          ctx.save();
+          ctx.globalAlpha = glow;
+          roundRect(ctx, cx - s / 2, cy - s / 2, s, s, cell * 0.16);
+          ctx.fillStyle = theme.gold;
+          ctx.fill();
+          ctx.restore();
+        }
       }
     }
   }
@@ -222,16 +320,43 @@ export function createRenderer(canvas) {
       if (prefillLen && strand.length > prefillLen) {
         // gilded inlay: the first tiles are already laid for the player
         strokeStrand(strand.slice(0, prefillLen), theme.gold, cell * 0.38, { glow: true });
-        strokeStrand(strand.slice(prefillLen), color, cell * 0.38);
+        strokeStrand(strand.slice(prefillLen - 1), color, cell * 0.38, { glow: complete });
       } else {
-        strokeStrand(strand, color, cell * 0.38);
+        strokeStrand(strand, color, cell * 0.38, { glow: complete });
       }
 
-      // thread highlight down the middle of the ribbon
-      strokeStrand(strand, complete ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.2)', cell * 0.09);
+      // thread highlight down the middle of the ribbon (drawn above glow so it stays crisp)
+      strokeStrand(strand, complete ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.2)', cell * 0.09);
 
-      if (complete) {
-        strokeStrand(strand, color, cell * 0.38, { glow: true });
+      // traveling silk glint along completed strands
+      if (complete && strand.length >= 2 && !reducedMotion()) {
+        const prog = ((t / 2200) + c * 0.23) % 1;
+        const pos = prog * (strand.length - 1);
+        const i0 = Math.floor(pos);
+        const i1 = Math.min(strand.length - 1, i0 + 1);
+        const [gx, gy] = lerp(centerOf(strand[i0]), centerOf(strand[i1]), pos - i0);
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = cell * 0.25;
+        ctx.beginPath();
+        ctx.arc(gx, gy, cell * 0.075, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (state.pending && state.pending.color === c && strand.length > 0) {
+        const [tx, ty] = centerOf(strand[strand.length - 1]);
+        const pulse = 0.5 + 0.5 * Math.sin(t / 180);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(tx, ty, cell * (0.28 + pulse * 0.055), 0, TAU);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.42 + pulse * 0.35;
+        ctx.lineWidth = Math.max(1.5, cell * 0.045);
+        ctx.stroke();
+        ctx.restore();
       }
     }
   }
@@ -245,13 +370,24 @@ export function createRenderer(canvas) {
     const { cell } = layout;
     for (let c = 0; c < state.colors; c++) {
       const color = STRAND_COLORS[c % STRAND_COLORS.length];
+      const complete = strandHasAllDots(state, c);
       for (const dot of state.dotCells[c]) {
         const [cx, cy] = centerOf(dot);
-        const pulse = 1 + Math.sin(t / 420 + dot) * 0.04;
+        const pulse = complete ? 1 : 1 + Math.sin(t / 420 + dot) * 0.04;
         const r = cell * (symbols ? 0.235 : 0.205) * pulse;
+        if (complete) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, r + Math.max(3, cell * 0.075), 0, TAU);
+          ctx.strokeStyle = theme.gold;
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = Math.max(1.2, cell * 0.025);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.save();
         ctx.shadowColor = color;
-        ctx.shadowBlur = cell * 0.45;
+        ctx.shadowBlur = cell * (complete ? 0.6 : 0.42);
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, TAU);
         ctx.fillStyle = color;
@@ -295,26 +431,74 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function spawnStrandBurst(state, colorIndex) {
+    if (reducedMotion()) return;
+    const color = STRAND_COLORS[colorIndex % STRAND_COLORS.length];
+    const dots = state.dotCells[colorIndex] || [];
+    for (const dot of dots) {
+      const [cx, cy] = centerOf(dot);
+      ripples.push({ x: cx, y: cy, r: layout.cell * 0.22, life: 1, color });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + Math.random() * 0.5;
+        particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(a) * (0.55 + Math.random() * 0.9),
+          vy: Math.sin(a) * (0.55 + Math.random() * 0.9) - 0.15,
+          life: 0.78,
+          color,
+          size: layout.cell * (0.032 + Math.random() * 0.035),
+        });
+      }
+    }
+  }
+
+  function bump(strength = 1) {
+    if (reducedMotion()) return;
+    shake = Math.min(1, Math.max(shake, strength));
+  }
+
   function spawnParticles(state) {
+    victoryWave = 0;
+    if (reducedMotion()) return;
     particles = [];
     for (let c = 0; c < state.colors; c++) {
       for (const dot of state.dotCells[c]) {
         const [cx, cy] = centerOf(dot);
         const color = STRAND_COLORS[c % STRAND_COLORS.length];
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * TAU + c;
+        ripples.push({ x: cx, y: cy, r: layout.cell * 0.2, life: 1, color });
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * TAU + c;
           particles.push({
             x: cx,
             y: cy,
-            vx: Math.cos(a) * (0.6 + Math.random() * 1.4),
-            vy: Math.sin(a) * (0.6 + Math.random() * 1.4) - 0.4,
-            life: 1,
-            color,
-            size: layout.cell * (0.04 + Math.random() * 0.05),
+            vx: Math.cos(a) * (0.8 + Math.random() * 1.6),
+            vy: Math.sin(a) * (0.8 + Math.random() * 1.6) - 0.55,
+            life: 1.05,
+            color: i % 3 === 0 ? '#e8b23c' : color,
+            size: layout.cell * (0.04 + Math.random() * 0.055),
           });
         }
       }
     }
+  }
+
+  function drawRipples(dt) {
+    if (!ripples.length) return;
+    ctx.save();
+    for (const rp of ripples) {
+      rp.r += layout.cell * dt * 2.1;
+      rp.life -= dt * 1.9;
+      if (rp.life <= 0) continue;
+      ctx.globalAlpha = Math.max(0, rp.life * 0.75);
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = Math.max(1.5, layout.cell * 0.045 * rp.life);
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ripples = ripples.filter((rp) => rp.life > 0);
   }
 
   function drawParticles(dt) {
@@ -323,8 +507,8 @@ export function createRenderer(canvas) {
     for (const p of particles) {
       p.x += p.vx * dt * 60;
       p.y += p.vy * dt * 60;
-      p.vy += 0.035 * dt * 60;
-      p.life -= dt * 1.1;
+      p.vy += 0.038 * dt * 60;
+      p.life -= dt * 1.05;
       ctx.globalAlpha = Math.max(0, p.life);
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, TAU);
@@ -337,17 +521,31 @@ export function createRenderer(canvas) {
 
   function draw(state, theme, opts = {}) {
     const t = opts.time || 0;
-    ctx.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
-    ctx.clearRect(0, 0, layout.size, layout.size);
+    const dt = opts.dt || 0;
+    if (victoryWave >= 0) {
+      victoryWave += dt * 1.15;
+      if (victoryWave > 1.3) victoryWave = -1;
+    }
+    let sx = 0;
+    let sy = 0;
+    if (shake > 0.01) {
+      sx = Math.sin(t * 0.09) * 3.5 * shake;
+      sy = Math.cos(t * 0.11) * 2 * shake;
+      shake = Math.max(0, shake - dt * 5.2);
+    }
+    ctx.setTransform(layout.dpr, 0, 0, layout.dpr, sx * layout.dpr, sy * layout.dpr);
+    ctx.clearRect(-8, -8, layout.size + 16, layout.size + 16);
     drawBackground(theme, t);
+    drawVictoryRays(theme, t);
     drawBoardFrame(theme);
     drawBoardOrnament(opts.ornament);
-    drawCells(state, theme);
+    drawCells(state, theme, t);
     drawStrands(state, theme, t);
     drawDots(state, theme, t, opts.symbols === true);
     drawHint(opts.hint, theme, t);
-    drawParticles(opts.dt || 0);
+    drawRipples(dt);
+    drawParticles(dt);
   }
 
-  return { resize, draw, centerOf, cellAt, spawnParticles, get layout() { return layout; } };
+  return { resize, draw, centerOf, cellAt, spawnParticles, spawnStrandBurst, bump, get layout() { return layout; } };
 }

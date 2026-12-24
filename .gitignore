@@ -8,3 +8,7 @@ android/
 *.pkcs12
 .env
 .DS_Store
+# Local environment files
+.env
+.env.*
+!.env.example

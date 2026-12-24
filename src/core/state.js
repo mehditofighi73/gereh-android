@@ -86,6 +86,8 @@ export function resetStrands(state) {
   state.strands = state.prefill.map((p) => p.slice());
   state.moves = 0;
   state.pending = null;
+  state.sealed = false;
+  state.sealedTip = null;
   state.solved = false;
   rebuildOccupancy(state);
 }

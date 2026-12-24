@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeLevel } from '../src/core/level.js';
-import { createState, pressCell, dragTo, endStroke } from '../src/core/state.js';
+import { createState, pressCell, dragTo, endStroke, resetStrands } from '../src/core/state.js';
 
 function lineState() {
   const level = normalizeLevel({
@@ -42,4 +42,13 @@ test('restarting from the middle can retrace the previous prefix', () => {
   assert.deepEqual(dragTo(state, 0), { ok: true, retrace: true });
   assert.deepEqual(state.strands[0], [0]);
   assert.equal(state.occupancy[1], -1);
+});
+
+test('resetStrands clears sealed and sealedTip flags', () => {
+  const state = lineState();
+  state.sealed = true;
+  state.sealedTip = 1;
+  resetStrands(state);
+  assert.equal(state.sealed, false);
+  assert.equal(state.sealedTip, null);
 });

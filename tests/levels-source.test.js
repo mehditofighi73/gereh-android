@@ -8,8 +8,8 @@ test('canonical level source exactly matches the generated runtime catalogue', a
   const source = JSON.parse(await readFile(new URL('../src/data/levels.source.json', import.meta.url), 'utf8'));
   assert.deepEqual(CHAPTERS, source.chapters);
   assert.deepEqual(LEVELS, source.levels);
-  assert.equal(CHAPTERS.length, 10);
-  assert.equal(LEVELS.length, 144);
+  assert.equal(CHAPTERS.length, 12);
+  assert.equal(LEVELS.length, 180);
 });
 
 test('the checked-in level catalogue can be regenerated deterministically', () => {
@@ -69,7 +69,7 @@ test('every campaign solution is orthogonal, non-overlapping, and covers the pla
       }
     }
   }
-  assert.equal(ids.size, 144);
+  assert.equal(ids.size, 180);
 });
 
 
@@ -82,7 +82,7 @@ test('late maze chapters use distinct puzzles with fewer, better-spaced knots', 
     solution: level.solution,
   });
   const late = LEVELS.filter((level) => level.chapter >= 8);
-  assert.equal(late.length, 54);
+  assert.equal(late.length, 90);
   const seen = new Set(LEVELS.filter((level) => level.chapter < 8).map(fingerprint));
   for (const level of late) {
     const key = fingerprint(level);
@@ -103,6 +103,8 @@ test('late maze chapters scale board size while keeping visible knots sparse and
     8: { w: 8, h: 8, colors: 6, walls: 7, maxDots: 16, maxAverageDots: 15, maxAdjacentPairs: 9, maxPairsWithin2: 20 },
     9: { w: 9, h: 9, colors: 7, walls: 12, maxDots: 18, maxAverageDots: 16, maxAdjacentPairs: 10, maxPairsWithin2: 19 },
     10: { w: 10, h: 10, colors: 7, walls: 9, maxDots: 26, maxAverageDots: 19, maxAdjacentPairs: 9, maxPairsWithin2: 25 },
+    11: { w: 9, h: 9, colors: 6, walls: 11, maxDots: 20, maxAverageDots: 16, maxAdjacentPairs: 10, maxPairsWithin2: 20 },
+    12: { w: 10, h: 10, colors: 7, walls: 8, maxDots: 28, maxAverageDots: 22, maxAdjacentPairs: 12, maxPairsWithin2: 28, maxAvgWithin2: 17 },
   };
   for (const [chapter, expected] of Object.entries(expectations)) {
     const levels = LEVELS.filter((level) => level.chapter === Number(chapter));
@@ -137,6 +139,6 @@ test('late maze chapters scale board size while keeping visible knots sparse and
       totalPairsWithin2 += pairsWithin2;
     }
     assert.ok(totalAdjacentPairs / levels.length <= 8, `chapter ${chapter}: too many adjacent knot pairs on average`);
-    assert.ok(totalPairsWithin2 / levels.length <= 16, `chapter ${chapter}: knots are too crowded on average`);
+    assert.ok(totalPairsWithin2 / levels.length <= (expected.maxAvgWithin2 ?? 16), `chapter ${chapter}: knots are too crowded on average`);
   }
 });

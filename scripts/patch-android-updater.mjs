@@ -87,11 +87,19 @@ public class GerehUpdaterPlugin extends Plugin {
         }
     }
 
+    private long readDownloadId(PluginCall call) {
+        Object rawId = call.getData().opt("downloadId");
+        if (!(rawId instanceof Number)) return -1L;
+        Number number = (Number) rawId;
+        double numeric = number.doubleValue();
+        if (!Double.isFinite(numeric) || numeric <= 0 || numeric != Math.rint(numeric)) return -1L;
+        return number.longValue();
+    }
+
     @PluginMethod
     public void getDownloadStatus(PluginCall call) {
-        Long idValue = call.getLong("downloadId");
-        long id = idValue == null ? -1L : idValue;
-        if (id < 0) {
+        long id = readDownloadId(call);
+        if (id <= 0) {
             call.reject("Invalid download ID.");
             return;
         }
@@ -125,9 +133,8 @@ public class GerehUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void installDownloaded(PluginCall call) {
-        Long idValue = call.getLong("downloadId");
-        long id = idValue == null ? -1L : idValue;
-        if (id < 0) {
+        long id = readDownloadId(call);
+        if (id <= 0) {
             call.reject("Invalid download ID.");
             return;
         }

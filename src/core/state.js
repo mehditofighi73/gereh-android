@@ -158,7 +158,7 @@ export function colorAtCell(state, cell) {
  * the player actually drags.
  */
 export function pressCell(state, cell) {
-  if (cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
+  if (!Number.isInteger(cell) || cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
   if (state.walls[cell]) return { ok: false, reason: 'wall' };
   const color = colorAtCell(state, cell);
   if (color < 0) return { ok: false, reason: 'empty' };
@@ -273,6 +273,7 @@ function applyStart(state, pending) {
  */
 export function reopenStroke(state, cell) {
   if (!state.pending || !state.sealed) return false;
+  if (!Number.isInteger(cell) || cell < 0 || cell >= state.w * state.h) return false;
   const color = state.pending.color;
   const strand = state.strands[color];
   const tip = state.sealedTip ?? strand[strand.length - 1];
@@ -309,7 +310,7 @@ export function reopenStroke(state, cell) {
 export function dragTo(state, cell) {
   const pending = state.pending;
   if (!pending) return { ok: false, reason: 'no-stroke' };
-  if (cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
+  if (!Number.isInteger(cell) || cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
   const color = pending.color;
   const partner = fullMirrorPartner(state, color);
 

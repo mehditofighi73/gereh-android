@@ -1,4 +1,5 @@
 import { cellIndex, areAdjacent } from './grid.js';
+import { normalizeSymmetry } from './symmetry.js';
 
 export const COLOR_COUNT = 12;
 
@@ -38,6 +39,7 @@ export function normalizeLevel(def) {
     solution,
     difficulty: def.difficulty || 1,
     tutorial: def.tutorial || null,
+    symmetry: normalizeSymmetry(def.symmetry, w, h),
   };
 }
 

@@ -1,0 +1,240 @@
+// Introductory Mirror Symmetry («تقارن آینه‌ای») puzzle pack.
+// Kept strictly separate from the 180 main campaign levels so existing level
+// numbering, stars, XP, and player progress are never altered.
+
+export const MIRROR_VARIANTS = Object.freeze([
+  {
+    id: 'full',
+    titleFa: 'تقارن کامل',
+    titleEn: 'Full Symmetry',
+    blurbFa: 'یک سمت را بکش تا انعکاس آن به‌طور خودکار در سمت مقابل بافته شود.',
+    blurbEn: 'Draw one side and its mirror twin is woven automatically.',
+  },
+  {
+    id: 'complete-half',
+    titleFa: 'تکمیل نیمه',
+    titleEn: 'Complete the Half',
+    blurbFa: 'نیمی از نقش آماده است؛ نیمهٔ دیگر را با تقارن دقیق آینه‌ای کامل کن.',
+    blurbEn: 'One half is inlaid; complete the missing mirror half yourself.',
+  },
+  {
+    id: 'combined',
+    titleFa: 'تقارن ترکیبی',
+    titleEn: 'Combined Symmetry',
+    blurbFa: 'چند جفت مسیر یا محور مشترک — تمام قوانین بازی و تقارن با هم فعال‌اند.',
+    blurbEn: 'Multiple pairs and axis bridges under full symmetry rules.',
+  },
+]);
+
+export const MIRROR_LEVELS = Object.freeze([
+  /* ── Variant A: Full Symmetry (auto-mirrored) ─────────────────────── */
+  {
+    id: 'm-full-01',
+    chapter: 0,
+    variant: 'full',
+    name: { fa: 'آینهٔ اول', en: 'First Mirror' },
+    w: 4,
+    h: 4,
+    colors: 2,
+    walls: [],
+    dots: [
+      [0, 0, 0], [0, 3, 0],
+      [3, 0, 1], [3, 3, 1],
+    ],
+    solution: [
+      [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2], [1, 3], [0, 3]],
+      [[3, 0], [2, 0], [2, 1], [3, 1], [3, 2], [2, 2], [2, 3], [3, 3]],
+    ],
+    prefill: {},
+    difficulty: 1,
+    symmetry: { axis: 'vertical', position: 1.5, variant: 'full', pairs: [[0, 1]] },
+  },
+  {
+    id: 'm-full-02',
+    chapter: 0,
+    variant: 'full',
+    name: { fa: 'افقِ آرام', en: 'Still Horizon' },
+    w: 5,
+    h: 4,
+    colors: 2,
+    walls: [[2, 0], [2, 3]],
+    dots: [
+      [0, 1, 0], [4, 1, 0],
+      [0, 2, 1], [4, 2, 1],
+    ],
+    solution: [
+      [[0, 1], [0, 0], [1, 0], [1, 1], [2, 1], [3, 1], [3, 0], [4, 0], [4, 1]],
+      [[0, 2], [0, 3], [1, 3], [1, 2], [2, 2], [3, 2], [3, 3], [4, 3], [4, 2]],
+    ],
+    prefill: {},
+    difficulty: 2,
+    symmetry: { axis: 'horizontal', position: 1.5, variant: 'full', pairs: [[0, 1]] },
+  },
+  {
+    id: 'm-full-03',
+    chapter: 0,
+    variant: 'full',
+    name: { fa: 'ایوانِ دوگانه', en: 'Twin Iwan' },
+    w: 6,
+    h: 5,
+    colors: 2,
+    walls: [[2, 0], [3, 0], [2, 4], [3, 4]],
+    dots: [
+      [1, 0, 0], [2, 3, 0],
+      [4, 0, 1], [3, 3, 1],
+    ],
+    solution: [
+      [[1, 0], [0, 0], [0, 1], [1, 1], [2, 1], [2, 2], [1, 2], [0, 2], [0, 3], [0, 4], [1, 4], [1, 3], [2, 3]],
+      [[4, 0], [5, 0], [5, 1], [4, 1], [3, 1], [3, 2], [4, 2], [5, 2], [5, 3], [5, 4], [4, 4], [4, 3], [3, 3]],
+    ],
+    prefill: {},
+    difficulty: 3,
+    symmetry: { axis: 'vertical', position: 2.5, variant: 'full', pairs: [[0, 1]] },
+  },
+
+  /* ── Variant B: Complete the Missing Half (predefined half) ───────── */
+  {
+    id: 'm-half-01',
+    chapter: 0,
+    variant: 'complete-half',
+    name: { fa: 'نیمهٔ کاشان', en: 'Kashan Half' },
+    w: 4,
+    h: 4,
+    colors: 2,
+    walls: [],
+    dots: [
+      [1, 0, 0], [1, 3, 0],
+      [2, 0, 1], [2, 3, 1],
+    ],
+    solution: [
+      [[1, 0], [0, 0], [0, 1], [1, 1], [1, 2], [0, 2], [0, 3], [1, 3]],
+      [[2, 0], [3, 0], [3, 1], [2, 1], [2, 2], [3, 2], [3, 3], [2, 3]],
+    ],
+    prefill: {
+      0: [[1, 0], [0, 0], [0, 1], [1, 1], [1, 2], [0, 2], [0, 3], [1, 3]],
+    },
+    difficulty: 1,
+    symmetry: { axis: 'vertical', position: 1.5, variant: 'complete-half', pairs: [[0, 1]] },
+  },
+  {
+    id: 'm-half-02',
+    chapter: 0,
+    variant: 'complete-half',
+    name: { fa: 'طاقِ نیشابور', en: 'Neyshabur Arch' },
+    w: 5,
+    h: 4,
+    colors: 2,
+    walls: [[1, 0], [1, 3]],
+    dots: [
+      [0, 0, 0], [3, 1, 0],
+      [0, 3, 1], [3, 2, 1],
+    ],
+    solution: [
+      [[0, 0], [0, 1], [1, 1], [2, 1], [2, 0], [3, 0], [4, 0], [4, 1], [3, 1]],
+      [[0, 3], [0, 2], [1, 2], [2, 2], [2, 3], [3, 3], [4, 3], [4, 2], [3, 2]],
+    ],
+    prefill: {
+      0: [[0, 0], [0, 1], [1, 1], [2, 1], [2, 0], [3, 0], [4, 0], [4, 1], [3, 1]],
+    },
+    difficulty: 2,
+    symmetry: { axis: 'horizontal', position: 1.5, variant: 'complete-half', pairs: [[0, 1]] },
+  },
+  {
+    id: 'm-half-03',
+    chapter: 0,
+    variant: 'complete-half',
+    name: { fa: 'بازتابِ یزد', en: 'Yazd Reflection' },
+    w: 6,
+    h: 4,
+    colors: 2,
+    walls: [[1, 1], [4, 1]],
+    dots: [
+      [0, 1, 0], [1, 2, 0],
+      [5, 1, 1], [4, 2, 1],
+    ],
+    solution: [
+      [[0, 1], [0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [2, 3], [1, 3], [0, 3], [0, 2], [1, 2]],
+      [[5, 1], [5, 0], [4, 0], [3, 0], [3, 1], [3, 2], [3, 3], [4, 3], [5, 3], [5, 2], [4, 2]],
+    ],
+    prefill: {
+      0: [[0, 1], [0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [2, 3], [1, 3], [0, 3], [0, 2], [1, 2]],
+    },
+    difficulty: 3,
+    symmetry: { axis: 'vertical', position: 2.5, variant: 'complete-half', pairs: [[0, 1]] },
+  },
+
+  /* ── Variant C: Combined Symmetry (multiple pairs & axis bridge) ──── */
+  {
+    id: 'm-comb-01',
+    chapter: 0,
+    variant: 'combined',
+    name: { fa: 'دو جفتِ آینه', en: 'Twin Pairs' },
+    w: 4,
+    h: 4,
+    colors: 4,
+    walls: [],
+    dots: [
+      [0, 0, 0], [0, 1, 0],
+      [3, 0, 1], [3, 1, 1],
+      [0, 2, 2], [1, 2, 2],
+      [3, 2, 3], [2, 2, 3],
+    ],
+    solution: [
+      [[0, 0], [1, 0], [1, 1], [0, 1]],
+      [[3, 0], [2, 0], [2, 1], [3, 1]],
+      [[0, 2], [0, 3], [1, 3], [1, 2]],
+      [[3, 2], [3, 3], [2, 3], [2, 2]],
+    ],
+    prefill: {},
+    difficulty: 2,
+    symmetry: { axis: 'vertical', position: 1.5, variant: 'combined', pairs: [[0, 1], [2, 3]] },
+  },
+  {
+    id: 'm-comb-02',
+    chapter: 0,
+    variant: 'combined',
+    name: { fa: 'پلِ محور', en: 'Axis Bridge' },
+    w: 5,
+    h: 4,
+    colors: 3,
+    walls: [],
+    dots: [
+      [0, 0, 0], [0, 3, 0],
+      [4, 0, 1], [4, 3, 1],
+      [2, 0, 2], [2, 3, 2],
+    ],
+    solution: [
+      [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2], [1, 3], [0, 3]],
+      [[4, 0], [3, 0], [3, 1], [4, 1], [4, 2], [3, 2], [3, 3], [4, 3]],
+      [[2, 0], [2, 1], [2, 2], [2, 3]],
+    ],
+    prefill: {},
+    difficulty: 3,
+    symmetry: { axis: 'vertical', position: 2, variant: 'combined', pairs: [[0, 1], [2, 2]] },
+  },
+  {
+    id: 'm-comb-03',
+    chapter: 0,
+    variant: 'combined',
+    name: { fa: 'باغِ چهارگره', en: 'Four-Knot Garden' },
+    w: 6,
+    h: 4,
+    colors: 4,
+    walls: [[2, 0], [2, 3]],
+    dots: [
+      [0, 0, 0], [0, 1, 0],
+      [0, 3, 1], [0, 2, 1],
+      [2, 1, 2], [4, 1, 2],
+      [2, 2, 3], [4, 2, 3],
+    ],
+    solution: [
+      [[0, 0], [1, 0], [1, 1], [0, 1]],
+      [[0, 3], [1, 3], [1, 2], [0, 2]],
+      [[2, 1], [3, 1], [3, 0], [4, 0], [5, 0], [5, 1], [4, 1]],
+      [[2, 2], [3, 2], [3, 3], [4, 3], [5, 3], [5, 2], [4, 2]],
+    ],
+    prefill: {},
+    difficulty: 4,
+    symmetry: { axis: 'horizontal', position: 1.5, variant: 'combined', pairs: [[0, 1], [2, 3]] },
+  },
+]);

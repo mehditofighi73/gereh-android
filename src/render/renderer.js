@@ -1,7 +1,16 @@
 import { STRAND_COLORS } from './theme.js';
 import { drawSymbol } from './symbols.js';
+import { drawStrandPattern, drawEndpointCue } from './patterns.js';
+import { partnerColorOf } from '../core/symmetry.js';
 
 const TAU = Math.PI * 2;
+
+function canonicalColorFor(state, c) {
+  const sym = state?.symmetry;
+  if (!sym) return c;
+  const partner = partnerColorOf(sym, c);
+  return partner >= 0 ? Math.min(c, partner) : c;
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -303,19 +312,25 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawStrands(state, theme, t) {
+  function drawStrands(state, theme, t, colorblind = false) {
     const { cell } = layout;
+    const isLight = theme.ink === '#23201a';
     for (let c = 0; c < state.colors; c++) {
       const strand = state.strands[c];
       if (!strand || strand.length === 0) continue;
-      const color = STRAND_COLORS[c % STRAND_COLORS.length];
+      const visualC = canonicalColorFor(state, c);
+      const color = STRAND_COLORS[visualC % STRAND_COLORS.length];
       const prefill = state.prefill[c] || [];
       const prefillLen = prefill.length;
       const complete = strandHasAllDots(state, c);
 
-      // soft shadow underneath gives the ribbons depth
-      strokeStrand(strand, 'rgba(0,0,0,0.35)', cell * 0.5);
-      strokeStrand(strand, 'rgba(0,0,0,0.22)', cell * 0.44);
+      // soft shadow underneath gives the ribbons depth (stronger outer contrast halo in colorblind mode)
+      if (colorblind) {
+        strokeStrand(strand, isLight ? 'rgba(20,24,36,0.45)' : 'rgba(0,0,0,0.52)', cell * 0.54);
+      } else {
+        strokeStrand(strand, 'rgba(0,0,0,0.35)', cell * 0.5);
+        strokeStrand(strand, 'rgba(0,0,0,0.22)', cell * 0.44);
+      }
 
       if (prefillLen && strand.length > prefillLen) {
         // gilded inlay: the first tiles are already laid for the player
@@ -325,11 +340,15 @@ export function createRenderer(canvas) {
         strokeStrand(strand, color, cell * 0.38, { glow: complete });
       }
 
-      // thread highlight down the middle of the ribbon (drawn above glow so it stays crisp)
-      strokeStrand(strand, complete ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.2)', cell * 0.09);
+      if (colorblind && strand.length >= 2) {
+        drawStrandPattern(ctx, strand.map(centerOf), visualC, color, cell, { lightTheme: isLight });
+      } else {
+        // thread highlight down the middle of the ribbon (drawn above glow so it stays crisp)
+        strokeStrand(strand, complete ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.2)', cell * 0.09);
+      }
 
       // traveling silk glint along completed strands
-      if (complete && strand.length >= 2 && !reducedMotion()) {
+      if (complete && strand.length >= 2 && !reducedMotion() && !colorblind) {
         const prog = ((t / 2200) + c * 0.23) % 1;
         const pos = prog * (strand.length - 1);
         const i0 = Math.floor(pos);
@@ -366,16 +385,20 @@ export function createRenderer(canvas) {
     return state.dotCells[color].every((d) => set.has(d));
   }
 
-  function drawDots(state, theme, t, symbols = false) {
+  function drawDots(state, theme, t, symbols = false, colorblind = false) {
     const { cell } = layout;
+    const showSymbols = symbols || colorblind;
     for (let c = 0; c < state.colors; c++) {
-      const color = STRAND_COLORS[c % STRAND_COLORS.length];
+      const visualC = canonicalColorFor(state, c);
+      const color = STRAND_COLORS[visualC % STRAND_COLORS.length];
       const complete = strandHasAllDots(state, c);
-      for (const dot of state.dotCells[c]) {
+      state.dotCells[c].forEach((dot, dotIndex) => {
         const [cx, cy] = centerOf(dot);
         const pulse = complete ? 1 : 1 + Math.sin(t / 420 + dot) * 0.04;
-        const r = cell * (symbols ? 0.235 : 0.205) * pulse;
-        if (complete) {
+        const r = cell * (showSymbols ? 0.235 : 0.205) * pulse;
+        if (colorblind) {
+          drawEndpointCue(ctx, cx, cy, r, dotIndex === 0, color, theme.gold);
+        } else if (complete) {
           ctx.save();
           ctx.beginPath();
           ctx.arc(cx, cy, r + Math.max(3, cell * 0.075), 0, TAU);
@@ -398,15 +421,15 @@ export function createRenderer(canvas) {
         ctx.strokeStyle = theme.gold;
         ctx.lineWidth = Math.max(1.4, cell * 0.042);
         ctx.stroke();
-        if (symbols) {
-          drawSymbol(ctx, c, cx, cy, r * 0.56);
+        if (showSymbols) {
+          drawSymbol(ctx, visualC, cx, cy, r * 0.56);
         } else {
           ctx.beginPath();
           ctx.arc(cx, cy, r * 0.36, 0, TAU);
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
           ctx.fill();
         }
-      }
+      });
     }
   }
 
@@ -431,9 +454,73 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawMirrorAxis(state, theme) {
+    const sym = state?.symmetry;
+    if (!sym) return;
+    const { cell, ox, oy, w, h } = layout;
+    const pad = cell * 0.16;
+    const isVert = sym.axis === 'vertical';
+    const x1 = isVert ? ox + (sym.position + 0.5) * cell : ox - pad;
+    const y1 = isVert ? oy - pad : oy + (sym.position + 0.5) * cell;
+    const x2 = isVert ? x1 : ox + w * cell + pad;
+    const y2 = isVert ? oy + h * cell + pad : y1;
+
+    ctx.save();
+    // Subtle luminous band so the axis is unmistakably legible on all themes without overpowering the board.
+    ctx.strokeStyle = theme.gold;
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = Math.max(6, cell * 0.12);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.88;
+    ctx.lineWidth = Math.max(1.6, cell * 0.036);
+    ctx.setLineDash([cell * 0.14, cell * 0.1]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const dm = Math.max(4, cell * 0.095);
+    ctx.fillStyle = theme.gold;
+    for (const [ex, ey] of [[x1, y1], [x2, y2]]) {
+      ctx.beginPath();
+      ctx.moveTo(ex, ey - dm);
+      ctx.lineTo(ex + dm, ey);
+      ctx.lineTo(ex, ey + dm);
+      ctx.lineTo(ex - dm, ey);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawSymmetryViolations(violations, t) {
+    if (!Array.isArray(violations) || !violations.length) return;
+    const { cell } = layout;
+    const pulse = 0.5 + 0.5 * Math.sin(t / 190);
+    ctx.save();
+    ctx.strokeStyle = '#f08060';
+    ctx.lineWidth = Math.max(2, cell * 0.055);
+    ctx.setLineDash([cell * 0.11, cell * 0.08]);
+    ctx.globalAlpha = 0.52 + pulse * 0.42;
+    for (const cellIdx of violations) {
+      if (!Number.isInteger(cellIdx) || cellIdx < 0 || cellIdx >= layout.w * layout.h) continue;
+      const [cx, cy] = centerOf(cellIdx);
+      const s = cell * 0.84;
+      roundRect(ctx, cx - s / 2, cy - s / 2, s, s, cell * 0.18);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function spawnStrandBurst(state, colorIndex) {
     if (reducedMotion()) return;
-    const color = STRAND_COLORS[colorIndex % STRAND_COLORS.length];
+    const color = STRAND_COLORS[canonicalColorFor(state, colorIndex) % STRAND_COLORS.length];
     const dots = state.dotCells[colorIndex] || [];
     for (const dot of dots) {
       const [cx, cy] = centerOf(dot);
@@ -465,7 +552,7 @@ export function createRenderer(canvas) {
     for (let c = 0; c < state.colors; c++) {
       for (const dot of state.dotCells[c]) {
         const [cx, cy] = centerOf(dot);
-        const color = STRAND_COLORS[c % STRAND_COLORS.length];
+        const color = STRAND_COLORS[canonicalColorFor(state, c) % STRAND_COLORS.length];
         ripples.push({ x: cx, y: cy, r: layout.cell * 0.2, life: 1, color });
         for (let i = 0; i < 12; i++) {
           const a = (i / 12) * TAU + c;
@@ -540,8 +627,10 @@ export function createRenderer(canvas) {
     drawBoardFrame(theme);
     drawBoardOrnament(opts.ornament);
     drawCells(state, theme, t);
-    drawStrands(state, theme, t);
-    drawDots(state, theme, t, opts.symbols === true);
+    drawMirrorAxis(state, theme);
+    drawStrands(state, theme, t, opts.colorblind === true);
+    drawDots(state, theme, t, opts.symbols === true, opts.colorblind === true);
+    drawSymmetryViolations(opts.symmetryViolations, t);
     drawHint(opts.hint, theme, t);
     drawRipples(dt);
     drawParticles(dt);

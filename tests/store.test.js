@@ -299,3 +299,52 @@ test('the colour-symbol setting defaults on, survives a backup and rejects bad v
   bad.settings.symbols = 'yes';
   assert.ok(!createStore(memoryStorage()).importData(bad));
 });
+
+test('colorblind, tutorialDone, soundStyle, and zen settings survive backup and reject bad values', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.getSetting('colorblind'), false);
+  assert.equal(store.getSetting('tutorialDone'), false);
+  assert.equal(store.getSetting('soundStyle'), 'oud');
+  assert.equal(store.getSetting('zen'), false);
+
+  store.setSetting('colorblind', true);
+  store.setSetting('tutorialDone', true);
+  store.setSetting('soundStyle', 'santur');
+  store.setSetting('zen', true);
+
+  const backup = store.exportData();
+  const restored = createStore(memoryStorage());
+  assert.equal(restored.importData(backup), true);
+  assert.equal(restored.getSetting('colorblind'), true);
+  assert.equal(restored.getSetting('tutorialDone'), true);
+  assert.equal(restored.getSetting('soundStyle'), 'santur');
+  assert.equal(restored.getSetting('zen'), true);
+
+  const badColorblind = store.exportData();
+  badColorblind.settings.colorblind = 1;
+  assert.equal(createStore(memoryStorage()).importData(badColorblind), false);
+
+  const badTutorial = store.exportData();
+  badTutorial.settings.tutorialDone = 'done';
+  assert.equal(createStore(memoryStorage()).importData(badTutorial), false);
+});
+
+test('legacy saved progress with completed levels migrates tutorialDone to true while new players start false', () => {
+  const veteranStorage = memoryStorage();
+  veteranStorage.setItem('gereh.v1', JSON.stringify({
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: { 'c1-01': { done: true, bestTime: 1000, bestMoves: 5, stars: 3 } }, daily: {} },
+  }));
+  const veteran = createStore(veteranStorage);
+  assert.equal(veteran.getSetting('tutorialDone'), true);
+  assert.equal(veteran.getSetting('colorblind'), false);
+
+  const freshStorage = memoryStorage();
+  freshStorage.setItem('gereh.v1', JSON.stringify({
+    settings: { lang: 'fa', theme: 'dark' },
+    progress: { levels: {}, daily: {} },
+  }));
+  const fresh = createStore(freshStorage);
+  assert.equal(fresh.getSetting('tutorialDone'), false);
+});
+

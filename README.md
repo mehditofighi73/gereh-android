@@ -6,17 +6,20 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 
 ## Game
 
+- **Gereh 2.0 — My Knotwork World ("جهان گره‌های من")**: infinite pan/zoom canvas with viewport culling, 60 interlocking Persian geometric tiles across 5 collections, 6 Persian palettes, background/line-style/density/frame customization, growth replay, saved named artworks, high-res PNG export, and native Android sharing.
+- **Knot Workshop ("کارگاه گره")**: converts any solved board into a 4-stage living Persian architectural artwork (solved lines, symmetry/fold, tessellation, finished glazed piece) with compass guides, personal gallery saves, and PNG export.
+- **Live Puzzles ("معماهای زنده")**: deterministic puzzle generator by difficulty (`calm`, `balanced`, `master`) and wall pattern with duplicate fingerprinting, mandatory `validateLevel` check, and bounded uniqueness verification.
+- **Offline Daily Calendar & Archive**: timezone-safe local Y-M-D monthly calendar grid, streak tracking, personal bests, and playable past-60-day archive.
+- **Missions, Extended Achievements & Visual Chapter Map**: offline daily/weekly missions, Gereh 2.0 skill/knotwork/mirror/live badges (preserving all 15 legacy badges and exact XP math), and chapter progression map.
 - 180 campaign levels across twelve chapters.
 - Mirror Symmetry mode (9 introductory puzzles across Full, Complete-the-Half, and Combined variants with vertical and horizontal grid-space axes).
 - Interactive 3-step onboarding tutorial (connect, fill every tile, retrace/undo) with skip and replay from Help/Settings.
-- Color accessibility mode with 12 distinct, prefix-stable strand patterns and start/end dot cues across all themes.
+- Color accessibility mode with 12 distinct, prefix-stable strand patterns and start/end dot cues across all themes, plus explicit Reduced Motion setting.
 - Live Shamsa Studio kaleidoscope weaver, Heritage Tilework Gallery, and victory medallion export.
-- Daily seeded puzzle, streak tracking, and a free-play workbench.
 - Undo, redo, hints, move/time tracking, Zen mode, and three-star records.
 - Persian (RTL) and English (LTR), dark, parchment, and unlockable themes.
-- XP progression, achievements, and equipable rewards.
-- Three synthesized Persian voices (Oud, Santur, Chime).
-- Local-only progress with schema-1 JSON backup, restore, and legacy migration.
+- Three synthesized Persian voices (Oud, Santur, Chime) with dedicated cues for selection, achievements, hard wins, and knotwork piece unlocks.
+- Local-only progress with backward-compatible schema-1 JSON backup, restore, and legacy migration.
 - Optional sound and haptic feedback; no account or server required.
 
 ## Run locally

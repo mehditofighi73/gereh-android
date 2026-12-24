@@ -131,5 +131,30 @@ export function createAudio(store) {
       const idx = Math.round(clamped * 10);
       note(idx, c.currentTime + 0.001, 0.34, 0.16);
     },
+    select() {
+      if (!enabled()) return;
+      const c = ensure();
+      if (!c) return;
+      pluck(ROOT * 1.12, c.currentTime + 0.001, 0.09, 0.16, 'sine');
+    },
+    achievement() {
+      if (!enabled()) return;
+      const c = ensure();
+      if (!c) return;
+      [0, 4, 7, 9].forEach((n, i) => note(n, c.currentTime + i * 0.08, 0.65, 0.34));
+    },
+    hardWin() {
+      if (!enabled()) return;
+      const c = ensure();
+      if (!c) return;
+      [0, 2, 4, 7, 9, 11, 14].forEach((n, i) => note(n, c.currentTime + i * 0.09, 0.88, 0.42));
+      note(-7, c.currentTime + 0.01, 1.1, 0.28);
+    },
+    pieceUnlock() {
+      if (!enabled()) return;
+      const c = ensure();
+      if (!c) return;
+      [4, 7, 11].forEach((n, i) => note(n, c.currentTime + i * 0.07, 0.58, 0.28));
+    },
   };
 }

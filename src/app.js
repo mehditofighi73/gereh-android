@@ -41,11 +41,30 @@ import { createStore } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
-import { triggerHaptic, isNative, shareTextFile, GerehUpdater } from './native.js';
+import { triggerHaptic, isNative, shareTextFile, shareImageFile, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { actionTrigger } from './ui/action-target.js';
 import { pickKnowledgeQuestion, getKnowledgeCategoryProgress } from './core/knowledge-quiz.js';
 import KNOWLEDGE_DATA from './data/knowledge-questions.json' with { type: 'json' };
+import {
+  KNOTWORK_PALETTES,
+  KNOTWORK_BACKGROUNDS,
+  KNOTWORK_LINE_STYLES,
+  KNOTWORK_FRAMES,
+  KNOTWORK_TILES,
+  getKnotworkPalette,
+} from './core/knotwork.js';
+import { createKnotworkCanvas } from './render/knotwork-canvas.js';
+import {
+  WORKSHOP_PRESETS,
+  WORKSHOP_STAGES,
+  stateToWorkshopBlueprint,
+  starterWorkshopBlueprint,
+  renderWorkshopCanvas,
+} from './core/workshop.js';
+import { LIVE_DIFFICULTIES, LIVE_PATTERNS, generateValidatedLivePuzzle } from './core/live-puzzles.js';
+import { localDateKey, buildMonthCalendar, recentArchiveKeys } from './core/daily-calendar.js';
+import { buildProgressionMap } from './core/missions.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -110,6 +129,30 @@ export function createApp() {
   let activeKnowledgeQuestion = null;
   let activeKnowledgeCategory = null;
   let knowledgeDeadline = 0;
+  let activeCustomDef = null;
+  let activeDailyDateKey = localDateKey();
+  let lastSolvedBlueprint = null;
+
+  // Gereh 2.0 interactive screens state
+  const knotworkCanvasEl = el('knotwork-canvas');
+  let knotworkView = null;
+  let knotworkInit = false;
+  let knotworkTab = 'collections';
+  let knotworkReplayTimer = null;
+
+  const workshopCanvasEl = el('workshop-canvas');
+  let workshopInit = false;
+  let workshopStage = 3;
+  let workshopPreset = 'shamsa';
+  let workshopFolds = 8;
+  let workshopGuides = true;
+  let activeWorkshopBlueprint = starterWorkshopBlueprint();
+
+  let dailyCalYear = new Date().getFullYear();
+  let dailyCalMonth = new Date().getMonth() + 1;
+  let activeLiveDifficulty = 'balanced';
+  let activeLivePattern = 'auto';
+  let activeAchTab = 'classic';
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -133,6 +176,21 @@ export function createApp() {
       startTutorialLoop();
     } else {
       stopTutorialLoop();
+    }
+    if (name === 'knotwork') {
+      openKnotworkWorld();
+    } else if (knotworkView) {
+      knotworkView.stop();
+      if (knotworkReplayTimer) {
+        clearInterval(knotworkReplayTimer);
+        knotworkReplayTimer = null;
+      }
+    }
+    if (name === 'workshop') {
+      openWorkshopScreen();
+    }
+    if (name === 'daily-hub') {
+      renderDailyHub();
     }
   }
 
@@ -193,6 +251,11 @@ export function createApp() {
     if (mirrorBadge) {
       const mirrorDone = MIRROR_LEVELS.filter((def) => store.isMirrorDone(def.id)).length;
       mirrorBadge.textContent = `${i18n.num(mirrorDone)}/${i18n.num(MIRROR_LEVELS.length)}`;
+    }
+    const knotworkBadge = el('menu-knotwork');
+    if (knotworkBadge) {
+      const kw = store.knotworkUnlocks();
+      knotworkBadge.textContent = `${i18n.num(kw.unlockedCount)}/${i18n.num(kw.totalTiles)}`;
     }
 
     const nextIdx = nextLevelIndex();
@@ -403,6 +466,7 @@ export function createApp() {
     const def = customDef || (kind === 'mirror' ? MIRROR_LEVELS[index] : LEVELS[index]);
     if (!def) return;
     levelIndex = index;
+    activeCustomDef = customDef || null;
     if (kind === 'mirror') mirrorLevelIndex = index;
     mode = kind;
     level = normalizeLevel(def);
@@ -418,6 +482,13 @@ export function createApp() {
     el('game-name').textContent = t(`level.${def.id}.name`, def.name);
     if (kind === 'mirror' && def.symmetry) {
       gameBaseMeta = mirrorGameMeta(def, level);
+    } else if (kind === 'live') {
+      const uniqKey = def.uniqueness === 'unique'
+        ? 'live.unique'
+        : def.uniqueness === 'multiple'
+          ? 'live.multiple'
+          : 'live.verified';
+      gameBaseMeta = `${t(uniqKey)} · ${t('game.colours', { n: i18n.num(level.colors) })}`;
     } else {
       const chapterMeta = CHAPTERS.find((c) => c.id === def.chapter);
       const chapterName = chapterMeta ? t(`chapter.${chapterMeta.id}.name`, chapterMeta.name) : '';
@@ -520,6 +591,7 @@ export function createApp() {
           ornament: cosmetics.ornament,
           symbols: store.getSetting('symbols', true),
           colorblind: store.getSetting('colorblind', false),
+          reducedMotion: store.getSetting('reducedMotion', false),
         });
         if (hint && performance.now() > hint.until) hint = null;
       }
@@ -717,14 +789,21 @@ export function createApp() {
     dragging = false;
     endStroke(state);
     elapsed = startedAt ? performance.now() - startedAt : 0;
-    audio.win();
+    const isHardWin = (level?.difficulty || 0) >= 4 || mode === 'mirror';
+    if (isHardWin) audio.hardWin();
+    else audio.win();
     haptic('success');
     renderer.spawnParticles(state);
 
     const profileBefore = store.playerProfile();
     const chaptersBefore = store.achievementSummary().completedChapters;
+    const classicBefore = new Set(store.achievementSummary().unlocked.map((a) => a.id));
+    const extBefore = new Set(store.extendedAchievements().filter((a) => a.unlocked).map((a) => a.id));
+    const kwBefore = store.knotworkUnlocks();
     const stars = starsFor(state.moves);
-    const def = mode === 'mirror' ? MIRROR_LEVELS[mirrorLevelIndex] : LEVELS[levelIndex];
+    const def = mode === 'mirror'
+      ? MIRROR_LEVELS[mirrorLevelIndex]
+      : (activeCustomDef || LEVELS[levelIndex]);
     let newBest = false;
     if (mode === 'campaign' && def) {
       const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars, par: par(), difficulty: level.difficulty, chapter: def.chapter });
@@ -733,11 +812,18 @@ export function createApp() {
       const res = store.recordMirror(def.id, { time: elapsed, moves: state.moves, stars });
       newBest = res.newBest;
     } else if (mode === 'daily') {
-      const key = dailyKey();
+      const key = activeDailyDateKey || dailyKey();
       const prev = store.dailyResult(key);
       const better = !prev || prev.time == null || elapsed < prev.time;
       store.recordDaily(key, { done: true, time: elapsed, moves: state.moves });
       newBest = better;
+    } else if (mode === 'live' && activeCustomDef) {
+      store.recordLiveSolve(activeCustomDef);
+      newBest = false;
+    }
+
+    if (mode !== 'sandbox') {
+      store.recordSolveStat(mode, { stars, time: elapsed, difficulty: level?.difficulty || 1 });
     }
 
     let bestTime = elapsed;
@@ -750,8 +836,36 @@ export function createApp() {
       newBest = result.newBest;
       bestTime = result.record.bestTime ?? elapsed;
     }
+
+    const blueprint = stateToWorkshopBlueprint(state, {
+      title: def ? t(`level.${def.id}.name`, def.name) : t('app.title'),
+      palette: store.knotworkState().activePalette,
+      lang: i18n.lang,
+    });
+    if (blueprint) {
+      lastSolvedBlueprint = blueprint;
+      activeWorkshopBlueprint = blueprint;
+    }
+
     const profileAfter = store.playerProfile();
     const chaptersAfter = store.achievementSummary().completedChapters;
+    const classicAfter = store.achievementSummary().unlocked;
+    const extAfter = store.extendedAchievements().filter((a) => a.unlocked);
+    const earnedNewBadge =
+      classicAfter.some((a) => !classicBefore.has(a.id)) ||
+      extAfter.some((a) => !extBefore.has(a.id));
+    const kwAfter = store.knotworkUnlocks();
+    const newlyUnlockedTileId = kwAfter.unlockedIds.find((id) => !kwBefore.unlockedIds.includes(id)) || null;
+    const newlyUnlockedTile = newlyUnlockedTileId
+      ? KNOTWORK_TILES.find((tile) => tile.id === newlyUnlockedTileId)
+      : null;
+
+    if (newlyUnlockedTile) {
+      setTimeout(() => audio.pieceUnlock(), 260);
+    } else if (earnedNewBadge) {
+      setTimeout(() => audio.achievement(), 260);
+    }
+
     const newGalleryChapter = chaptersAfter.find((ch) => !chaptersBefore.includes(ch));
     const newGalleryTile = newGalleryChapter ? GALLERY_TILES.find((tile) => tile.chapter === newGalleryChapter) : null;
     const xpEarned = Math.max(0, profileAfter.xp - profileBefore.xp);
@@ -769,6 +883,7 @@ export function createApp() {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
       const isLastMirror = mode === 'mirror' && mirrorLevelIndex >= MIRROR_LEVELS.length - 1;
       const isBonus = mode === 'bonus';
+      const isLive = mode === 'live';
       const starMarkup = [0, 1, 2]
         .map((k) => `<span class="win-star${k < stars ? ' is-lit' : ''}" style="--i:${k}">${k < stars ? '★' : '☆'}</span>`)
         .join('');
@@ -794,17 +909,24 @@ export function createApp() {
         ${newBest ? `<p style="color:var(--gold)">${t('win.newbest')}</p>` : ''}
         ${xpEarned ? `<p class="win-xp">+${i18n.num(xpEarned)} ${t('win.xpEarned')}</p>` : ''}
         ${leveledUp ? `<p class="win-levelup">${t('win.levelUp', { level: i18n.num(profileAfter.level) })}</p>` : ''}
+        ${newlyUnlockedTile ? `<p class="win-unlock">❖ ${t('win.newKnotworkTile')}: ${escapeHtml(i18n.lang === 'fa' ? newlyUnlockedTile.titleFa : newlyUnlockedTile.titleEn)}</p>` : ''}
         ${newGalleryTile ? `<p class="win-unlock">${t('win.galleryUnlocked')}: ${i18n.lang === 'fa' ? newGalleryTile.titleFa : newGalleryTile.titleEn}</p>` : ''}
         ${newlyUnlocked.length ? `<p class="win-unlock">${t('win.rewardUnlocked')}: ${unlockedText}</p>` : ''}
         ${isLastMirror ? `<p class="win-unlock">${t('mirror.win.last')}</p>` : ''}
+        <div class="win-knotwork-cta">
+          <button type="button" class="btn btn--ghost" data-act="open-knotwork">${t('win.openKnotwork')}</button>
+          <button type="button" class="btn btn--ghost" data-act="open-workshop">${t('win.openWorkshop')}</button>
+        </div>
         <div class="modal__actions">
           <button class="btn" data-act="share">${t('win.share')}</button>
           <button class="btn" data-act="${isBonus ? 'profile' : 'levels'}">${t(isBonus ? 'bonus.backProfile' : 'win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>
           ${
-            isLast || isLastMirror || isBonus || mode === 'daily'
-              ? ''
-              : `<button class="btn btn--primary" data-act="next">${t('win.next')}</button>`
+            isLive
+              ? `<button class="btn btn--primary" data-act="next-live">${t('win.nextLive')}</button>`
+              : isLast || isLastMirror || isBonus || mode === 'daily'
+                ? ''
+                : `<button class="btn btn--primary" data-act="next">${t('win.next')}</button>`
           }
         </div>
       `);
@@ -828,6 +950,15 @@ export function createApp() {
           toastMessage('shamsa.saved');
         });
       }
+      modalBody.querySelector('[data-act="open-knotwork"]')?.addEventListener('click', () => {
+        closeModal();
+        showScreen('knotwork');
+        if (newlyUnlockedTileId && knotworkView) knotworkView.triggerUnlockAnim(newlyUnlockedTileId);
+      });
+      modalBody.querySelector('[data-act="open-workshop"]')?.addEventListener('click', () => {
+        closeModal();
+        showScreen('workshop');
+      });
       const shareBtn = modalBody.querySelector('[data-act="share"]');
       if (shareBtn) {
         shareBtn.addEventListener('click', async () => {
@@ -854,6 +985,8 @@ export function createApp() {
           if (mode === 'mirror') {
             renderMirrorLevels(currentMirrorVariant);
             showScreen('mirror');
+          } else if (mode === 'daily') {
+            showScreen('daily-hub');
           } else {
             renderLevels();
             showScreen('levels');
@@ -873,13 +1006,16 @@ export function createApp() {
         closeModal();
         restart();
       });
+      modalBody.querySelector('[data-act="next-live"]')?.addEventListener('click', () => {
+        closeModal();
+        launchLivePuzzle(activeLiveDifficulty, activeLivePattern);
+      });
       const nextBtn = modalBody.querySelector('[data-act="next"]');
       if (nextBtn) {
         nextBtn.addEventListener('click', () => {
           closeModal();
           if (mode === 'daily') {
-            showScreen('menu');
-            renderMenu();
+            showScreen('daily-hub');
           } else if (mode === 'mirror') {
             startMirrorLevel(mirrorLevelIndex + 1);
           } else {
@@ -1107,13 +1243,11 @@ export function createApp() {
 
   /* ── daily & sandbox ─────────────────────────────── */
   function dailyKey() {
-    const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return localDateKey(new Date());
   }
 
-  function dailyDef() {
-    const key = dailyKey();
+  function dailyDef(keyOverride = null) {
+    const key = keyOverride || dailyKey();
     const savedTier = store.dailyResult(key)?.adaptiveTier;
     const currentTier = savedTier || store.adaptiveProfile().tier;
     const candidates = savedTier ? [savedTier] : [...new Set([currentTier, 'balanced', 'supportive'])];
@@ -1149,13 +1283,524 @@ export function createApp() {
     };
   }
 
-  function startDaily() {
-    const def = dailyDef();
+  function startDailyForDate(dateKey) {
+    activeDailyDateKey = dateKey || dailyKey();
+    const def = dailyDef(activeDailyDateKey);
     if (!def) {
-      toastMessage('toast.start');
+      toastMessage('toast.generatorFailed');
       return;
     }
     startLevel(-1, 'daily', def);
+  }
+
+  function startDaily() {
+    startDailyForDate(dailyKey());
+  }
+
+  function renderDailyHub() {
+    const today = dailyKey();
+    const todayRec = store.dailyResult(today);
+    const streak = store.dailyStreak();
+    const todayCard = el('daily-today-card');
+    if (todayCard) {
+      const statusText = todayRec?.done
+        ? `${t('dailyHub.solved')} · ${formatTime(todayRec.time || 0)} · ${i18n.num(todayRec.moves || 0)} ${t('game.moves')}`
+        : `${t('dailyHub.streak')}: ${i18n.num(streak)}`;
+      todayCard.innerHTML = `
+        <div class="daily-today-card__meta">
+          <strong>${t('dailyHub.today')} · ${escapeHtml(i18n.num(today))}</strong>
+          <small>${escapeHtml(statusText)}</small>
+        </div>
+        <button class="btn btn--primary" type="button" id="daily-play-today">${t('dailyHub.playToday')}</button>
+      `;
+      el('daily-play-today')?.addEventListener('click', () => startDailyForDate(today));
+    }
+
+    const cal = buildMonthCalendar(dailyCalYear, dailyCalMonth, store.exportData().progress.daily || {}, new Date(), 60);
+    const calLabel = el('daily-cal-label');
+    if (calLabel) calLabel.textContent = `${i18n.num(dailyCalYear)}-${i18n.num(String(dailyCalMonth).padStart(2, '0'))}`;
+    const calSummary = el('daily-cal-summary');
+    if (calSummary) calSummary.textContent = t('dailyHub.monthSolved', { done: i18n.num(cal.solvedCount) });
+
+    const wdWrap = el('daily-cal-weekdays');
+    if (wdWrap) {
+      wdWrap.innerHTML = t('dailyHub.weekdays').split(',').map((w) => `<span>${escapeHtml(w)}</span>`).join('');
+    }
+    const grid = el('daily-cal-grid');
+    if (grid) {
+      const blanks = Array.from({ length: cal.leadingBlanks }, () => '<span class="daily-day is-blank" aria-hidden="true"></span>');
+      const cells = cal.days.map((d) => {
+        const cls = [
+          'daily-day',
+          d.solved ? 'is-solved' : '',
+          d.isToday ? 'is-today' : '',
+        ].filter(Boolean).join(' ');
+        return `<button type="button" class="${cls}" data-daily-date="${d.key}" ${d.playable ? '' : 'disabled'}>${i18n.num(d.day)}</button>`;
+      });
+      grid.innerHTML = [...blanks, ...cells].join('');
+      grid.querySelectorAll('[data-daily-date]').forEach((btn) => {
+        btn.addEventListener('click', () => startDailyForDate(btn.dataset.dailyDate));
+      });
+    }
+
+    const arch = el('daily-archive-list');
+    if (arch) {
+      const keys = recentArchiveKeys(new Date(), 14);
+      arch.innerHTML = keys.map((key) => {
+        const rec = store.dailyResult(key);
+        const solved = Boolean(rec?.done);
+        return `<div class="daily-archive__row${solved ? ' is-solved' : ''}">
+          <div>
+            <strong>${escapeHtml(i18n.num(key))}</strong>
+            <small>${solved ? `${t('dailyHub.solved')} · ${formatTime(rec.time || 0)} · ${i18n.num(rec.moves || 0)} ${t('game.moves')}` : t('dailyHub.playDay')}</small>
+          </div>
+          <button type="button" class="btn btn--ghost" data-archive-date="${key}">${t(solved ? 'win.retry' : 'dailyHub.playDay')}</button>
+        </div>`;
+      }).join('');
+      arch.querySelectorAll('[data-archive-date]').forEach((btn) => {
+        btn.addEventListener('click', () => startDailyForDate(btn.dataset.archiveDate));
+      });
+    }
+  }
+
+  /* ── live puzzles modal ──────────────────────────── */
+  function launchLivePuzzle(diffId, patternId) {
+    activeLiveDifficulty = diffId;
+    activeLivePattern = patternId;
+    const def = generateValidatedLivePuzzle({
+      difficulty: diffId,
+      pattern: patternId,
+      seed: (Date.now() ^ hashString(`${diffId}:${patternId}`)) >>> 0,
+      seenFingerprints: store.liveFingerprints(),
+    });
+    if (!def) {
+      toastMessage('live.failed');
+      return;
+    }
+    startLevel(-1, 'live', def);
+  }
+
+  function openLiveModal() {
+    const liveData = store.exportData().progress.live || { solved: 0, uniqueSolved: 0 };
+    const diffs = LIVE_DIFFICULTIES.map((d) =>
+      `<button type="button" class="live-choice${d.id === activeLiveDifficulty ? ' is-active' : ''}" data-live-diff="${d.id}">${escapeHtml(i18n.lang === 'fa' ? d.fa : d.en)} (${i18n.num(d.w)}×${i18n.num(d.h)})</button>`
+    ).join('');
+    const pats = LIVE_PATTERNS.map((p) =>
+      `<button type="button" class="live-choice${p.id === activeLivePattern ? ' is-active' : ''}" data-live-pat="${p.id}">${escapeHtml(i18n.lang === 'fa' ? p.fa : p.en)}</button>`
+    ).join('');
+    openModal(`
+      <h3>${t('live.title')}</h3>
+      <p>${t('live.sub')}</p>
+      <p class="gallery-progress">${t('live.stats', { solved: i18n.num(liveData.solved || 0), unique: i18n.num(liveData.uniqueSolved || 0) })}</p>
+      <div class="live-group">
+        <span class="live-group__label">${t('live.difficulty')}</span>
+        <div class="live-choices">${diffs}</div>
+      </div>
+      <div class="live-group">
+        <span class="live-group__label">${t('live.pattern')}</span>
+        <div class="live-choices">${pats}</div>
+      </div>
+      <div class="modal__actions">
+        <button class="btn" type="button" data-close>${t('settings.close')}</button>
+        <button class="btn btn--primary" type="button" id="live-start">${t('live.generate')}</button>
+      </div>
+    `);
+    modalBody.querySelectorAll('[data-live-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeLiveDifficulty = btn.dataset.liveDiff;
+        modalBody.querySelectorAll('[data-live-diff]').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        audio.select();
+      });
+    });
+    modalBody.querySelectorAll('[data-live-pat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeLivePattern = btn.dataset.livePat;
+        modalBody.querySelectorAll('[data-live-pat]').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        audio.select();
+      });
+    });
+    modalBody.querySelector('#live-start')?.addEventListener('click', () => {
+      closeModal();
+      launchLivePuzzle(activeLiveDifficulty, activeLivePattern);
+    });
+  }
+
+  /* ── knotwork world ("جهان گره‌های من") ───────────── */
+  function showSmallToast(elTarget, key) {
+    if (!elTarget) return;
+    elTarget.textContent = t(key);
+    elTarget.hidden = false;
+    clearTimeout(elTarget._timer);
+    elTarget._timer = setTimeout(() => { elTarget.hidden = true; }, 1900);
+  }
+
+  function renderKnotworkMeta() {
+    const unlocks = store.knotworkUnlocks();
+    const meta = el('knotwork-meta');
+    if (!meta) return;
+    const progressText = t('knotwork.progress', {
+      done: i18n.num(unlocks.unlockedCount),
+      total: i18n.num(unlocks.totalTiles),
+      pct: i18n.num(unlocks.percent),
+    });
+    const nextText = unlocks.nextTile
+      ? t('knotwork.next', { n: i18n.num(unlocks.remainingForNext) })
+      : t('knotwork.nextAllDone');
+    meta.textContent = `${progressText} · ${nextText}`;
+  }
+
+  function renderKnotworkPanel() {
+    const panel = el('knotwork-panel');
+    if (!panel) return;
+    const kwState = store.knotworkState();
+    const unlocks = store.knotworkUnlocks();
+
+    el('knotwork-tabs')?.querySelectorAll('[data-kw-tab]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.kwTab === knotworkTab);
+    });
+
+    if (knotworkTab === 'collections') {
+      panel.innerHTML = unlocks.collections.map((col) => `
+        <div class="kw-collection-row${col.complete ? ' is-done' : ''}">
+          <div class="kw-collection-row__top">
+            <strong>${escapeHtml(i18n.lang === 'fa' ? col.fa : col.en)}</strong>
+            <span>${i18n.num(col.done)}/${i18n.num(col.total)}</span>
+          </div>
+          <div class="progress-rail" aria-hidden="true">
+            <span class="progress-rail__fill" style="transform:scaleX(${col.percent / 100})"></span>
+          </div>
+          <small>${escapeHtml(i18n.lang === 'fa' ? col.blurbFa : col.blurbEn)} · ${t('knotwork.reward', { reward: i18n.lang === 'fa' ? col.rewardFa : col.rewardEn })}</small>
+        </div>
+      `).join('');
+      return;
+    }
+
+    if (knotworkTab === 'style') {
+      panel.innerHTML = `
+        <div class="kw-style-group">
+          <span class="kw-style-label">${t('knotwork.palette')}</span>
+          <div class="kw-pal-row">
+            ${KNOTWORK_PALETTES.map((p) => `<button type="button" class="kw-pal-btn${p.id === kwState.activePalette ? ' is-active' : ''}" data-kw-pal="${p.id}"><i class="kw-pal-dot" style="background:${p.primary}"></i>${escapeHtml(i18n.lang === 'fa' ? p.fa : p.en)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="kw-style-group">
+          <span class="kw-style-label">${t('knotwork.background')}</span>
+          <div class="kw-pal-row">
+            ${KNOTWORK_BACKGROUNDS.map((b) => `<button type="button" class="kw-pal-btn${b.id === kwState.background ? ' is-active' : ''}" data-kw-bg="${b.id}">${escapeHtml(i18n.lang === 'fa' ? b.fa : b.en)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="kw-style-group">
+          <span class="kw-style-label">${t('knotwork.lineStyle')}</span>
+          <div class="kw-pal-row">
+            ${KNOTWORK_LINE_STYLES.map((l) => `<button type="button" class="kw-pal-btn${l.id === kwState.lineStyle ? ' is-active' : ''}" data-kw-line="${l.id}">${escapeHtml(i18n.lang === 'fa' ? l.fa : l.en)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="kw-style-group">
+          <span class="kw-style-label">${t('knotwork.density')}</span>
+          <div class="kw-pal-row">
+            ${[[1, 'knotwork.densityLow'], [2, 'knotwork.densityMid'], [3, 'knotwork.densityHigh']].map(([d, key]) => `<button type="button" class="kw-pal-btn${d === kwState.density ? ' is-active' : ''}" data-kw-density="${d}">${t(key)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="kw-style-group">
+          <span class="kw-style-label">${t('knotwork.frame')}</span>
+          <div class="kw-pal-row">
+            ${KNOTWORK_FRAMES.map((f) => `<button type="button" class="kw-pal-btn${f.id === kwState.frame ? ' is-active' : ''}" data-kw-frame="${f.id}">${escapeHtml(i18n.lang === 'fa' ? f.fa : f.en)}</button>`).join('')}
+          </div>
+        </div>
+      `;
+      const syncPrefs = (patch) => {
+        const next = store.updateKnotworkPrefs(patch);
+        knotworkView?.setData({
+          unlockedIds: store.knotworkUnlocks().unlockedIds,
+          prefs: { ...next, reducedMotion: store.getSetting('reducedMotion', false) },
+        });
+        audio.select();
+        renderKnotworkPanel();
+      };
+      panel.querySelectorAll('[data-kw-pal]').forEach((b) => b.addEventListener('click', () => syncPrefs({ activePalette: b.dataset.kwPal })));
+      panel.querySelectorAll('[data-kw-bg]').forEach((b) => b.addEventListener('click', () => syncPrefs({ background: b.dataset.kwBg })));
+      panel.querySelectorAll('[data-kw-line]').forEach((b) => b.addEventListener('click', () => syncPrefs({ lineStyle: b.dataset.kwLine })));
+      panel.querySelectorAll('[data-kw-density]').forEach((b) => b.addEventListener('click', () => syncPrefs({ density: Number(b.dataset.kwDensity) })));
+      panel.querySelectorAll('[data-kw-frame]').forEach((b) => b.addEventListener('click', () => syncPrefs({ frame: b.dataset.kwFrame })));
+      return;
+    }
+
+    const arts = kwState.artworks || [];
+    if (!arts.length) {
+      panel.innerHTML = `<p class="kw-gallery-empty">${t('knotwork.emptyGallery')}</p>`;
+      return;
+    }
+    panel.innerHTML = arts.map((art) => `
+      <div class="kw-art-row">
+        <div class="kw-art-row__meta">
+          <strong>${escapeHtml(art.name)}</strong>
+          <small>${i18n.num(art.tileCount)} · ${i18n.num(art.percent)}% · ${escapeHtml(art.createdAt)}</small>
+        </div>
+        <div class="kw-art-row__actions">
+          <button type="button" class="btn btn--ghost" data-kw-load="${art.id}">${t('profile.equip')}</button>
+          <button type="button" class="btn btn--ghost" data-kw-rename="${art.id}">${t('knotwork.rename')}</button>
+          <button type="button" class="btn btn--ghost" data-kw-del="${art.id}">${t('knotwork.delete')}</button>
+        </div>
+      </div>
+    `).join('');
+    panel.querySelectorAll('[data-kw-load]').forEach((b) => b.addEventListener('click', () => {
+      const art = arts.find((x) => x.id === b.dataset.kwLoad);
+      if (!art) return;
+      const next = store.updateKnotworkPrefs({
+        activePalette: art.palette,
+        background: art.background,
+        lineStyle: art.lineStyle,
+        density: art.density,
+        frame: art.frame,
+      });
+      knotworkView?.setData({
+        unlockedIds: store.knotworkUnlocks().unlockedIds,
+        prefs: { ...next, reducedMotion: store.getSetting('reducedMotion', false) },
+      });
+      audio.select();
+    }));
+    panel.querySelectorAll('[data-kw-rename]').forEach((b) => b.addEventListener('click', () => {
+      const art = arts.find((x) => x.id === b.dataset.kwRename);
+      if (!art) return;
+      openModal(`
+        <h3>${t('knotwork.rename')}</h3>
+        <input id="kw-rename-input" type="text" maxlength="60" value="${escapeHtml(art.name)}" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit" />
+        <div class="modal__actions">
+          <button type="button" class="btn" data-close>${t('settings.no')}</button>
+          <button type="button" class="btn btn--primary" id="kw-rename-ok">${t('workshop.save')}</button>
+        </div>
+      `);
+      modalBody.querySelector('#kw-rename-ok')?.addEventListener('click', () => {
+        const val = modalBody.querySelector('#kw-rename-input')?.value || '';
+        store.renameKnotworkArtwork(art.id, val);
+        closeModal();
+        renderKnotworkPanel();
+      });
+    }));
+    panel.querySelectorAll('[data-kw-del]').forEach((b) => b.addEventListener('click', () => {
+      store.deleteKnotworkArtwork(b.dataset.kwDel);
+      audio.undo();
+      renderKnotworkPanel();
+    }));
+  }
+
+  function openKnotworkWorld() {
+    if (!knotworkCanvasEl) return;
+    if (!knotworkView) {
+      knotworkView = createKnotworkCanvas(knotworkCanvasEl, {
+        onSelectTile: (tile, unlocked) => {
+          const tip = el('knotwork-tile-tip');
+          if (!tip) return;
+          if (!tile) {
+            tip.hidden = true;
+            return;
+          }
+          const name = i18n.lang === 'fa' ? tile.titleFa : tile.titleEn;
+          tip.textContent = unlocked
+            ? `${name} · ${i18n.num(tile.folds)}`
+            : `${name} · ${t('knotwork.lockedTile')}`;
+          tip.hidden = false;
+          audio.select();
+        },
+      });
+    }
+    const unlocks = store.knotworkUnlocks();
+    const prefs = store.knotworkState();
+    store.markKnotworkSeen(unlocks.unlockedIds);
+    knotworkView.setData({
+      catalog: KNOTWORK_TILES,
+      unlockedIds: unlocks.unlockedIds,
+      prefs: { ...prefs, reducedMotion: store.getSetting('reducedMotion', false) },
+    });
+    renderKnotworkMeta();
+    renderKnotworkPanel();
+
+    if (!knotworkInit) {
+      knotworkInit = true;
+      el('knotwork-zoom-in')?.addEventListener('click', () => knotworkView?.zoomBy(1.25));
+      el('knotwork-zoom-out')?.addEventListener('click', () => knotworkView?.zoomBy(0.8));
+      el('knotwork-fit')?.addEventListener('click', () => {
+        knotworkView?.fitView();
+        audio.tap();
+      });
+      el('knotwork-replay')?.addEventListener('click', () => {
+        const list = store.knotworkUnlocks().unlockedIds;
+        if (knotworkReplayTimer) clearInterval(knotworkReplayTimer);
+        let step = 1;
+        knotworkView?.setGrowthLimit(1);
+        knotworkView?.fitView();
+        knotworkReplayTimer = setInterval(() => {
+          step++;
+          knotworkView?.setGrowthLimit(step);
+          if (step >= list.length) {
+            clearInterval(knotworkReplayTimer);
+            knotworkReplayTimer = null;
+            knotworkView?.setGrowthLimit(Infinity);
+          }
+        }, Math.max(90, Math.min(260, 2400 / Math.max(1, list.length))));
+      });
+      el('knotwork-save')?.addEventListener('click', () => {
+        const count = (store.knotworkState().artworks?.length || 0) + 1;
+        store.saveKnotworkArtwork({ name: t('knotwork.defaultName', { n: i18n.num(count) }) });
+        audio.achievement();
+        showSmallToast(el('knotwork-toast'), 'knotwork.saved');
+        knotworkTab = 'gallery';
+        renderKnotworkPanel();
+      });
+      el('knotwork-export')?.addEventListener('click', () => {
+        const dataUrl = knotworkView?.exportPng(1440);
+        if (!dataUrl) return;
+        triggerDataUrlDownload(dataUrl, `gereh-knotwork-${Date.now()}.png`);
+        audio.close(1);
+        showSmallToast(el('knotwork-toast'), 'knotwork.exported');
+      });
+      el('knotwork-share')?.addEventListener('click', async () => {
+        const dataUrl = knotworkView?.exportPng(1440);
+        if (!dataUrl) return;
+        try {
+          await shareImageFile(`gereh-knotwork-${Date.now()}.png`, dataUrl);
+        } catch {
+          triggerDataUrlDownload(dataUrl, `gereh-knotwork-${Date.now()}.png`);
+          showSmallToast(el('knotwork-toast'), 'knotwork.exported');
+        }
+      });
+      el('knotwork-tabs')?.querySelectorAll('[data-kw-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          knotworkTab = btn.dataset.kwTab;
+          renderKnotworkPanel();
+          audio.tap();
+        });
+      });
+    }
+    knotworkView.start();
+    knotworkView.fitView();
+  }
+
+  /* ── architecture workshop ("کارگاه گره") ──────────── */
+  function renderWorkshop() {
+    if (!workshopCanvasEl) return;
+    const pal = getKnotworkPalette(store.knotworkState().activePalette);
+    const size = 560;
+    workshopCanvasEl.width = size;
+    workshopCanvasEl.height = size;
+    renderWorkshopCanvas(workshopCanvasEl, activeWorkshopBlueprint, {
+      size,
+      dpr: 1,
+      stage: workshopStage,
+      preset: workshopPreset,
+      folds: workshopFolds,
+      showGuides: workshopGuides,
+      palette: pal,
+    });
+    const srcEl = el('workshop-source');
+    if (srcEl) {
+      srcEl.textContent = lastSolvedBlueprint ? t('workshop.sourceSolved') : t('workshop.sourceStarter');
+    }
+    const stageWrap = el('workshop-stages');
+    if (stageWrap) {
+      stageWrap.innerHTML = WORKSHOP_STAGES.map((s) =>
+        `<button type="button" class="workshop__stage-btn${s.id === workshopStage ? ' is-active' : ''}" data-ws-stage="${s.id}">${escapeHtml(i18n.lang === 'fa' ? s.fa : s.en)}</button>`
+      ).join('');
+      stageWrap.querySelectorAll('[data-ws-stage]').forEach((b) => {
+        b.addEventListener('click', () => {
+          workshopStage = Number(b.dataset.wsStage);
+          audio.select();
+          renderWorkshop();
+        });
+      });
+    }
+    const noteEl = el('workshop-stage-note');
+    const activeStage = WORKSHOP_STAGES.find((s) => s.id === workshopStage) || WORKSHOP_STAGES[3];
+    if (noteEl) noteEl.textContent = i18n.lang === 'fa' ? activeStage.noteFa : activeStage.noteEn;
+
+    const presetWrap = el('workshop-presets');
+    if (presetWrap) {
+      presetWrap.innerHTML = WORKSHOP_PRESETS.map((p) =>
+        `<button type="button" class="${p.id === workshopPreset ? 'is-active' : ''}" data-ws-preset="${p.id}">${escapeHtml(i18n.lang === 'fa' ? p.fa : p.en)}</button>`
+      ).join('');
+      presetWrap.querySelectorAll('[data-ws-preset]').forEach((b) => {
+        b.addEventListener('click', () => {
+          workshopPreset = b.dataset.wsPreset;
+          audio.select();
+          renderWorkshop();
+        });
+      });
+    }
+    const foldsWrap = el('workshop-folds');
+    if (foldsWrap) {
+      foldsWrap.innerHTML = [4, 6, 8, 12].map((f) =>
+        `<button type="button" class="${f === workshopFolds ? 'is-active' : ''}" data-ws-fold="${f}">${i18n.num(f)}</button>`
+      ).join('');
+      foldsWrap.querySelectorAll('[data-ws-fold]').forEach((b) => {
+        b.addEventListener('click', () => {
+          workshopFolds = Number(b.dataset.wsFold);
+          audio.select();
+          renderWorkshop();
+        });
+      });
+    }
+    const savedWrap = el('workshop-saved');
+    if (savedWrap) {
+      const items = store.workshopItems();
+      savedWrap.innerHTML = items.length
+        ? items.map((it) => `<button type="button" class="workshop__saved-item" data-ws-item="${it.id}">✦ ${escapeHtml(it.title)}</button>`).join('')
+        : `<small class="kw-gallery-empty">${t('workshop.emptyGallery')}</small>`;
+      savedWrap.querySelectorAll('[data-ws-item]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const found = items.find((x) => x.id === b.dataset.wsItem);
+          if (!found) return;
+          activeWorkshopBlueprint = found;
+          workshopPreset = found.preset || 'shamsa';
+          workshopFolds = found.folds || 8;
+          audio.select();
+          renderWorkshop();
+        });
+      });
+    }
+    el('workshop-guide')?.classList.toggle('is-active', workshopGuides);
+  }
+
+  function openWorkshopScreen() {
+    if (!workshopInit) {
+      workshopInit = true;
+      el('workshop-guide')?.addEventListener('click', () => {
+        workshopGuides = !workshopGuides;
+        audio.tap();
+        renderWorkshop();
+      });
+      el('workshop-save')?.addEventListener('click', () => {
+        store.saveWorkshopItem({
+          ...activeWorkshopBlueprint,
+          preset: workshopPreset,
+          folds: workshopFolds,
+          palette: store.knotworkState().activePalette,
+        });
+        audio.achievement();
+        showSmallToast(el('workshop-toast'), 'workshop.saved');
+        renderWorkshop();
+      });
+      el('workshop-export')?.addEventListener('click', () => {
+        if (!workshopCanvasEl) return;
+        const out = document.createElement('canvas');
+        out.width = 1280;
+        out.height = 1280;
+        renderWorkshopCanvas(out, activeWorkshopBlueprint, {
+          size: 1280,
+          dpr: 1,
+          stage: workshopStage,
+          preset: workshopPreset,
+          folds: workshopFolds,
+          showGuides: workshopGuides,
+          palette: getKnotworkPalette(store.knotworkState().activePalette),
+        });
+        triggerDataUrlDownload(out.toDataURL('image/png'), `gereh-workshop-${Date.now()}.png`);
+        audio.close(1);
+        showSmallToast(el('knotwork-toast') || el('workshop-toast'), 'knotwork.exported');
+      });
+    }
+    renderWorkshop();
   }
 
   function startBonus() {
@@ -1285,24 +1930,84 @@ export function createApp() {
     });
   }
 
-  function openAchievements() {
+  function openAchievements(tab = activeAchTab) {
+    activeAchTab = tab;
     const summary = store.achievementSummary();
-    const rows = summary.achievements.map((achievement) => {
-      const title = i18n.lang === 'fa' ? achievement.fa : achievement.en;
-      const description = i18n.lang === 'fa' ? achievement.descriptionFa : achievement.descriptionEn;
-      return `<div class="achievement-row ${achievement.unlocked ? 'is-unlocked' : 'is-locked'}">
-        <span class="achievement-row__icon">${achievement.unlocked ? '✦' : '◇'}</span>
-        <span class="achievement-row__body"><b>${title}</b><small>${description}</small></span>
-        <span class="achievement-row__status">${achievement.unlocked ? t('achievements.unlocked') : t('achievements.locked')}</span>
-      </div>`;
-    }).join('');
+    const extended = store.extendedAchievements();
+    const missions = store.missions();
+    const mapRows = buildProgressionMap(store.exportData().progress, CHAPTERS, LEVELS);
+
+    let bodyHtml = '';
+    if (tab === 'classic') {
+      bodyHtml = `<div class="achievement-list">${summary.achievements.map((achievement) => {
+        const title = i18n.lang === 'fa' ? achievement.fa : achievement.en;
+        const description = i18n.lang === 'fa' ? achievement.descriptionFa : achievement.descriptionEn;
+        return `<div class="achievement-row ${achievement.unlocked ? 'is-unlocked' : 'is-locked'}">
+          <span class="achievement-row__icon">${achievement.unlocked ? '✦' : '◇'}</span>
+          <span class="achievement-row__body"><b>${title}</b><small>${description}</small></span>
+          <span class="achievement-row__status">${achievement.unlocked ? t('achievements.unlocked') : t('achievements.locked')}</span>
+        </div>`;
+      }).join('')}</div>`;
+    } else if (tab === 'extended') {
+      bodyHtml = `<div class="achievement-list">${extended.map((achievement) => {
+        const title = i18n.lang === 'fa' ? achievement.fa : achievement.en;
+        const description = i18n.lang === 'fa' ? achievement.descriptionFa : achievement.descriptionEn;
+        return `<div class="achievement-row ${achievement.unlocked ? 'is-unlocked' : 'is-locked'}">
+          <span class="achievement-row__icon">${achievement.unlocked ? '❖' : '◇'}</span>
+          <span class="achievement-row__body"><b>${title}</b><small>${description}</small></span>
+          <span class="achievement-row__status">${achievement.unlocked ? t('achievements.unlocked') : t('achievements.locked')}</span>
+        </div>`;
+      }).join('')}</div>`;
+    } else if (tab === 'missions') {
+      const renderMissionRows = (list) => list.map((m) => `
+        <div class="achievement-row ${m.done ? 'is-unlocked' : ''}">
+          <span class="achievement-row__icon">${m.done ? '✓' : '◎'}</span>
+          <span class="achievement-row__body">
+            <b>${escapeHtml(i18n.lang === 'fa' ? m.titleFa : m.titleEn)}</b>
+            <small>${escapeHtml(i18n.lang === 'fa' ? m.rewardFa : m.rewardEn)}</small>
+          </span>
+          <span class="achievement-row__status">${m.done ? t('missions.done') : `${i18n.num(m.current)}/${i18n.num(m.target)}`}</span>
+        </div>
+      `).join('');
+      bodyHtml = `
+        <h4 style="margin:6px 0">${t('missions.daily')}</h4>
+        <div class="achievement-list">${renderMissionRows(missions.daily)}</div>
+        <h4 style="margin:12px 0 6px">${t('missions.weekly')}</h4>
+        <div class="achievement-list">${renderMissionRows(missions.weekly)}</div>
+      `;
+    } else {
+      bodyHtml = `<div class="map-list">${mapRows.map((ch) => `
+        <div class="map-node${ch.complete ? ' is-done' : ''}">
+          <div class="map-node__top">
+            <strong>${i18n.num(ch.id)}. ${escapeHtml(t(`chapter.${ch.id}.name`, ch.name))}</strong>
+            <span>${i18n.num(ch.done)}/${i18n.num(ch.total)} · ${i18n.num(ch.stars)}★</span>
+          </div>
+          <div class="progress-rail" aria-hidden="true">
+            <span class="progress-rail__fill" style="transform:scaleX(${ch.percent / 100})"></span>
+          </div>
+        </div>
+      `).join('')}</div>`;
+    }
+
     openModal(`<h3>${t('achievements.title')}</h3>
       <div class="achievement-summary">
         <strong>${t('menu.xp', { xp: i18n.num(summary.xp) })}</strong>
         <span>${t('achievements.progress', { done: i18n.num(summary.unlocked.length), total: i18n.num(summary.achievements.length) })}</span>
       </div>
-      <div class="achievement-list">${rows}</div>
+      <div class="segmented ach-tabs" role="tablist">
+        <button type="button" data-ach-tab="classic" class="${tab === 'classic' ? 'is-active' : ''}">${t('achievements.tabClassic')}</button>
+        <button type="button" data-ach-tab="extended" class="${tab === 'extended' ? 'is-active' : ''}">${t('achievements.tabExtended')}</button>
+        <button type="button" data-ach-tab="missions" class="${tab === 'missions' ? 'is-active' : ''}">${t('achievements.tabMissions')}</button>
+        <button type="button" data-ach-tab="map" class="${tab === 'map' ? 'is-active' : ''}">${t('achievements.tabMap')}</button>
+      </div>
+      ${bodyHtml}
       <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>`);
+    modalBody.querySelectorAll('[data-ach-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.select();
+        openAchievements(btn.dataset.achTab);
+      });
+    });
   }
 
   function openGallery() {
@@ -1520,6 +2225,7 @@ export function createApp() {
           ornament: null,
           symbols: store.getSetting('symbols', true),
           colorblind: store.getSetting('colorblind', false),
+          reducedMotion: store.getSetting('reducedMotion', false),
         });
       }
       tutorialRaf = requestAnimationFrame(frame);
@@ -1804,6 +2510,7 @@ export function createApp() {
     const haptics = store.getSetting('haptics', true);
     const symbols = store.getSetting('symbols', true);
     const colorblind = store.getSetting('colorblind', false);
+    const reducedMotionPref = store.getSetting('reducedMotion', false);
     openModal(`
       <h3>${t('settings.title')}</h3>
       <div class="settings-row">
@@ -1861,6 +2568,13 @@ export function createApp() {
         <div class="segmented" data-seg="colorblind">
           <button data-val="on" class="${colorblind ? 'is-active' : ''}">${t('settings.on')}</button>
           <button data-val="off" class="${colorblind ? '' : 'is-active'}">${t('settings.off')}</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span>${t('settings.reducedMotion')}</span>
+        <div class="segmented" data-seg="reducedMotion">
+          <button data-val="on" class="${reducedMotionPref ? 'is-active' : ''}">${t('settings.on')}</button>
+          <button data-val="off" class="${reducedMotionPref ? '' : 'is-active'}">${t('settings.off')}</button>
         </div>
       </div>
       <div class="settings-row">
@@ -1926,6 +2640,12 @@ export function createApp() {
           } else if (kind === 'colorblind') {
             store.setSetting('colorblind', value === 'on');
             updateHud();
+          } else if (kind === 'reducedMotion') {
+            store.setSetting('reducedMotion', value === 'on');
+            knotworkView?.setData({
+              unlockedIds: store.knotworkUnlocks().unlockedIds,
+              prefs: { ...store.knotworkState(), reducedMotion: value === 'on' },
+            });
           }
         });
       });
@@ -2012,6 +2732,16 @@ export function createApp() {
       renderShamsaSwatches();
       renderShamsaFolds();
     }
+    if (document.querySelector('[data-screen="knotwork"]')?.classList.contains('is-active')) {
+      renderKnotworkMeta();
+      renderKnotworkPanel();
+    }
+    if (document.querySelector('[data-screen="workshop"]')?.classList.contains('is-active')) {
+      renderWorkshop();
+    }
+    if (document.querySelector('[data-screen="daily-hub"]')?.classList.contains('is-active')) {
+      renderDailyHub();
+    }
     updateSoundIcon();
   });
   el('btn-theme').addEventListener('click', () => {
@@ -2064,7 +2794,13 @@ export function createApp() {
       renderMirrorLevels(currentMirrorVariant);
       showScreen('mirror');
     } else if (action === 'daily') {
-      startDaily();
+      showScreen('daily-hub');
+    } else if (action === 'knotwork') {
+      showScreen('knotwork');
+    } else if (action === 'workshop') {
+      showScreen('workshop');
+    } else if (action === 'live') {
+      openLiveModal();
     } else if (action === 'sandbox') {
       startSandbox();
     } else if (action === 'achievements') {
@@ -2084,6 +2820,11 @@ export function createApp() {
       } else if (mode === 'mirror') {
         renderMirrorLevels(currentMirrorVariant);
         showScreen('mirror');
+      } else if (mode === 'daily') {
+        showScreen('daily-hub');
+      } else if (mode === 'live') {
+        renderMenu();
+        showScreen('menu');
       } else {
         renderLevels();
         showScreen('levels');
@@ -2140,6 +2881,21 @@ export function createApp() {
       showScreen('menu');
       return true;
     }
+    if (document.querySelector('[data-screen="knotwork"]')?.classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
+      return true;
+    }
+    if (document.querySelector('[data-screen="workshop"]')?.classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
+      return true;
+    }
+    if (document.querySelector('[data-screen="daily-hub"]')?.classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
+      return true;
+    }
     return false;
   }
 
@@ -2180,6 +2936,26 @@ export function createApp() {
     if (tutorialRenderer && document.querySelector('[data-screen="tutorial"]')?.classList.contains('is-active')) {
       resizeTutorialBoard();
     }
+    if (knotworkView && document.querySelector('[data-screen="knotwork"]')?.classList.contains('is-active')) {
+      knotworkView.resize();
+    }
+  });
+
+  el('daily-prev-month')?.addEventListener('click', () => {
+    dailyCalMonth--;
+    if (dailyCalMonth < 1) {
+      dailyCalMonth = 12;
+      dailyCalYear--;
+    }
+    renderDailyHub();
+  });
+  el('daily-next-month')?.addEventListener('click', () => {
+    dailyCalMonth++;
+    if (dailyCalMonth > 12) {
+      dailyCalMonth = 1;
+      dailyCalYear++;
+    }
+    renderDailyHub();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -2222,8 +2998,13 @@ export function createApp() {
     startLevel,
     startMirrorLevel,
     startTutorial,
+    startDaily,
+    startDailyForDate,
+    openLiveModal,
+    openAchievements,
     renderLevels,
     renderMirrorLevels,
+    renderDailyHub,
     handleBack,
   };
 }

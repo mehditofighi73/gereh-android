@@ -32,6 +32,17 @@ export async function shareTextFile(name, text) {
   await Share.share({ title: name, dialogTitle: name, url: uri });
 }
 
+/** Write a PNG data URL to app cache and open the native Android share sheet. */
+export async function shareImageFile(name, dataUrl) {
+  const base64 = String(dataUrl || '').replace(/^data:image\/\w+;base64,/, '');
+  const { uri } = await Filesystem.writeFile({
+    path: name,
+    data: base64,
+    directory: Directory.Cache,
+  });
+  await Share.share({ title: name, dialogTitle: name, url: uri });
+}
+
 export async function initializeNative(app) {
   if (!isNative()) return;
   try {

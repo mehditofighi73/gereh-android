@@ -121,6 +121,25 @@
               <span class="menu-card__cta" aria-hidden="true">←</span>
             </button>
 
+            <button class="menu-card menu-card--knotwork" type="button" data-action="knotwork">
+              <span class="menu-card__glyph menu-card__glyph--knotwork" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="26" height="26">
+                  <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                    <rect x="6" y="6" width="24" height="24" />
+                    <rect x="6" y="6" width="24" height="24" transform="rotate(45 18 18)" />
+                    <circle cx="18" cy="18" r="4.2" fill="currentColor" opacity="0.35"/>
+                    <circle cx="18" cy="18" r="1.8" fill="currentColor"/>
+                  </g>
+                </svg>
+              </span>
+              <span class="menu-card__body">
+                <span class="menu-card__kicker" data-i18n="menu.knotwork.kicker">ویژهٔ نسخهٔ ۲.۰</span>
+                <span class="menu-card__title" data-i18n="menu.knotwork">جهان گره‌های من</span>
+                <span class="menu-card__sub" data-i18n="menu.knotwork.sub">گره‌چینی بی‌نهایت که با هر حل رشد می‌کند</span>
+              </span>
+              <span class="menu-card__xp" id="menu-knotwork">۱/۶۰</span>
+            </button>
+
             <div class="menu-grid menu-grid--secondary">
               <button class="menu-card" type="button" data-action="levels">
                 <span class="menu-card__glyph" aria-hidden="true">▦</span>
@@ -150,6 +169,20 @@
                 </span>
                 <span class="menu-card__xp" id="menu-mirror">۰/۹</span>
               </button>
+              <button class="menu-card" type="button" data-action="live">
+                <span class="menu-card__glyph" aria-hidden="true">◈</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.live">معماهای زنده</span>
+                  <span class="menu-card__sub" data-i18n="menu.live.sub">تولید قطعی با بررسی حل و یکتایی</span>
+                </span>
+              </button>
+              <button class="menu-card" type="button" data-action="workshop">
+                <span class="menu-card__glyph" aria-hidden="true">✧</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.workshop">کارگاه گره</span>
+                  <span class="menu-card__sub" data-i18n="menu.workshop.sub">تبدیل حل‌ها به نقش معماری ایرانی</span>
+                </span>
+              </button>
               <button class="menu-card" type="button" data-action="sandbox">
                 <span class="menu-card__glyph" aria-hidden="true">✎</span>
                 <span class="menu-card__body">
@@ -166,7 +199,7 @@
                   <span class="menu-card__title" data-i18n="menu.achievements">دستاوردها</span>
                   <span class="menu-card__sub" data-i18n="menu.achievements.sub">نشان‌ها و امتیاز تجربه</span>
                 </span>
-                <span class="menu-card__xp" id="menu-xp">۰ امتیاز تجربه</span>
+                <span class="menu-card__xp" id="menu-xp">۰ XP</span>
               </button>
               <button class="menu-card menu-card--gallery" type="button" data-action="gallery">
                 <span class="menu-card__glyph" aria-hidden="true">❖</span>
@@ -382,6 +415,126 @@
                 <span class="tool__label" data-i18n="tutorial.reset">از نو</span>
               </button>
               <button class="btn btn--primary tutorial__next" type="button" id="tutorial-next" disabled>گام بعدی</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── KNOTWORK WORLD ("جهان گره‌های من") ────────────── -->
+        <section class="screen" data-screen="knotwork">
+          <div class="knotwork">
+            <div class="knotwork__head">
+              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <div class="knotwork__title">
+                <strong data-i18n="knotwork.title">جهان گره‌های من</strong>
+                <small id="knotwork-meta">—</small>
+              </div>
+              <button class="icon-btn" type="button" id="knotwork-fit" data-i18n-title="knotwork.fit" data-i18n-aria-label="knotwork.fit">
+                <span class="icon-btn__glyph" aria-hidden="true">⌖</span>
+              </button>
+            </div>
+
+            <div class="knotwork__stage" id="knotwork-wrap">
+              <canvas id="knotwork-canvas" aria-label="Infinite Persian Knotwork canvas" role="img"></canvas>
+              <div class="knotwork__zoom">
+                <button type="button" id="knotwork-zoom-in" data-i18n-aria-label="knotwork.zoomIn">+</button>
+                <button type="button" id="knotwork-zoom-out" data-i18n-aria-label="knotwork.zoomOut">−</button>
+              </div>
+              <div class="knotwork__tile-tip" id="knotwork-tile-tip" hidden></div>
+              <div class="board__toast" id="knotwork-toast" hidden></div>
+            </div>
+
+            <div class="knotwork__actions">
+              <button class="tool" type="button" id="knotwork-replay">
+                <span class="tool__glyph" aria-hidden="true">▶</span>
+                <span class="tool__label" data-i18n="knotwork.replay">پخش رشد</span>
+              </button>
+              <button class="tool" type="button" id="knotwork-save">
+                <span class="tool__glyph" aria-hidden="true">✦</span>
+                <span class="tool__label" data-i18n="knotwork.save">ذخیره اثر</span>
+              </button>
+              <button class="tool" type="button" id="knotwork-export">
+                <span class="tool__glyph" aria-hidden="true">⬇</span>
+                <span class="tool__label" data-i18n="knotwork.export">خروجی PNG</span>
+              </button>
+              <button class="tool tool--accent" type="button" id="knotwork-share">
+                <span class="tool__glyph" aria-hidden="true">⤴</span>
+                <span class="tool__label" data-i18n="knotwork.share">اشتراک</span>
+              </button>
+            </div>
+
+            <div class="knotwork__drawer">
+              <div class="segmented knotwork__tabs" id="knotwork-tabs" role="tablist">
+                <button type="button" role="tab" data-kw-tab="collections" class="is-active" data-i18n="knotwork.tabCollections">مجموعه‌ها</button>
+                <button type="button" role="tab" data-kw-tab="style" data-i18n="knotwork.tabStyle">طراحی</button>
+                <button type="button" role="tab" data-kw-tab="gallery" data-i18n="knotwork.tabGallery">آثار من</button>
+              </div>
+              <div class="knotwork__panel" id="knotwork-panel"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── ARCHITECTURE WORKSHOP ("کارگاه گره") ──────────── -->
+        <section class="screen" data-screen="workshop">
+          <div class="workshop">
+            <div class="knotwork__head">
+              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <div class="knotwork__title">
+                <strong data-i18n="workshop.title">کارگاه گره</strong>
+                <small id="workshop-source" data-i18n="workshop.sourceStarter">—</small>
+              </div>
+              <button class="icon-btn" type="button" id="workshop-guide" data-i18n-title="workshop.guides" data-i18n-aria-label="workshop.guides">
+                <span class="icon-btn__glyph" aria-hidden="true">◎</span>
+              </button>
+            </div>
+
+            <div class="workshop__stage" id="workshop-wrap">
+              <canvas id="workshop-canvas" aria-label="Persian Architecture Workshop canvas" role="img"></canvas>
+              <div class="board__toast" id="workshop-toast" hidden></div>
+            </div>
+
+            <div class="workshop__stages" id="workshop-stages"></div>
+            <p class="workshop__note" id="workshop-stage-note"></p>
+
+            <div class="workshop__row">
+              <div class="segmented" id="workshop-presets"></div>
+              <div class="segmented" id="workshop-folds"></div>
+            </div>
+
+            <div class="workshop__actions">
+              <button class="btn" type="button" id="workshop-save" data-i18n="workshop.save">ذخیره در گالری</button>
+              <button class="btn btn--primary" type="button" id="workshop-export" data-i18n="workshop.export">خروجی PNG</button>
+            </div>
+
+            <div class="workshop__saved" id="workshop-saved"></div>
+          </div>
+        </section>
+
+        <!-- ── OFFLINE DAILY HUB ────────────────────────────── -->
+        <section class="screen" data-screen="daily-hub">
+          <div class="daily-hub">
+            <div class="levels__head">
+              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <h2 data-i18n="dailyHub.title">روزنگار آفلاین</h2>
+            </div>
+
+            <div class="daily-today-card" id="daily-today-card"></div>
+
+            <div class="daily-cal-card">
+              <div class="daily-cal__head">
+                <button class="icon-btn" type="button" id="daily-prev-month" data-i18n-aria-label="dailyHub.prevMonth">→</button>
+                <div class="daily-cal__title">
+                  <strong id="daily-cal-label">—</strong>
+                  <small id="daily-cal-summary">—</small>
+                </div>
+                <button class="icon-btn" type="button" id="daily-next-month" data-i18n-aria-label="dailyHub.nextMonth">←</button>
+              </div>
+              <div class="daily-cal__weekdays" id="daily-cal-weekdays"></div>
+              <div class="daily-cal__grid" id="daily-cal-grid"></div>
+            </div>
+
+            <div class="daily-archive">
+              <h3 data-i18n="dailyHub.archive">بایگانی ۶۰ روز اخیر</h3>
+              <div class="daily-archive__list" id="daily-archive-list"></div>
             </div>
           </div>
         </section>

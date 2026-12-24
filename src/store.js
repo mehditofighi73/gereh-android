@@ -1,12 +1,27 @@
 import { getAchievementSummary, getDailyStreak, getExperience } from './core/achievements.js';
 import { getPlayerProfile, REWARDS, BONUS_UNLOCK_XP } from './core/progression.js';
 import { ADAPTIVE_TIERS, getAdaptiveProfile, normalizeAdaptiveHistory } from './core/adaptive.js';
+import { computeKnotworkUnlockState, defaultKnotworkState, normalizeKnotworkState } from './core/knotwork.js';
+import { normalizeWorkshopState } from './core/workshop.js';
+import { getExtendedAchievements, getActiveMissions } from './core/missions.js';
+import { localDateKey } from './core/daily-calendar.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const DEFAULTS = {
-  settings: { lang: 'fa', theme: 'dark', sound: true, soundStyle: 'oud', zen: false, haptics: true, symbols: true, colorblind: false, tutorialDone: false, symmetryIntroSeen: false, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
-  progress: { levels: {}, mirror: {}, daily: {}, bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 }, adaptiveHistory: [], knowledgeQuiz: { seen: [] } },
+  settings: { lang: 'fa', theme: 'dark', sound: true, soundStyle: 'oud', zen: false, haptics: true, symbols: true, colorblind: false, reducedMotion: false, tutorialDone: false, symmetryIntroSeen: false, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
+  progress: {
+    levels: {},
+    mirror: {},
+    daily: {},
+    bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 },
+    adaptiveHistory: [],
+    knowledgeQuiz: { seen: [] },
+    knotwork: defaultKnotworkState(),
+    workshop: { items: [] },
+    live: { solved: 0, uniqueSolved: 0, fingerprints: [] },
+    stats: { fastSolves: 0, hardSolves: 0, dailyDates: {} },
+  },
 };
 
 function clone(value) {
@@ -85,6 +100,7 @@ function normalizeBackup(backup) {
   if (settings.haptics !== undefined && typeof settings.haptics !== 'boolean') return null;
   if (settings.symbols !== undefined && typeof settings.symbols !== 'boolean') return null;
   if (settings.colorblind !== undefined && typeof settings.colorblind !== 'boolean') return null;
+  if (settings.reducedMotion !== undefined && typeof settings.reducedMotion !== 'boolean') return null;
   if (settings.tutorialDone !== undefined && typeof settings.tutorialDone !== 'boolean') return null;
   if (settings.symmetryIntroSeen !== undefined && typeof settings.symmetryIntroSeen !== 'boolean') return null;
 
@@ -141,7 +157,15 @@ function normalizeBackup(backup) {
   if (!adaptiveHistory) return null;
   const knowledgeQuiz = normalizeKnowledgeQuiz(backup.progress.knowledgeQuiz, true);
   if (!knowledgeQuiz) return null;
-  const progress = { levels, mirror, daily, bonus, adaptiveHistory, knowledgeQuiz };
+  const knotwork = normalizeKnotworkState(backup.progress.knotwork, true);
+  if (!knotwork) return null;
+  const workshop = normalizeWorkshopState(backup.progress.workshop, true);
+  if (!workshop) return null;
+  const live = normalizeLiveState(backup.progress.live, true);
+  if (!live) return null;
+  const stats = normalizeStatsState(backup.progress.stats, true);
+  if (!stats) return null;
+  const progress = { levels, mirror, daily, bonus, adaptiveHistory, knowledgeQuiz, knotwork, workshop, live, stats };
   return {
     settings: {
       lang: settings.lang ?? DEFAULTS.settings.lang,
@@ -152,12 +176,55 @@ function normalizeBackup(backup) {
       haptics: settings.haptics ?? DEFAULTS.settings.haptics,
       symbols: settings.symbols ?? DEFAULTS.settings.symbols,
       colorblind: settings.colorblind ?? DEFAULTS.settings.colorblind,
+      reducedMotion: settings.reducedMotion ?? DEFAULTS.settings.reducedMotion,
       tutorialDone: settings.tutorialDone ?? DEFAULTS.settings.tutorialDone,
       symmetryIntroSeen: settings.symmetryIntroSeen ?? DEFAULTS.settings.symmetryIntroSeen,
       cosmetics: normalizeCosmetics(settings.cosmetics, progress),
     },
     progress,
   };
+}
+
+function normalizeLiveState(raw, strict = false) {
+  const empty = { solved: 0, uniqueSolved: 0, fingerprints: [] };
+  if (raw === undefined || raw === null) return empty;
+  if (!isRecord(raw)) return strict ? null : empty;
+  const solved = raw.solved === undefined ? 0 : raw.solved;
+  const uniqueSolved = raw.uniqueSolved === undefined ? 0 : raw.uniqueSolved;
+  if (!Number.isInteger(solved) || solved < 0) return strict ? null : empty;
+  if (!Number.isInteger(uniqueSolved) || uniqueSolved < 0) return strict ? null : empty;
+  const fps = raw.fingerprints === undefined ? [] : raw.fingerprints;
+  if (!Array.isArray(fps) || fps.length > 300 || fps.some((s) => typeof s !== 'string' || s.length > 400)) {
+    return strict ? null : empty;
+  }
+  return { solved, uniqueSolved, fingerprints: [...new Set(fps)].slice(-200) };
+}
+
+function normalizeStatsState(raw, strict = false) {
+  const empty = { fastSolves: 0, hardSolves: 0, dailyDates: {} };
+  if (raw === undefined || raw === null) return empty;
+  if (!isRecord(raw)) return strict ? null : empty;
+  const fastSolves = raw.fastSolves === undefined ? 0 : raw.fastSolves;
+  const hardSolves = raw.hardSolves === undefined ? 0 : raw.hardSolves;
+  if (!Number.isInteger(fastSolves) || fastSolves < 0) return strict ? null : empty;
+  if (!Number.isInteger(hardSolves) || hardSolves < 0) return strict ? null : empty;
+  const dailyDates = {};
+  if (raw.dailyDates !== undefined) {
+    if (!isRecord(raw.dailyDates)) return strict ? null : empty;
+    const keys = Object.keys(raw.dailyDates).slice(-120);
+    for (const k of keys) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return strict ? null : empty;
+      const row = raw.dailyDates[k];
+      if (!isRecord(row)) return strict ? null : empty;
+      dailyDates[k] = {
+        solves: Math.max(0, Math.floor(Number(row.solves) || 0)),
+        perfect: Math.max(0, Math.floor(Number(row.perfect) || 0)),
+        mirror: Math.max(0, Math.floor(Number(row.mirror) || 0)),
+        live: Math.max(0, Math.floor(Number(row.live) || 0)),
+      };
+    }
+  }
+  return { fastSolves, hardSolves, dailyDates };
 }
 
 export function createStore(storage = globalThis.localStorage) {
@@ -174,6 +241,10 @@ export function createStore(storage = globalThis.localStorage) {
         bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
         adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
         knowledgeQuiz: normalizeKnowledgeQuiz(parsed.progress && parsed.progress.knowledgeQuiz),
+        knotwork: normalizeKnotworkState(parsed.progress && parsed.progress.knotwork),
+        workshop: normalizeWorkshopState(parsed.progress && parsed.progress.workshop),
+        live: normalizeLiveState(parsed.progress && parsed.progress.live),
+        stats: normalizeStatsState(parsed.progress && parsed.progress.stats),
       };
       if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
         progress.bonus = normalizeBonusProgress(undefined);
@@ -186,6 +257,7 @@ export function createStore(storage = globalThis.localStorage) {
           ...DEFAULTS.settings,
           ...settings,
           colorblind: Boolean(settings.colorblind),
+          reducedMotion: Boolean(settings.reducedMotion),
           tutorialDone,
           symmetryIntroSeen: Boolean(settings.symmetryIntroSeen),
           cosmetics: normalizeCosmetics(settings.cosmetics, progress),
@@ -352,6 +424,131 @@ export function createStore(storage = globalThis.localStorage) {
     },
     dailyStreak(now = new Date()) { return getDailyStreak(data.progress.daily, now); },
     achievementSummary(now = new Date()) { return getAchievementSummary(data.progress, now); },
+    extendedAchievements() { return getExtendedAchievements(data.progress); },
+    missions(now = new Date()) { return getActiveMissions(data.progress, now); },
+    knotworkState() { return clone(data.progress.knotwork); },
+    knotworkUnlocks() { return computeKnotworkUnlockState(data.progress); },
+    updateKnotworkPrefs(patch = {}) {
+      const merged = normalizeKnotworkState({ ...data.progress.knotwork, ...patch });
+      data.progress.knotwork = merged;
+      save();
+      return clone(merged);
+    },
+    markKnotworkSeen(tileIds = []) {
+      const next = new Set(data.progress.knotwork.seenTileIds || []);
+      let changed = false;
+      for (const id of tileIds) {
+        if (typeof id === 'string' && !next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      if (changed) {
+        data.progress.knotwork.seenTileIds = [...next].slice(0, 500);
+        save();
+      }
+      return data.progress.knotwork.seenTileIds.slice();
+    },
+    saveKnotworkArtwork(entry) {
+      const state = computeKnotworkUnlockState(data.progress);
+      const id = `art-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000).toString(36)}`;
+      const item = {
+        id,
+        name: String(entry?.name || 'Gereh Artwork').trim().slice(0, 60) || 'Gereh Artwork',
+        createdAt: localDateKey(new Date()),
+        palette: data.progress.knotwork.activePalette,
+        background: data.progress.knotwork.background,
+        lineStyle: data.progress.knotwork.lineStyle,
+        density: data.progress.knotwork.density,
+        frame: data.progress.knotwork.frame,
+        tileCount: state.unlockedCount,
+        percent: state.percent,
+      };
+      data.progress.knotwork.artworks = [item, ...(data.progress.knotwork.artworks || [])].slice(0, 40);
+      save();
+      return clone(item);
+    },
+    renameKnotworkArtwork(id, name) {
+      const clean = String(name || '').trim().slice(0, 60);
+      if (!clean) return false;
+      const target = (data.progress.knotwork.artworks || []).find((a) => a.id === id);
+      if (!target) return false;
+      target.name = clean;
+      save();
+      return true;
+    },
+    deleteKnotworkArtwork(id) {
+      const list = data.progress.knotwork.artworks || [];
+      const next = list.filter((a) => a.id !== id);
+      if (next.length === list.length) return false;
+      data.progress.knotwork.artworks = next;
+      save();
+      return true;
+    },
+    workshopItems() { return clone(data.progress.workshop.items || []); },
+    saveWorkshopItem(item) {
+      if (!item || !Array.isArray(item.strands) || !item.strands.length) return null;
+      const id = `ws-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000).toString(36)}`;
+      const clean = {
+        id,
+        title: String(item.title || 'Pattern').trim().slice(0, 60) || 'Pattern',
+        w: Number.isInteger(item.w) ? Math.max(2, Math.min(12, item.w)) : 4,
+        h: Number.isInteger(item.h) ? Math.max(2, Math.min(12, item.h)) : 4,
+        preset: item.preset || 'shamsa',
+        palette: item.palette || 'turquoise',
+        folds: Number.isInteger(item.folds) ? Math.max(4, Math.min(16, item.folds)) : 8,
+        createdAt: localDateKey(new Date()),
+        strands: item.strands.slice(0, 16),
+      };
+      data.progress.workshop.items = [clean, ...(data.progress.workshop.items || [])].slice(0, 30);
+      save();
+      return clone(clean);
+    },
+    deleteWorkshopItem(id) {
+      const list = data.progress.workshop.items || [];
+      const next = list.filter((it) => it.id !== id);
+      if (next.length === list.length) return false;
+      data.progress.workshop.items = next;
+      save();
+      return true;
+    },
+    liveFingerprints() { return [...(data.progress.live.fingerprints || [])]; },
+    recordLiveSolve(result = {}) {
+      data.progress.live.solved = (data.progress.live.solved || 0) + 1;
+      if (result.uniqueness === 'unique') {
+        data.progress.live.uniqueSolved = (data.progress.live.uniqueSolved || 0) + 1;
+      }
+      if (result.fingerprint) {
+        const set = new Set(data.progress.live.fingerprints || []);
+        set.add(String(result.fingerprint).slice(0, 400));
+        data.progress.live.fingerprints = [...set].slice(-200);
+      }
+      save();
+      return clone(data.progress.live);
+    },
+    recordSolveStat(kind, meta = {}, now = new Date()) {
+      const key = localDateKey(now);
+      if (!data.progress.stats.dailyDates[key]) {
+        data.progress.stats.dailyDates[key] = { solves: 0, perfect: 0, mirror: 0, live: 0 };
+      }
+      const row = data.progress.stats.dailyDates[key];
+      row.solves += 1;
+      if ((meta.stars || 0) >= 3) row.perfect += 1;
+      if (kind === 'mirror') row.mirror += 1;
+      if (kind === 'live') row.live += 1;
+      if ((meta.stars || 0) >= 3 && Number.isFinite(meta.time) && meta.time > 0 && meta.time <= 20000) {
+        data.progress.stats.fastSolves = (data.progress.stats.fastSolves || 0) + 1;
+      }
+      if ((meta.difficulty || 0) >= 4) {
+        data.progress.stats.hardSolves = (data.progress.stats.hardSolves || 0) + 1;
+      }
+      // Trim dailyDates to recent 120 keys
+      const keys = Object.keys(data.progress.stats.dailyDates).sort();
+      while (keys.length > 120) {
+        delete data.progress.stats.dailyDates[keys.shift()];
+      }
+      save();
+    },
     playerProfile() { return getPlayerProfile(data.progress); },
     exportData() {
       return { schema: 1, exportedAt: new Date().toISOString(), ...clone(data) };

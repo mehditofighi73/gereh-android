@@ -2008,3 +2008,629 @@ html[dir='ltr'] .menu-card--shamsa .menu-card__cta {
   }
 }
 
+/* ── Gereh 2.0: Flagship Knotwork World ──────────────── */
+.menu-card--knotwork {
+  background: linear-gradient(
+    132deg,
+    color-mix(in srgb, #0f766e 22%, var(--bg-2)),
+    color-mix(in srgb, #1d4ed8 16%, var(--panel)),
+    color-mix(in srgb, var(--gold) 18%, var(--panel))
+  );
+  border-color: color-mix(in srgb, var(--gold) 54%, var(--line));
+}
+
+.menu-card--knotwork:hover {
+  border-color: var(--gold);
+}
+
+.menu-card__glyph--knotwork {
+  background: radial-gradient(circle at 30% 30%, #2fb8a6, #133063);
+  color: #f8ecd0;
+}
+
+.menu-card--knotwork .menu-card__kicker {
+  color: var(--gold);
+}
+
+.knotwork,
+.workshop,
+.daily-hub {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.knotwork__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.knotwork__title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.knotwork__title strong {
+  font-size: 1.04rem;
+}
+
+.knotwork__title small {
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.knotwork__stage,
+.workshop__stage {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #071b24;
+  display: grid;
+  place-items: center;
+}
+
+#knotwork-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#knotwork-canvas:active {
+  cursor: grabbing;
+}
+
+.knotwork__zoom {
+  position: absolute;
+  inset-inline-end: 10px;
+  inset-block-end: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.knotwork__zoom button {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, rgba(255, 255, 255, 0.2));
+  background: rgba(8, 18, 30, 0.72);
+  color: #f8f1df;
+  font-size: 1.2rem;
+  line-height: 1;
+  backdrop-filter: blur(8px);
+}
+
+.knotwork__zoom button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.knotwork__tile-tip {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  max-width: min(260px, 78%);
+  padding: 7px 11px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, rgba(255, 255, 255, 0.16));
+  background: rgba(8, 18, 30, 0.82);
+  color: #f8f1df;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  backdrop-filter: blur(8px);
+}
+
+.knotwork__actions {
+  display: flex;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.knotwork__actions .tool {
+  flex: 1;
+  min-height: 46px;
+}
+
+.knotwork__actions .tool--accent {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #131a2a;
+}
+
+.knotwork__actions .tool--accent .tool__label {
+  color: #131a2a;
+  font-weight: 700;
+}
+
+.knotwork__drawer {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 230px;
+  flex-shrink: 0;
+}
+
+.knotwork__tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.knotwork__panel {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-inline-end: 2px;
+}
+
+.kw-collection-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.kw-collection-row.is-done {
+  border-color: var(--gold);
+}
+
+.kw-collection-row__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.kw-collection-row__top span {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-collection-row small {
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.kw-style-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kw-style-label {
+  font-size: 0.74rem;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.kw-pal-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kw-pal-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kw-pal-btn.is-active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.kw-pal-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.kw-gallery-empty {
+  margin: 4px 0;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.kw-art-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.kw-art-row__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kw-art-row__meta strong {
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kw-art-row__meta small {
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-art-row__actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.kw-art-row__actions button {
+  min-height: 36px;
+  padding: 4px 9px;
+  font-size: 0.72rem;
+}
+
+/* ── Gereh 2.0: Architecture Workshop ────────────────── */
+#workshop-canvas {
+  display: block;
+  width: min(100%, 420px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.workshop__stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.workshop__stage-btn {
+  min-height: 44px;
+  padding: 6px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+.workshop__stage-btn.is-active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.workshop__note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.workshop__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.workshop__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.workshop__actions .btn {
+  flex: 1;
+  min-height: 44px;
+}
+
+.workshop__saved {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.workshop__saved-item {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Gereh 2.0: Offline Daily Calendar & Archive ─────── */
+.daily-hub {
+  overflow-y: auto;
+  padding-bottom: 14px;
+}
+
+.daily-today-card,
+.daily-cal-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  padding: 14px;
+}
+
+.daily-today-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--gold) 44%, var(--line));
+}
+
+.daily-today-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.daily-today-card__meta strong {
+  font-size: 1rem;
+}
+
+.daily-today-card__meta small {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.daily-cal__title {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.daily-cal__title small {
+  font-size: 0.72rem;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-cal__weekdays,
+.daily-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.daily-cal__weekdays span {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  padding-bottom: 4px;
+}
+
+.daily-day {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+}
+
+.daily-day.is-blank {
+  border-color: transparent;
+}
+
+.daily-day.is-solved {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.daily-day.is-today {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.daily-day:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.daily-archive h3 {
+  margin: 4px 0 8px;
+  font-size: 0.9rem;
+}
+
+.daily-archive__list {
+  display: grid;
+  gap: 7px;
+}
+
+.daily-archive__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-archive__row.is-solved {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.daily-archive__row small {
+  color: var(--ink-soft);
+  display: block;
+  font-size: 0.72rem;
+}
+
+/* ── Gereh 2.0: Live Puzzles, Missions & Chapter Map ─── */
+.live-group {
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.live-group__label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.live-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.live-choice {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.8rem;
+}
+
+.live-choice.is-active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.ach-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+
+.ach-tabs button {
+  min-height: 40px;
+  font-size: 0.72rem;
+  padding: 4px 6px;
+}
+
+.map-list {
+  display: grid;
+  gap: 8px;
+}
+
+.map-node {
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.map-node.is-done {
+  border-color: var(--gold);
+}
+
+.map-node__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.map-node__top span {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+}
+
+.win-knotwork-cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.win-knotwork-cta button {
+  min-height: 40px;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 420px) {
+  .knotwork__drawer {
+    max-height: 215px;
+  }
+  .ach-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+

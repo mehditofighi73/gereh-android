@@ -510,6 +510,18 @@ export function createKnotworkCanvas(canvas, options = {}) {
     }
   }
 
+  function handlePointerCancel(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) lastPinchDist = null;
+    if (activePointers.size === 1) {
+      const rem = [...activePointers.values()][0];
+      lastPan = { x: rem.x, y: rem.y };
+    } else {
+      lastPan = null;
+    }
+    pointerMoved = true;
+  }
+
   function handleWheel(e) {
     e.preventDefault();
     zoomBy(e.deltaY < 0 ? 1.12 : 0.89);
@@ -518,7 +530,7 @@ export function createKnotworkCanvas(canvas, options = {}) {
   canvas.addEventListener('pointerdown', handlePointerDown);
   canvas.addEventListener('pointermove', handlePointerMove);
   canvas.addEventListener('pointerup', handlePointerUp);
-  canvas.addEventListener('pointercancel', handlePointerUp);
+  canvas.addEventListener('pointercancel', handlePointerCancel);
   canvas.addEventListener('wheel', handleWheel, { passive: false });
 
   /**

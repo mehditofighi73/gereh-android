@@ -78,13 +78,23 @@ button {
   cursor: pointer;
 }
 
+button:focus-visible,
+.modal__panel:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 .app {
   height: 100%;
   display: flex;
   flex-direction: column;
   max-width: 900px;
   margin: 0 auto;
-  padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
 }
 
 /* ── top bar ─────────────────────────────────────────── */
@@ -822,7 +832,11 @@ button:focus-visible,
   z-index: 40;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
 }
 
 .modal[hidden] {
@@ -1032,6 +1046,9 @@ button:focus-visible,
 
   .icon-btn__label {
     font-size: 0.58rem;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .icon-btn__badge {

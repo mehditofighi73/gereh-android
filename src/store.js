@@ -28,8 +28,30 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function isSafeObjectKey(key) {
+  return typeof key === 'string' && key.length > 0 && key.length <= 128 && !FORBIDDEN_KEYS.has(key);
+}
+
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Safely parse external backup JSON text, enforcing byte size limits and
+ * ensuring the root value is a plain JSON object.
+ */
+export function parseBackupJson(rawText, maxBytes = MAX_BACKUP_BYTES) {
+  if (typeof rawText !== 'string' || !rawText.trim()) return null;
+  if (rawText.length > maxBytes) return null;
+  try {
+    const parsed = JSON.parse(rawText);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 const COSMETIC_TYPES = Object.freeze({
@@ -106,7 +128,7 @@ function normalizeBackup(backup) {
 
   const levels = {};
   for (const [id, entry] of Object.entries(backup.progress.levels)) {
-    if (!id || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+    if (!isSafeObjectKey(id) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
     if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;
     if (entry.stars !== undefined && (!Number.isInteger(entry.stars) || entry.stars < 0 || entry.stars > 3)) return null;
@@ -124,7 +146,7 @@ function normalizeBackup(backup) {
   if (backup.progress.mirror !== undefined) {
     if (!isRecord(backup.progress.mirror)) return null;
     for (const [id, entry] of Object.entries(backup.progress.mirror)) {
-      if (!id || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+      if (!isSafeObjectKey(id) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
       if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
       if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;
       if (entry.stars !== undefined && (!Number.isInteger(entry.stars) || entry.stars < 0 || entry.stars > 3)) return null;
@@ -139,7 +161,7 @@ function normalizeBackup(backup) {
 
   const daily = {};
   for (const [date, entry] of Object.entries(backup.progress.daily)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+    if (!isSafeObjectKey(date) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
     if (entry.time != null && (!Number.isFinite(entry.time) || entry.time < 0)) return null;
     if (entry.moves != null && (!Number.isInteger(entry.moves) || entry.moves < 0)) return null;
     if (entry.adaptiveTier !== undefined && !ADAPTIVE_TIERS.includes(entry.adaptiveTier)) return null;
@@ -213,7 +235,7 @@ function normalizeStatsState(raw, strict = false) {
     if (!isRecord(raw.dailyDates)) return strict ? null : empty;
     const keys = Object.keys(raw.dailyDates).slice(-120);
     for (const k of keys) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return strict ? null : empty;
+      if (!isSafeObjectKey(k) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return strict ? null : empty;
       const row = raw.dailyDates[k];
       if (!isRecord(row)) return strict ? null : empty;
       dailyDates[k] = {
@@ -230,26 +252,34 @@ function normalizeStatsState(raw, strict = false) {
 export function createStore(storage = globalThis.localStorage) {
   let data = clone(DEFAULTS);
   let migrated = false;
+  const explicitSettings = new Set();
   try {
     const raw = storage?.getItem(KEY) || storage?.getItem(LEGACY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const rawProgress = isRecord(parsed?.progress) ? parsed.progress : {};
+      const safeLevels = isRecord(rawProgress.levels) ? rawProgress.levels : {};
+      const safeMirror = isRecord(rawProgress.mirror) ? rawProgress.mirror : {};
+      const safeDaily = isRecord(rawProgress.daily) ? rawProgress.daily : {};
       const progress = {
-        levels: (parsed.progress && parsed.progress.levels) || {},
-        mirror: (parsed.progress && isRecord(parsed.progress.mirror) && parsed.progress.mirror) || {},
-        daily: (parsed.progress && parsed.progress.daily) || {},
-        bonus: normalizeBonusProgress(parsed.progress && parsed.progress.bonus),
-        adaptiveHistory: normalizeAdaptiveHistory(parsed.progress && parsed.progress.adaptiveHistory),
-        knowledgeQuiz: normalizeKnowledgeQuiz(parsed.progress && parsed.progress.knowledgeQuiz),
-        knotwork: normalizeKnotworkState(parsed.progress && parsed.progress.knotwork),
-        workshop: normalizeWorkshopState(parsed.progress && parsed.progress.workshop),
-        live: normalizeLiveState(parsed.progress && parsed.progress.live),
-        stats: normalizeStatsState(parsed.progress && parsed.progress.stats),
+        levels: safeLevels,
+        mirror: safeMirror,
+        daily: safeDaily,
+        bonus: normalizeBonusProgress(rawProgress.bonus),
+        adaptiveHistory: normalizeAdaptiveHistory(rawProgress.adaptiveHistory),
+        knowledgeQuiz: normalizeKnowledgeQuiz(rawProgress.knowledgeQuiz),
+        knotwork: normalizeKnotworkState(rawProgress.knotwork),
+        workshop: normalizeWorkshopState(rawProgress.workshop),
+        live: normalizeLiveState(rawProgress.live),
+        stats: normalizeStatsState(rawProgress.stats),
       };
       if (progress.bonus.done && getExperience({ levels: progress.levels, daily: progress.daily }) < BONUS_UNLOCK_XP) {
         progress.bonus = normalizeBonusProgress(undefined);
       }
-      const settings = isRecord(parsed.settings) ? parsed.settings : {};
+      const settings = isRecord(parsed?.settings) ? parsed.settings : {};
+      for (const k of Object.keys(settings)) {
+        if (isSafeObjectKey(k) && settings[k] !== undefined) explicitSettings.add(k);
+      }
       const hasCompletedLevels = Object.values(progress.levels).some((entry) => entry?.done);
       const tutorialDone = settings.tutorialDone === undefined ? hasCompletedLevels : Boolean(settings.tutorialDone);
       data = {
@@ -301,7 +331,13 @@ export function createStore(storage = globalThis.localStorage) {
 
   return {
     getSetting(key, fallback) { return data.settings[key] ?? fallback; },
-    setSetting(key, value) { data.settings[key] = value; save(); },
+    hasExplicitSetting(key) { return explicitSettings.has(key); },
+    setSetting(key, value) {
+      if (!isSafeObjectKey(key)) return;
+      data.settings[key] = value;
+      explicitSettings.add(key);
+      save();
+    },
     getCosmetics() { return { ...data.settings.cosmetics }; },
     setCosmetic(slot, id) { return setCosmetic(slot, id); },
     equipReward(id) {
@@ -557,6 +593,12 @@ export function createStore(storage = globalThis.localStorage) {
       const normalized = normalizeBackup(backup);
       if (!normalized) return false;
       data = normalized;
+      explicitSettings.clear();
+      if (isRecord(backup?.settings)) {
+        for (const k of Object.keys(backup.settings)) {
+          if (isSafeObjectKey(k) && backup.settings[k] !== undefined) explicitSettings.add(k);
+        }
+      }
       save();
       return true;
     },

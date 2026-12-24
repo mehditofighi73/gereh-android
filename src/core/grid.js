@@ -10,6 +10,18 @@ export function cellIndex(w, x, y) {
   return y * w + x;
 }
 
+/** Bounds-checked linear index; returns -1 for invalid dimensions or coordinates. */
+export function safeCellIndex(w, h, x, y) {
+  if (
+    !Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0
+    || !Number.isInteger(x) || !Number.isInteger(y)
+    || x < 0 || y < 0 || x >= w || y >= h
+  ) {
+    return -1;
+  }
+  return y * w + x;
+}
+
 export function cellXY(w, index) {
   return [index % w, Math.floor(index / w)];
 }

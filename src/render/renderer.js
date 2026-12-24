@@ -59,13 +59,15 @@ export function createRenderer(canvas) {
   let ripples = [];
   let shake = 0;
   let victoryWave = -1;
-  let explicitReducedMotion = false;
-  const reducedMotion = () =>
-    explicitReducedMotion || (
+  let explicitReducedMotion = null;
+  const reducedMotion = () => {
+    if (typeof explicitReducedMotion === 'boolean') return explicitReducedMotion;
+    return (
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     );
+  };
   const motes = Array.from({ length: 14 }, (_, i) => ({
     x: (i * 0.6180339) % 1,
     y: ((i * 0.381966) + 0.17) % 1,
@@ -617,7 +619,7 @@ export function createRenderer(canvas) {
   }
 
   function draw(state, theme, opts = {}) {
-    explicitReducedMotion = opts.reducedMotion === true;
+    explicitReducedMotion = typeof opts.reducedMotion === 'boolean' ? opts.reducedMotion : null;
     const t = opts.time || 0;
     const dt = opts.dt || 0;
     if (victoryWave >= 0) {

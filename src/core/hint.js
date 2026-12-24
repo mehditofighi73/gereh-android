@@ -1,5 +1,6 @@
 import { isColorComplete } from './state.js';
 import { searchCompletions } from './solver.js';
+import { validateBoardSymmetry } from './symmetry.js';
 
 export function selectHintTarget(state, solutions, hintCount = 1) {
   let best = null;
@@ -57,7 +58,19 @@ function nextCells(state, completion, count) {
   return best;
 }
 
-const CONFLICT_NODE_CAP = 150_000;
+const HINT_NODE_CAP = 120_000;
+const CONFLICT_NODE_CAP = 80_000;
+
+function completionRespectsSymmetry(state, completion) {
+  if (!state.symmetry) return true;
+  return validateBoardSymmetry({
+    w: state.w,
+    h: state.h,
+    colors: state.colors,
+    symmetry: state.symmetry,
+    strands: completion,
+  }).valid;
+}
 
 /**
  * Choose what a hint should show. Unlike selectHintTarget this never treats a
@@ -78,13 +91,14 @@ export function resolveHint(state, solutions, hintCount = 1) {
     return next ? { kind: 'next', color: next.color, cells: next.cells } : null;
   }
 
-  const found = searchCompletions(state, { limit: 1 });
-  if (found.solutions.length) {
-    const next = nextCells(state, found.solutions[0], count);
+  const found = searchCompletions(state, { limit: state.symmetry ? 8 : 1, nodeCap: HINT_NODE_CAP });
+  const compatible = found.solutions.find((completion) => completionRespectsSymmetry(state, completion));
+  if (compatible) {
+    const next = nextCells(state, compatible, count);
     return next ? { kind: 'next', color: next.color, cells: next.cells } : null;
   }
 
-  if (found.exhausted) {
+  if (found.exhausted && !state.symmetry) {
     // No completion keeps every drawn strand. Find the shortest strand whose
     // removal makes the board solvable again and point the player at it.
     const candidates = [];

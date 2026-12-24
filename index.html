@@ -24,7 +24,7 @@
   <body>
     <div class="app" id="app">
       <header class="topbar">
-        <button class="brand" id="btn-home" type="button" aria-label="menu">
+        <button class="brand" id="btn-home" type="button" data-i18n-aria-label="a11y.menu">
           <span class="brand__mark" aria-hidden="true">
             <svg viewBox="0 0 48 48" width="30" height="30">
               <path
@@ -232,7 +232,7 @@
         <!-- ── LEVELS ───────────────────────────────────────── -->
         <section class="screen" data-screen="levels">
           <div class="levels__head">
-            <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+            <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
             <h2 data-i18n="levels.title">انتخاب مرحله</h2>
           </div>
           <div class="chapter-tabs" id="chapter-tabs" role="tablist"></div>
@@ -251,7 +251,7 @@
         <!-- ── MIRROR SYMMETRY ──────────────────────────────── -->
         <section class="screen" data-screen="mirror">
           <div class="levels__head">
-            <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+            <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
             <h2 data-i18n="mirror.title">تقارن آینه‌ای</h2>
           </div>
           <div class="chapter-tabs" id="mirror-tabs" role="tablist"></div>
@@ -271,7 +271,7 @@
         <section class="screen" data-screen="game">
           <div class="game">
             <div class="game__hud">
-              <button class="icon-btn" type="button" data-action="back-to-levels" aria-label="back">→</button>
+              <button class="icon-btn" type="button" data-action="back-to-levels" data-i18n-aria-label="a11y.back">→</button>
               <div class="game__title">
                 <strong id="game-name">—</strong>
                 <small id="game-meta">—</small>
@@ -286,8 +286,8 @@
             </div>
 
             <div class="board" id="board-wrap">
-              <canvas id="board" aria-label="board" role="img"></canvas>
-              <div class="board__toast" id="board-toast" hidden></div>
+              <canvas id="board" data-i18n-aria-label="a11y.board" role="img"></canvas>
+              <div class="board__toast" id="board-toast" role="status" aria-live="polite" hidden></div>
             </div>
 
             <div class="strand-strip" id="strand-dots" aria-hidden="true"></div>
@@ -305,7 +305,7 @@
                 <span class="tool__glyph" aria-hidden="true">✦</span>
                 <span class="tool__label" data-i18n="action.hint">راهنما</span>
               </button>
-              <button class="tool tool--knowledge" id="btn-knowledge-assist" type="button" data-action="knowledge-assist" data-i18n-title="action.knowledge" aria-label="کمک دانشی" disabled>
+              <button class="tool tool--knowledge" id="btn-knowledge-assist" type="button" data-action="knowledge-assist" data-i18n-title="action.knowledge" data-i18n-aria-label="action.knowledge" disabled>
                 <span class="tool__glyph" aria-hidden="true">✧</span>
                 <span class="tool__label" data-i18n="action.knowledge">کمک دانشی</span>
               </button>
@@ -321,7 +321,7 @@
         <section class="screen" data-screen="shamsa">
           <div class="shamsa">
             <div class="shamsa__head">
-              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
               <div class="shamsa__title">
                 <strong data-i18n="shamsa.title">آتلیهٔ شمسه</strong>
                 <small data-i18n="shamsa.sub">با انگشت بکش؛ هندسه و موسیقی با هم می‌بافند</small>
@@ -334,7 +334,7 @@
 
             <div class="shamsa__stage" id="shamsa-wrap">
               <canvas id="shamsa-canvas" aria-label="Shamsa kaleidoscope canvas" role="img"></canvas>
-              <div class="board__toast" id="shamsa-toast" hidden></div>
+              <div class="board__toast" id="shamsa-toast" role="status" aria-live="polite" hidden></div>
             </div>
 
             <div class="shamsa__controls">
@@ -423,7 +423,7 @@
         <section class="screen" data-screen="knotwork">
           <div class="knotwork">
             <div class="knotwork__head">
-              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
               <div class="knotwork__title">
                 <strong data-i18n="knotwork.title">جهان گره‌های من</strong>
                 <small id="knotwork-meta">—</small>
@@ -440,7 +440,7 @@
                 <button type="button" id="knotwork-zoom-out" data-i18n-aria-label="knotwork.zoomOut">−</button>
               </div>
               <div class="knotwork__tile-tip" id="knotwork-tile-tip" hidden></div>
-              <div class="board__toast" id="knotwork-toast" hidden></div>
+              <div class="board__toast" id="knotwork-toast" role="status" aria-live="polite" hidden></div>
             </div>
 
             <div class="knotwork__actions">
@@ -477,7 +477,7 @@
         <section class="screen" data-screen="workshop">
           <div class="workshop">
             <div class="knotwork__head">
-              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
               <div class="knotwork__title">
                 <strong data-i18n="workshop.title">کارگاه گره</strong>
                 <small id="workshop-source" data-i18n="workshop.sourceStarter">—</small>
@@ -489,7 +489,7 @@
 
             <div class="workshop__stage" id="workshop-wrap">
               <canvas id="workshop-canvas" aria-label="Persian Architecture Workshop canvas" role="img"></canvas>
-              <div class="board__toast" id="workshop-toast" hidden></div>
+              <div class="board__toast" id="workshop-toast" role="status" aria-live="polite" hidden></div>
             </div>
 
             <div class="workshop__stages" id="workshop-stages"></div>
@@ -513,7 +513,7 @@
         <section class="screen" data-screen="daily-hub">
           <div class="daily-hub">
             <div class="levels__head">
-              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
               <h2 data-i18n="dailyHub.title">روزنگار آفلاین</h2>
             </div>
 
@@ -543,8 +543,8 @@
 
     <div class="modal" id="modal" hidden>
       <div class="modal__scrim" data-close></div>
-      <div class="modal__panel" role="dialog" aria-modal="true">
-        <button class="modal__close icon-btn" type="button" data-close aria-label="close">✕</button>
+      <div class="modal__panel" role="dialog" aria-modal="true" tabindex="-1">
+        <button class="modal__close icon-btn" type="button" data-close data-i18n-aria-label="a11y.close">✕</button>
         <div class="modal__body" id="modal-body"></div>
       </div>
     </div>

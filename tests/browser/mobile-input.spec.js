@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { VERSION } from '../../src/version.js';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -88,7 +89,7 @@ test('action buttons show localized labels and the about dialog follows the sele
 
   await page.locator('#btn-about').click();
   await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
-  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 1.7.1');
+  await expect(page.locator('#modal-body')).toContainText(`نسخهٔ ${VERSION}`);
   await expect(page.locator('#modal-body')).toContainText('مهدی توفیقی نعیم');
   await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73"]')).toBeVisible();
   await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73/gereh-android"]')).toBeVisible();
@@ -280,15 +281,18 @@ test('knowledge quiz consumes a timed-out question and selects a different one n
 
 test('about updater checks GitHub and navigates to the exact latest stable APK asset', async ({ page }) => {
   const apiUrl = 'https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest';
-  const apkUrl = 'https://github.com/mehditofighi73/gereh-android/releases/download/v1.7.2/gereh-v1.7.2-android.apk';
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const latestTag = `v${major}.${minor}.${patch + 1}`;
+  const apkName = `gereh-${latestTag}-android.apk`;
+  const apkUrl = `https://github.com/mehditofighi73/gereh-android/releases/download/${latestTag}/${apkName}`;
   await page.route(apiUrl, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tag_name: 'v1.7.2',
+      tag_name: latestTag,
       draft: false,
       prerelease: false,
-      assets: [{ name: 'gereh-v1.7.2-android.apk', browser_download_url: apkUrl }],
+      assets: [{ name: apkName, browser_download_url: apkUrl }],
     }),
   }));
   await page.route(apkUrl, (route) => route.abort());

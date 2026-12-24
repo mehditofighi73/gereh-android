@@ -1,4 +1,5 @@
 import { areAdjacent } from './grid.js';
+import { partnerColorOf, reflectCell, reflectPath } from './symmetry.js';
 
 /**
  * Runtime game state.
@@ -18,6 +19,7 @@ export function createState(level) {
     dots: level.dots,
     dotCells: level.dotCells,
     prefill: level.prefill,
+    symmetry: level.symmetry || null,
     strands: level.prefill.map((p) => p.slice()),
     occupancy: new Int16Array(level.w * level.h).fill(-1),
     history: [],
@@ -177,33 +179,92 @@ function targetProblem(state, color, cell) {
   return null;
 }
 
+function fullMirrorPartner(state, color) {
+  const sym = state.symmetry;
+  if (!sym || sym.variant !== 'full') return -1;
+  const partner = partnerColorOf(sym, color);
+  return partner >= 0 && partner !== color ? partner : -1;
+}
+
+function mirrorStepProblem(state, color, partner, cell, mCell) {
+  if (mCell < 0) return 'mirror-bounds';
+  if (state.walls[mCell]) return 'mirror-wall';
+  if (mCell === cell) return 'mirror-collision';
+  const dotOwner = state.dots[mCell];
+  if (dotOwner >= 0 && dotOwner !== partner) return 'mirror-dot';
+  for (let c = 0; c < state.colors; c++) {
+    if (c === color || c === partner) continue;
+    if (state.prefill[c] && state.prefill[c].includes(mCell)) return 'locked-inlay';
+  }
+  if (state.strands[partner].includes(mCell)) return 'mirror-collision';
+  if (state.strands[color].includes(mCell)) return 'mirror-collision';
+  const mOwner = state.occupancy[mCell];
+  if (mOwner >= 0 && mOwner !== partner) return 'mirror-collision';
+  if (state.occupancy[cell] === partner) return 'mirror-collision';
+  return null;
+}
+
+function validateMirroredStartPath(state, color, partner, primaryPath) {
+  const reflected = reflectPath(state.w, state.h, primaryPath, state.symmetry);
+  if (!reflected.ok) return { ok: false, reason: reflected.reason || 'mirror-bounds' };
+  const mPath = reflected.path;
+  const primarySet = new Set(primaryPath);
+  const seen = new Set();
+  for (let i = 0; i < mPath.length; i++) {
+    const mCell = mPath[i];
+    if (seen.has(mCell) || primarySet.has(mCell)) return { ok: false, reason: 'mirror-collision' };
+    seen.add(mCell);
+    if (state.walls[mCell]) return { ok: false, reason: 'mirror-wall' };
+    const dotOwner = state.dots[mCell];
+    if (dotOwner >= 0 && dotOwner !== partner) return { ok: false, reason: 'mirror-dot' };
+    for (let c = 0; c < state.colors; c++) {
+      if (c === color || c === partner) continue;
+      if (state.prefill[c] && state.prefill[c].includes(mCell)) return { ok: false, reason: 'locked-inlay' };
+    }
+    const owner = state.occupancy[mCell];
+    if (owner >= 0 && owner !== partner && owner !== color) return { ok: false, reason: 'mirror-collision' };
+  }
+  return { ok: true, path: mPath };
+}
+
 function applyStart(state, pending) {
   const { color, cell } = pending;
+  const partner = fullMirrorPartner(state, color);
   const prefill = state.prefill[color];
+  let nextPrimary;
   if (prefill && prefill.length) {
-    state.strands[color] = prefill.slice();
-    return prefill[prefill.length - 1];
-  }
-  const strand = state.strands[color];
-  const j = strand.indexOf(cell);
-  if (j === -1) {
-    // Starting on a dot that is not on the strand yet.
-    state.strands[color] = [cell];
-  } else if (j === 0) {
-    // Already anchored here — a finished line restarts from this dot.
-    if (isColorComplete(state, color)) state.strands[color] = [cell];
+    nextPrimary = prefill.slice();
   } else {
-    const isDot = state.dots[cell] === color;
-    if (isDot) {
-      // Grabbed the far dot: redraw the line from this end.
-      state.strands[color] = [cell];
+    const strand = state.strands[color];
+    const j = strand.indexOf(cell);
+    if (j === -1) {
+      // Starting on a dot that is not on the strand yet.
+      nextPrimary = [cell];
+    } else if (j === 0) {
+      // Already anchored here — a finished line restarts from this dot.
+      nextPrimary = isColorComplete(state, color) ? [cell] : strand.slice();
     } else {
-      // Grabbed the middle of a line: keep the anchored prefix.
-      state.strands[color] = strand.slice(0, j + 1);
+      const isDot = state.dots[cell] === color;
+      if (isDot) {
+        // Grabbed the far dot: redraw the line from this end.
+        nextPrimary = [cell];
+      } else {
+        // Grabbed the middle of a line: keep the anchored prefix.
+        nextPrimary = strand.slice(0, j + 1);
+      }
     }
   }
-  const s = state.strands[color];
-  return s[s.length - 1];
+
+  if (partner >= 0) {
+    const mirrored = validateMirroredStartPath(state, color, partner, nextPrimary);
+    if (!mirrored.ok) return { ok: false, reason: mirrored.reason };
+    state.strands[color] = nextPrimary;
+    state.strands[partner] = mirrored.path;
+    return { ok: true, tip: nextPrimary[nextPrimary.length - 1] };
+  }
+
+  state.strands[color] = nextPrimary;
+  return { ok: true, tip: nextPrimary[nextPrimary.length - 1] };
 }
 
 /**
@@ -224,9 +285,20 @@ export function reopenStroke(state, cell) {
   if (selfIndex === strand.length - 2) {
     const prefill = state.prefill[color];
     if (prefill && prefill.length && selfIndex + 1 < prefill.length) return false;
+    const partner = fullMirrorPartner(state, color);
+    if (partner >= 0) {
+      const pPrefill = state.prefill[partner];
+      if (pPrefill && pPrefill.length && selfIndex + 1 < pPrefill.length) return false;
+    }
+  } else {
+    const owner = state.occupancy[cell];
+    if (owner >= 0 && owner !== color) return false;
+    const partner = fullMirrorPartner(state, color);
+    if (partner >= 0) {
+      const mCell = reflectCell(state.w, state.h, cell, state.symmetry);
+      if (mirrorStepProblem(state, color, partner, cell, mCell)) return false;
+    }
   }
-  const owner = state.occupancy[cell];
-  if (owner >= 0 && owner !== color) return false;
 
   state.sealed = false;
   state.sealedTip = null;
@@ -239,6 +311,7 @@ export function dragTo(state, cell) {
   if (!pending) return { ok: false, reason: 'no-stroke' };
   if (cell < 0 || cell >= state.w * state.h) return { ok: false, reason: 'out-of-bounds' };
   const color = pending.color;
+  const partner = fullMirrorPartner(state, color);
 
   if (!pending.started) {
     // Still on the pressed cell — wait for a real movement.
@@ -250,12 +323,30 @@ export function dragTo(state, cell) {
       return { ok: false, reason: 'not-adjacent' };
     }
 
-    // Commit the stroke start before reporting a blocked first destination.
-    // This lets a player recover from a wall hit without lifting their finger.
-    pushHistory(state);
-    applyStart(state, pending);
-    rebuildOccupancy(state);
-    pending.started = true;
+    // Validate full-symmetry start before pushing history so invalid setups never mutate state.
+    if (partner >= 0) {
+      const snapStrands = cloneStrands(state.strands);
+      const startRes = applyStart(state, pending);
+      if (!startRes.ok) {
+        state.strands = snapStrands;
+        rebuildOccupancy(state);
+        return { ok: false, reason: startRes.reason };
+      }
+      const nextStrands = cloneStrands(state.strands);
+      state.strands = snapStrands;
+      rebuildOccupancy(state);
+      pushHistory(state);
+      state.strands = nextStrands;
+      rebuildOccupancy(state);
+      pending.started = true;
+    } else {
+      // Commit the stroke start before reporting a blocked first destination.
+      // This lets a player recover from a wall hit without lifting their finger.
+      pushHistory(state);
+      applyStart(state, pending);
+      rebuildOccupancy(state);
+      pending.started = true;
+    }
   }
 
   const strand = state.strands[color];
@@ -277,7 +368,7 @@ export function dragTo(state, cell) {
   if (dotOwner >= 0 && dotOwner !== color) return { ok: false, reason: 'foreign-dot' };
 
   for (let c = 0; c < state.colors; c++) {
-    if (c === color) continue;
+    if (c === color || c === partner) continue;
     if (state.prefill[c] && state.prefill[c].includes(cell)) return { ok: false, reason: 'locked-inlay' };
   }
 
@@ -289,15 +380,47 @@ export function dragTo(state, cell) {
       if (prefill && prefill.length && next.length < prefill.length) {
         return { ok: false, reason: 'locked-inlay' };
       }
+      if (partner >= 0) {
+        const pPrefill = state.prefill[partner];
+        if (pPrefill && pPrefill.length && next.length < pPrefill.length) {
+          return { ok: false, reason: 'locked-inlay' };
+        }
+        const pNext = state.strands[partner].slice(0, selfIndex + 1);
+        state.strands[partner] = pNext;
+      }
       state.strands[color] = next;
       state.moves++;
       rebuildOccupancy(state);
-      return { ok: true, retrace: true };
+      return partner >= 0 ? { ok: true, retrace: true, mirrored: true } : { ok: true, retrace: true };
     }
     return { ok: false, reason: 'self-overlap' };
   }
 
   if (isColorComplete(state, color)) return { ok: false, reason: 'complete' };
+
+  if (partner >= 0) {
+    const mCell = reflectCell(state.w, state.h, cell, state.symmetry);
+    const problem = mirrorStepProblem(state, color, partner, cell, mCell);
+    if (problem) {
+      if (problem === 'mirror-wall') {
+        state.sealed = true;
+        state.sealedTip = tip;
+      }
+      return { ok: false, reason: problem, mirrorCell: mCell };
+    }
+    const owner = state.occupancy[cell];
+    if (owner >= 0 && owner !== partner) {
+      const other = state.strands[owner];
+      const k = other.indexOf(cell);
+      if (k <= 0) return { ok: false, reason: 'foreign-dot' };
+      return { ok: false, reason: 'mirror-collision', mirrorCell: mCell };
+    }
+    state.strands[color] = strand.concat(cell);
+    state.strands[partner] = state.strands[partner].concat(mCell);
+    state.moves++;
+    rebuildOccupancy(state);
+    return { ok: true, mirrored: true, mirrorCell: mCell };
+  }
 
   const owner = state.occupancy[cell];
   if (owner >= 0) {

@@ -1,4 +1,6 @@
 import { LEVELS, CHAPTERS } from './data/levels.js';
+import { MIRROR_LEVELS, MIRROR_VARIANTS } from './data/mirror-levels.js';
+import { partnerColorOf } from './core/symmetry.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
 import { createBonusLevel } from './core/bonus.js';
@@ -25,6 +27,14 @@ import { getActiveTheme, STRAND_COLORS } from './render/theme.js';
 import { GALLERY_TILES, medallionSvg } from './data/gallery.js';
 import { SHAMSA_PALETTES, SHAMSA_FOLDS, buildVictoryShamsaSvg } from './core/shamsa.js';
 import { createShamsaStudio } from './render/shamsa-canvas.js';
+import {
+  TUTORIAL_STEPS,
+  getTutorialStep,
+  createTutorialLevel,
+  applyTutorialInitialState,
+  evaluateTutorialStep,
+} from './core/tutorial.js';
+import { contrastInkForHex } from './render/patterns.js';
 import { createI18n } from './i18n.js';
 import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore } from './store.js';
@@ -62,10 +72,22 @@ export function createApp() {
   const renderer = createRenderer(canvas);
   const shamsaCanvas = el('shamsa-canvas');
   const shamsaToastEl = el('shamsa-toast');
+  const tutorialCanvas = el('tutorial-canvas');
   let shamsaStudio = null;
   let shamsaInitialized = false;
   let activeShamsaPalette = 0;
   let activeShamsaColor = 0;
+  let tutorialRenderer = tutorialCanvas ? createRenderer(tutorialCanvas) : null;
+  let tutorialInitialized = false;
+  let tutorialStepIndex = 0;
+  let tutorialLevel = null;
+  let tutorialState = null;
+  let tutorialRaf = null;
+  let tutorialLastFrame = 0;
+  let tutorialDragging = false;
+  let tutorialLastCell = -1;
+  let tutorialTracker = { retracted: false, undone: false };
+  let tutorialComplete = false;
 
   let level = null;
   let state = null;
@@ -80,6 +102,9 @@ export function createApp() {
   let dragging = false;
   let lastErrorAt = 0;
   let currentChapter = 1;
+  let currentMirrorVariant = 'full';
+  let mirrorLevelIndex = 0;
+  let symmetryViolations = [];
   let won = false;
   let knowledgeHintUsed = false;
   let activeKnowledgeQuestion = null;
@@ -103,6 +128,11 @@ export function createApp() {
       openShamsaStudio();
     } else if (shamsaStudio) {
       shamsaStudio.stop();
+    }
+    if (name === 'tutorial') {
+      startTutorialLoop();
+    } else {
+      stopTutorialLoop();
     }
   }
 
@@ -148,16 +178,21 @@ export function createApp() {
     const stats = el('menu-stats');
     const achievements = store.achievementSummary();
     const xp = el('menu-xp');
-    if (xp) xp.textContent = `${i18n.num(achievements.xp)} XP`;
+    if (xp) xp.textContent = t('menu.xp', { xp: i18n.num(achievements.xp) });
     const profile = store.playerProfile();
     const cosmetics = store.getCosmetics();
     const levelLabel = el('menu-level');
     const avatar = el('menu-avatar');
     const galleryBadge = el('menu-gallery');
+    const mirrorBadge = el('menu-mirror');
     if (levelLabel) levelLabel.textContent = t('profile.level', { level: i18n.num(profile.level) });
     if (avatar) avatar.textContent = AVATAR_GLYPHS[cosmetics.avatar] || AVATAR_GLYPHS.default;
     if (galleryBadge) {
       galleryBadge.textContent = `${i18n.num(achievements.completedChapters.length)}/${i18n.num(GALLERY_TILES.length)}`;
+    }
+    if (mirrorBadge) {
+      const mirrorDone = MIRROR_LEVELS.filter((def) => store.isMirrorDone(def.id)).length;
+      mirrorBadge.textContent = `${i18n.num(mirrorDone)}/${i18n.num(MIRROR_LEVELS.length)}`;
     }
 
     const nextIdx = nextLevelIndex();
@@ -252,32 +287,147 @@ export function createApp() {
     });
   }
 
+  /* ── mirror symmetry select ─────────────────────── */
+  function renderMirrorLevels(variantId = currentMirrorVariant) {
+    currentMirrorVariant = MIRROR_VARIANTS.some((v) => v.id === variantId) ? variantId : MIRROR_VARIANTS[0].id;
+    const tabs = el('mirror-tabs');
+    if (!tabs) return;
+    tabs.innerHTML = '';
+    MIRROR_VARIANTS.forEach((variant) => {
+      const list = MIRROR_LEVELS.filter((def) => def.symmetry?.variant === variant.id);
+      const doneCount = list.filter((def) => store.isMirrorDone(def.id)).length;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.role = 'tab';
+      chip.className = 'chip' + (variant.id === currentMirrorVariant ? ' is-active' : '');
+      chip.setAttribute('aria-selected', String(variant.id === currentMirrorVariant));
+      chip.innerHTML = `<span>${escapeHtml(t(variant.titleKey))}</span><span class="chip__count">${i18n.num(doneCount)}/${i18n.num(list.length)}</span>`;
+      chip.addEventListener('click', () => renderMirrorLevels(variant.id));
+      tabs.appendChild(chip);
+    });
+
+    const activeVariant = MIRROR_VARIANTS.find((v) => v.id === currentMirrorVariant) || MIRROR_VARIANTS[0];
+    const noteEl = el('mirror-note');
+    if (noteEl) noteEl.textContent = t(activeVariant.blurbKey);
+
+    const activeList = MIRROR_LEVELS.filter((def) => def.symmetry?.variant === currentMirrorVariant);
+    const activeDone = activeList.filter((def) => store.isMirrorDone(def.id)).length;
+    const activeStars = activeList.reduce((sum, def) => sum + (store.mirrorResult(def.id)?.stars || 0), 0);
+    const statsEl = el('mirror-stats');
+    if (statsEl) {
+      statsEl.innerHTML = `<span>${t('mirror.progress', { done: i18n.num(activeDone), total: i18n.num(activeList.length) })}</span><span class="stat-sep" aria-hidden="true">·</span><span>${i18n.num(activeStars)} / ${i18n.num(activeList.length * 3)} ★</span>`;
+    }
+    const fillEl = el('mirror-progress-fill');
+    if (fillEl) {
+      const ratio = activeList.length ? activeDone / activeList.length : 0;
+      fillEl.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio))})`;
+    }
+
+    const grid = el('mirror-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    MIRROR_LEVELS.forEach((def, idx) => {
+      if (def.symmetry?.variant !== currentMirrorVariant) return;
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      const done = store.isMirrorDone(def.id);
+      const axisLabel = def.symmetry.axis === 'vertical' ? t('mirror.axis.vertical') : t('mirror.axis.horizontal');
+      const axisGlyph = def.symmetry.axis === 'vertical' ? '┃' : '━';
+      const pips = Array.from({ length: 5 }, (_, k) => `<i class="${k < def.difficulty ? 'on' : ''}"></i>`).join('');
+      const localNum = activeList.findIndex((item) => item.id === def.id) + 1;
+      cell.className = 'level-cell' + (done ? ' is-done' : '');
+      cell.title = `${t(`level.${def.id}.name`, def.name)} · ${axisLabel}`;
+      cell.innerHTML = `<span class="level-cell__pips">${pips}</span><span class="mirror-cell__axis" aria-hidden="true">${axisGlyph}</span><span class="level-cell__size">${i18n.num(def.w)}×${i18n.num(def.h)}</span><span class="level-cell__num">${i18n.num(localNum)}</span>${
+        done ? `<span class="level-cell__stars">${'★'.repeat(store.mirrorResult(def.id)?.stars || 1)}</span>` : ''
+      }`;
+      cell.addEventListener('click', () => startMirrorLevel(idx));
+      grid.appendChild(cell);
+    });
+  }
+
+  function openMirrorIntro(onStart) {
+    openModal(`
+      <div class="mirror-intro__mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="28" height="28">
+          <line x1="14" y1="3" x2="14" y2="25" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2.5 2.5"/>
+          <path d="M5 9 L10.5 14 L5 19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M23 9 L17.5 14 L23 19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h3>${t('mirror.intro.title')}</h3>
+      <p>${t('mirror.intro.body')}</p>
+      <ul class="mirror-intro__list">
+        <li>${t('mirror.intro.tip1')}</li>
+        <li>${t('mirror.intro.tip2')}</li>
+        <li>${t('mirror.intro.tip3')}</li>
+      </ul>
+      <div class="modal__actions">
+        <button class="btn btn--primary" type="button" data-act="mirror-start">${t('mirror.intro.start')}</button>
+      </div>
+    `);
+    modalBody.querySelector('[data-act="mirror-start"]')?.addEventListener('click', () => {
+      store.setSetting('symmetryIntroSeen', true);
+      closeModal();
+      if (typeof onStart === 'function') onStart();
+    });
+  }
+
+  function startMirrorLevel(index) {
+    const def = MIRROR_LEVELS[index];
+    if (!def) return;
+    const launch = () => startLevel(index, 'mirror', def);
+    if (!store.getSetting('symmetryIntroSeen', false)) {
+      openMirrorIntro(launch);
+      return;
+    }
+    launch();
+  }
+
   /* ── game ────────────────────────────────────────── */
   let gameBaseMeta = '';
 
+  function mirrorGameMeta(def, lvl) {
+    const variantKey = `mirror.variant.${def.symmetry.variant}`;
+    const axisKey = def.symmetry.axis === 'vertical' ? 'mirror.axis.vertical' : 'mirror.axis.horizontal';
+    return `${t(variantKey)} · ${t(axisKey)} · ${t('game.colours', { n: i18n.num(lvl.colors) })}`;
+  }
+
+  function visualColorIndex(boardState, c) {
+    const sym = boardState?.symmetry;
+    if (!sym) return c;
+    const partner = partnerColorOf(sym, c);
+    return partner >= 0 ? Math.min(c, partner) : c;
+  }
+
   function startLevel(index, kind = 'campaign', customDef = null) {
-    const def = customDef || LEVELS[index];
+    const def = customDef || (kind === 'mirror' ? MIRROR_LEVELS[index] : LEVELS[index]);
     if (!def) return;
     levelIndex = index;
+    if (kind === 'mirror') mirrorLevelIndex = index;
     mode = kind;
     level = normalizeLevel(def);
     state = createState(level);
     won = false;
     hint = null;
+    symmetryViolations = [];
     knowledgeHintUsed = false;
     updateKnowledgeButton();
     elapsed = 0;
     startedAt = 0;
 
     el('game-name').textContent = t(`level.${def.id}.name`, def.name);
-    const chapterMeta = CHAPTERS.find((c) => c.id === def.chapter);
-    const chapterName = chapterMeta ? t(`chapter.${chapterMeta.id}.name`, chapterMeta.name) : '';
-    const dailyTier = kind === 'daily' && def.adaptiveTier
-      ? ` · ${t('adaptive.tier.' + def.adaptiveTier)}`
-      : '';
-    gameBaseMeta = (chapterName
-      ? `${chapterName} · ${t('game.colours', { n: i18n.num(level.colors) })}`
-      : t('game.colours', { n: i18n.num(level.colors) })) + dailyTier;
+    if (kind === 'mirror' && def.symmetry) {
+      gameBaseMeta = mirrorGameMeta(def, level);
+    } else {
+      const chapterMeta = CHAPTERS.find((c) => c.id === def.chapter);
+      const chapterName = chapterMeta ? t(`chapter.${chapterMeta.id}.name`, chapterMeta.name) : '';
+      const dailyTier = kind === 'daily' && def.adaptiveTier
+        ? ` · ${t('adaptive.tier.' + def.adaptiveTier)}`
+        : '';
+      gameBaseMeta = (chapterName
+        ? `${chapterName} · ${t('game.colours', { n: i18n.num(level.colors) })}`
+        : t('game.colours', { n: i18n.num(level.colors) })) + dailyTier;
+    }
     el('game-meta').textContent = gameBaseMeta;
     updateHud();
     showScreen('game');
@@ -313,12 +463,17 @@ export function createApp() {
     }
     let completeStrands = 0;
     const strandStrip = el('strand-dots');
+    const colorblind = store.getSetting('colorblind', false);
+    const SWATCH_GLYPHS = ['●', '▲', '■', '◆', '+', '×', '★', '⬡', '▼', '○', '▬', '⬟'];
     const swatches = [];
     for (let c = 0; c < state.colors; c++) {
       const done = isColorComplete(state, c);
       if (done) completeStrands++;
-      const hex = STRAND_COLORS[c % STRAND_COLORS.length];
-      swatches.push(`<span class="strand-swatch${done ? ' is-done' : ''}" style="--sw:${hex}">${done ? '✓' : ''}</span>`);
+      const visualC = visualColorIndex(state, c);
+      const hex = STRAND_COLORS[visualC % STRAND_COLORS.length];
+      const ink = contrastInkForHex(hex);
+      const glyph = done ? '✓' : (colorblind ? SWATCH_GLYPHS[visualC % SWATCH_GLYPHS.length] : '');
+      swatches.push(`<span class="strand-swatch${done ? ' is-done' : ''}${colorblind ? ' is-accessible' : ''}" style="--sw:${hex};color:${ink}">${glyph}</span>`);
     }
     if (strandStrip) {
       const html = swatches.join('');
@@ -361,8 +516,10 @@ export function createApp() {
           time: now,
           dt,
           hint,
+          symmetryViolations,
           ornament: cosmetics.ornament,
           symbols: store.getSetting('symbols', true),
+          colorblind: store.getSetting('colorblind', false),
         });
         if (hint && performance.now() > hint.until) hint = null;
       }
@@ -407,6 +564,10 @@ export function createApp() {
   function showDragError(res) {
     if (res.reason === 'foreign-dot') toastMessage('toast.foreign');
     else if (res.reason === 'wall') toastMessage('toast.wall');
+    else if (res.reason === 'mirror-wall') toastMessage('toast.mirrorWall');
+    else if (res.reason === 'mirror-bounds') toastMessage('toast.mirrorBounds');
+    else if (res.reason === 'mirror-collision') toastMessage('toast.mirrorCollision');
+    else if (res.reason === 'mirror-dot') toastMessage('toast.mirrorDot');
     else if (res.reason === 'complete') toastMessage('toast.locked');
     else playError();
   }
@@ -428,8 +589,10 @@ export function createApp() {
         reopenStroke(state, cell);
         const res = dragTo(state, cell);
         if (!res.ok) {
-          if (res.reason === 'wall') {
-            if (!wasSealed && state.sealed) toastMessage('toast.wall');
+          if (res.reason === 'wall' || res.reason === 'mirror-wall') {
+            if (!wasSealed && state.sealed) {
+              toastMessage(res.reason === 'mirror-wall' ? 'toast.mirrorWall' : 'toast.wall');
+            }
             // Keep the pointer's actual position so the next sample can move
             // around the obstacle without requiring the player to lift.
             lastDragCell = cell;
@@ -483,11 +646,19 @@ export function createApp() {
     if (!state) return;
     const result = checkSolved(state);
     if (result.solved && !won) {
+      symmetryViolations = [];
       win();
       return;
     }
     const allFilled = result.empty.length === 0;
-    if (allFilled && result.incomplete.length) toastMessage('toast.full');
+    if (state.symmetry && allFilled && result.incomplete.length === 0 && result.symmetryValid === false) {
+      symmetryViolations = result.symmetryViolations || [];
+      toastMessage('toast.mirrorViolation');
+      playError();
+    } else {
+      symmetryViolations = [];
+      if (allFilled && result.incomplete.length) toastMessage('toast.full');
+    }
     updateHud();
   }
 
@@ -495,7 +666,14 @@ export function createApp() {
   function par() {
     if (!level) return 1;
     let total = 0;
+    const countedPairs = new Set();
     for (let c = 0; c < level.colors; c++) {
+      if (level.symmetry?.variant === 'full') {
+        const partner = partnerColorOf(level.symmetry, c);
+        const key = partner >= 0 ? `${Math.min(c, partner)}:${Math.max(c, partner)}` : String(c);
+        if (countedPairs.has(key)) continue;
+        countedPairs.add(key);
+      }
       total += level.solution[c].length - (level.prefill[c] || []).length;
     }
     return Math.max(1, total);
@@ -521,7 +699,7 @@ export function createApp() {
         const y = pad + (Math.floor(idx / boardState.w) + 0.5) * cell;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       }).join(' ');
-      const col = STRAND_COLORS[c % STRAND_COLORS.length];
+      const col = STRAND_COLORS[visualColorIndex(boardState, c) % STRAND_COLORS.length];
       return `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${(cell * 0.44).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
     }).join('');
     const walls = [];
@@ -546,10 +724,13 @@ export function createApp() {
     const profileBefore = store.playerProfile();
     const chaptersBefore = store.achievementSummary().completedChapters;
     const stars = starsFor(state.moves);
-    const def = LEVELS[levelIndex];
+    const def = mode === 'mirror' ? MIRROR_LEVELS[mirrorLevelIndex] : LEVELS[levelIndex];
     let newBest = false;
     if (mode === 'campaign' && def) {
       const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars, par: par(), difficulty: level.difficulty, chapter: def.chapter });
+      newBest = res.newBest;
+    } else if (mode === 'mirror' && def) {
+      const res = store.recordMirror(def.id, { time: elapsed, moves: state.moves, stars });
       newBest = res.newBest;
     } else if (mode === 'daily') {
       const key = dailyKey();
@@ -562,6 +743,8 @@ export function createApp() {
     let bestTime = elapsed;
     if (mode === 'campaign' && def) {
       bestTime = store.levelResult(def.id)?.bestTime ?? elapsed;
+    } else if (mode === 'mirror' && def) {
+      bestTime = store.mirrorResult(def.id)?.bestTime ?? elapsed;
     } else if (mode === 'bonus') {
       const result = store.recordBonus({ time: elapsed, moves: state.moves, stars });
       newBest = result.newBest;
@@ -584,6 +767,7 @@ export function createApp() {
 
     setTimeout(() => {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
+      const isLastMirror = mode === 'mirror' && mirrorLevelIndex >= MIRROR_LEVELS.length - 1;
       const isBonus = mode === 'bonus';
       const starMarkup = [0, 1, 2]
         .map((k) => `<span class="win-star${k < stars ? ' is-lit' : ''}" style="--i:${k}">${k < stars ? '★' : '☆'}</span>`)
@@ -608,16 +792,17 @@ export function createApp() {
           <div><b>${formatTime(bestTime)}</b><span>${t('win.best')}</span></div>
         </div>
         ${newBest ? `<p style="color:var(--gold)">${t('win.newbest')}</p>` : ''}
-        ${xpEarned ? `<p class="win-xp">+${i18n.num(xpEarned)} XP · ${t('win.xpEarned')}</p>` : ''}
+        ${xpEarned ? `<p class="win-xp">+${i18n.num(xpEarned)} ${t('win.xpEarned')}</p>` : ''}
         ${leveledUp ? `<p class="win-levelup">${t('win.levelUp', { level: i18n.num(profileAfter.level) })}</p>` : ''}
         ${newGalleryTile ? `<p class="win-unlock">${t('win.galleryUnlocked')}: ${i18n.lang === 'fa' ? newGalleryTile.titleFa : newGalleryTile.titleEn}</p>` : ''}
         ${newlyUnlocked.length ? `<p class="win-unlock">${t('win.rewardUnlocked')}: ${unlockedText}</p>` : ''}
+        ${isLastMirror ? `<p class="win-unlock">${t('mirror.win.last')}</p>` : ''}
         <div class="modal__actions">
           <button class="btn" data-act="share">${t('win.share')}</button>
           <button class="btn" data-act="${isBonus ? 'profile' : 'levels'}">${t(isBonus ? 'bonus.backProfile' : 'win.levels')}</button>
           <button class="btn" data-act="retry">${t('win.retry')}</button>
           ${
-            isLast || isBonus || mode === 'daily'
+            isLast || isLastMirror || isBonus || mode === 'daily'
               ? ''
               : `<button class="btn btn--primary" data-act="next">${t('win.next')}</button>`
           }
@@ -666,8 +851,13 @@ export function createApp() {
       if (levelsAction) {
         levelsAction.addEventListener('click', () => {
           closeModal();
-          renderLevels();
-          showScreen('levels');
+          if (mode === 'mirror') {
+            renderMirrorLevels(currentMirrorVariant);
+            showScreen('mirror');
+          } else {
+            renderLevels();
+            showScreen('levels');
+          }
         });
       }
       const profileAction = modalBody.querySelector('[data-act="profile"]');
@@ -690,6 +880,8 @@ export function createApp() {
           if (mode === 'daily') {
             showScreen('menu');
             renderMenu();
+          } else if (mode === 'mirror') {
+            startMirrorLevel(mirrorLevelIndex + 1);
           } else {
             startLevel(levelIndex + 1, 'campaign');
           }
@@ -703,6 +895,7 @@ export function createApp() {
     state = createState(level);
     won = false;
     hint = null;
+    symmetryViolations = [];
     elapsed = 0;
     startedAt = 0;
     updateHud();
@@ -712,6 +905,7 @@ export function createApp() {
   function doUndo() {
     if (!state) return;
     if (undo(state)) {
+      symmetryViolations = [];
       audio.undo();
       updateHud();
     }
@@ -720,6 +914,7 @@ export function createApp() {
   function doRedo() {
     if (!state) return;
     if (redo(state)) {
+      symmetryViolations = [];
       audio.place(3);
       updateHud();
     }
@@ -729,6 +924,7 @@ export function createApp() {
     if (!state) return;
     resetStrands(state);
     hint = null;
+    symmetryViolations = [];
     startedAt = 0;
     elapsed = 0;
     won = false;
@@ -1050,7 +1246,7 @@ export function createApp() {
           '<div class="profile-card__top"><strong>' + t('profile.level', { level: i18n.num(profile.level) }) + '</strong><span>' + rank + '</span></div>' +
           '<small class="profile-badge">' + badgeLabel + '</small>' +
         '</div></div>' +
-        '<div class="profile-card__xp"><b>' + i18n.num(profile.xp) + ' XP</b><span>' + t('profile.nextLevel', { xp: i18n.num(profile.nextLevelXp - profile.currentLevelXp) }) + '</span></div>' +
+        '<div class="profile-card__xp"><b>' + t('menu.xp', { xp: i18n.num(profile.xp) }) + '</b><span>' + t('profile.nextLevel', { xp: i18n.num(profile.nextLevelXp - profile.currentLevelXp) }) + '</span></div>' +
         '<div class="profile-progress"><span style="width:' + profile.progressPercent + '%"></span></div>' +
         '<div class="profile-card__stats"><span>' + t('profile.completed', { count: i18n.num(profile.completedLevels) }) + '</span><span>' + t('profile.stars', { count: i18n.num(profile.stars) }) + '</span></div>' +
       '</div>' +
@@ -1102,7 +1298,7 @@ export function createApp() {
     }).join('');
     openModal(`<h3>${t('achievements.title')}</h3>
       <div class="achievement-summary">
-        <strong>${i18n.num(summary.xp)} XP</strong>
+        <strong>${t('menu.xp', { xp: i18n.num(summary.xp) })}</strong>
         <span>${t('achievements.progress', { done: i18n.num(summary.unlocked.length), total: i18n.num(summary.achievements.length) })}</span>
       </div>
       <div class="achievement-list">${rows}</div>
@@ -1287,6 +1483,218 @@ export function createApp() {
     shamsaStudio.start();
   }
 
+  /* ── interactive tutorial ────────────────────────── */
+  function tutorialCellFromEvent(event) {
+    if (!tutorialCanvas || !tutorialRenderer) return -1;
+    const rect = tutorialCanvas.getBoundingClientRect();
+    return tutorialRenderer.cellAt(event.clientX - rect.left, event.clientY - rect.top);
+  }
+
+  function resizeTutorialBoard() {
+    if (tutorialRenderer && tutorialLevel) tutorialRenderer.resize(tutorialLevel);
+  }
+
+  function stopTutorialLoop() {
+    if (tutorialRaf) cancelAnimationFrame(tutorialRaf);
+    tutorialRaf = null;
+  }
+
+  function startTutorialLoop() {
+    if (!tutorialRenderer || !tutorialState || tutorialRaf) return;
+    resizeTutorialBoard();
+    tutorialLastFrame = performance.now();
+    const frame = (now) => {
+      const dt = Math.min(0.05, (now - tutorialLastFrame) / 1000);
+      tutorialLastFrame = now;
+      if (tutorialState && tutorialRenderer) {
+        const step = getTutorialStep(tutorialStepIndex);
+        const guideHint = step && !tutorialComplete && step.hintCells
+          ? (step.id === 'retrace' && !tutorialTracker.retracted && !tutorialTracker.undone
+            ? { cells: [2, 1], kind: 'conflict' }
+            : { cells: step.hintCells, kind: 'next' })
+          : null;
+        tutorialRenderer.draw(tutorialState, activeRendererTheme(), {
+          time: now,
+          dt,
+          hint: guideHint,
+          ornament: null,
+          symbols: store.getSetting('symbols', true),
+          colorblind: store.getSetting('colorblind', false),
+        });
+      }
+      tutorialRaf = requestAnimationFrame(frame);
+    };
+    tutorialRaf = requestAnimationFrame(frame);
+  }
+
+  function updateTutorialUi() {
+    const step = getTutorialStep(tutorialStepIndex);
+    if (!step || !tutorialState) return;
+    const evalRes = evaluateTutorialStep(step, tutorialState, tutorialTracker);
+    tutorialComplete = evalRes.complete;
+
+    const label = el('tutorial-step-label');
+    if (label) {
+      label.textContent = t('tutorial.stepLabel', {
+        step: i18n.num(tutorialStepIndex + 1),
+        total: i18n.num(TUTORIAL_STEPS.length),
+      });
+    }
+    const titleEl = el('tutorial-step-title');
+    if (titleEl) titleEl.textContent = t(step.titleKey);
+    const bodyEl = el('tutorial-step-body');
+    if (bodyEl) bodyEl.textContent = t(step.bodyKey);
+
+    const feedbackEl = el('tutorial-feedback');
+    if (feedbackEl) {
+      const key = evalRes.feedbackKey || step.promptKey;
+      feedbackEl.textContent = t(key);
+      feedbackEl.classList.toggle('is-done', evalRes.complete);
+      feedbackEl.classList.toggle('is-warn', key === 'tutorial.step2.emptyWarning');
+    }
+
+    const dots = el('tutorial-steps')?.querySelectorAll('.tutorial__dot') || [];
+    dots.forEach((dot, idx) => {
+      dot.classList.toggle('is-active', idx === tutorialStepIndex);
+      dot.classList.toggle('is-done', idx < tutorialStepIndex || (idx === tutorialStepIndex && evalRes.complete));
+    });
+
+    const undoBtn = el('tutorial-undo');
+    if (undoBtn) undoBtn.disabled = tutorialState.history.length === 0;
+
+    const nextBtn = el('tutorial-next');
+    if (nextBtn) {
+      const isLast = tutorialStepIndex >= TUTORIAL_STEPS.length - 1;
+      nextBtn.textContent = t(isLast ? 'tutorial.finish' : 'tutorial.next');
+      nextBtn.disabled = !evalRes.complete;
+    }
+  }
+
+  function loadTutorialStep(index) {
+    const step = getTutorialStep(index);
+    if (!step) return;
+    tutorialStepIndex = index;
+    tutorialLevel = createTutorialLevel(step);
+    tutorialState = createState(tutorialLevel);
+    applyTutorialInitialState(tutorialState, step);
+    tutorialTracker = { retracted: false, undone: false };
+    tutorialComplete = false;
+    tutorialDragging = false;
+    tutorialLastCell = -1;
+    updateTutorialUi();
+    resizeTutorialBoard();
+  }
+
+  function initTutorialBindings() {
+    if (tutorialInitialized || !tutorialCanvas) return;
+    tutorialInitialized = true;
+
+    tutorialCanvas.addEventListener('pointerdown', (event) => {
+      if (!tutorialState || tutorialComplete) return;
+      audio.resume();
+      tutorialCanvas.setPointerCapture(event.pointerId);
+      const cell = tutorialCellFromEvent(event);
+      const res = pressCell(tutorialState, cell);
+      if (!res.ok) {
+        audio.error();
+        tutorialRenderer?.bump(0.5);
+        return;
+      }
+      tutorialDragging = true;
+      tutorialLastCell = cell;
+    });
+
+    tutorialCanvas.addEventListener('pointermove', (event) => {
+      if (!tutorialDragging || !tutorialState || !tutorialState.pending) return;
+      const samples = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
+      const points = samples.length ? [...samples, event] : [event];
+      for (const sample of points) {
+        const target = tutorialCellFromEvent(sample);
+        if (target < 0 || tutorialLastCell < 0) continue;
+        const path = interpolateCellPath(tutorialLastCell, target, tutorialState.w);
+        for (const cell of path) {
+          if (!tutorialState.pending) break;
+          const color = tutorialState.pending.color;
+          reopenStroke(tutorialState, cell);
+          const res = dragTo(tutorialState, cell);
+          if (!res.ok) {
+            if (res.reason === 'wall') tutorialLastCell = cell;
+            break;
+          }
+          tutorialLastCell = cell;
+          if (!res.noop) {
+            if (res.retrace) {
+              tutorialTracker.retracted = true;
+              audio.undo();
+            } else {
+              audio.place(color);
+            }
+            if (isColorComplete(tutorialState, color)) {
+              audio.close(0);
+              tutorialRenderer?.spawnStrandBurst(tutorialState, color);
+            }
+            const beforeDone = tutorialComplete;
+            updateTutorialUi();
+            if (!beforeDone && tutorialComplete) {
+              audio.win();
+              tutorialRenderer?.spawnParticles(tutorialState);
+            }
+          }
+        }
+      }
+    });
+
+    const stopTutorialDrag = () => {
+      if (!tutorialState) return;
+      tutorialDragging = false;
+      tutorialLastCell = -1;
+      endStroke(tutorialState);
+    };
+    tutorialCanvas.addEventListener('pointerup', stopTutorialDrag);
+    tutorialCanvas.addEventListener('pointercancel', stopTutorialDrag);
+    tutorialCanvas.addEventListener('pointerleave', stopTutorialDrag);
+
+    el('tutorial-undo')?.addEventListener('click', () => {
+      if (!tutorialState) return;
+      if (undo(tutorialState)) {
+        tutorialTracker.undone = true;
+        audio.undo();
+        updateTutorialUi();
+      }
+    });
+
+    el('tutorial-reset')?.addEventListener('click', () => {
+      loadTutorialStep(tutorialStepIndex);
+      audio.undo();
+    });
+
+    el('tutorial-skip')?.addEventListener('click', () => {
+      store.setSetting('tutorialDone', true);
+      renderMenu();
+      showScreen('menu');
+    });
+
+    el('tutorial-next')?.addEventListener('click', () => {
+      if (!tutorialComplete) return;
+      if (tutorialStepIndex >= TUTORIAL_STEPS.length - 1) {
+        store.setSetting('tutorialDone', true);
+        audio.win();
+        renderMenu();
+        showScreen('menu');
+      } else {
+        loadTutorialStep(tutorialStepIndex + 1);
+        audio.tap();
+      }
+    });
+  }
+
+  function startTutorial(index = 0) {
+    if (!tutorialCanvas || !tutorialRenderer) return;
+    initTutorialBindings();
+    loadTutorialStep(index);
+    showScreen('tutorial');
+  }
+
   /* ── settings & help ─────────────────────────────── */
   function openHelp() {
     openModal(`
@@ -1298,8 +1706,15 @@ export function createApp() {
         <li>${t('help.p4')}</li>
       </ul>
       <p>${t('help.keyboard')}</p>
-      <div class="modal__actions"><button class="btn btn--primary" data-close>${t('settings.close')}</button></div>
+      <div class="modal__actions">
+        <button class="btn" type="button" data-act="replay-tutorial">${t('settings.tutorial')}</button>
+        <button class="btn btn--primary" data-close>${t('settings.close')}</button>
+      </div>
     `);
+    modalBody.querySelector('[data-act="replay-tutorial"]')?.addEventListener('click', () => {
+      closeModal();
+      startTutorial(0);
+    });
   }
 
   async function updateApplication(button, status) {
@@ -1388,6 +1803,7 @@ export function createApp() {
     const zen = store.getSetting('zen', false);
     const haptics = store.getSetting('haptics', true);
     const symbols = store.getSetting('symbols', true);
+    const colorblind = store.getSetting('colorblind', false);
     openModal(`
       <h3>${t('settings.title')}</h3>
       <div class="settings-row">
@@ -1440,6 +1856,17 @@ export function createApp() {
           <button data-val="off" class="${symbols ? '' : 'is-active'}">${t('settings.off')}</button>
         </div>
       </div>
+      <div class="settings-row">
+        <span>${t('settings.colorblind')}</span>
+        <div class="segmented" data-seg="colorblind">
+          <button data-val="on" class="${colorblind ? 'is-active' : ''}">${t('settings.on')}</button>
+          <button data-val="off" class="${colorblind ? '' : 'is-active'}">${t('settings.off')}</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span>${t('settings.tutorial')}</span>
+        <button class="btn btn--ghost" data-act="replay-tutorial" style="flex:0;min-width:0;padding:8px 14px">${t('settings.tutorialReplay')}</button>
+      </div>
       <div class="settings-row settings-row--backup">
         <span>${t('settings.backup')}</span>
         <div class="settings-row__actions">
@@ -1471,6 +1898,11 @@ export function createApp() {
               level,
               updateGameName: (currentLevel) => {
                 el('game-name').textContent = t(`level.${currentLevel.id}.name`, currentLevel.name);
+                if (mode === 'mirror' && currentLevel.symmetry) {
+                  gameBaseMeta = mirrorGameMeta(currentLevel, currentLevel);
+                  el('game-meta').textContent = gameBaseMeta;
+                }
+                renderMirrorLevels(currentMirrorVariant);
               },
               reopenSettings: openSettings,
             });
@@ -1491,9 +1923,17 @@ export function createApp() {
             store.setSetting('haptics', value === 'on');
           } else if (kind === 'symbols') {
             store.setSetting('symbols', value === 'on');
+          } else if (kind === 'colorblind') {
+            store.setSetting('colorblind', value === 'on');
+            updateHud();
           }
         });
       });
+    });
+
+    modalBody.querySelector('[data-act="replay-tutorial"]')?.addEventListener('click', () => {
+      closeModal();
+      startTutorial(0);
     });
 
     modalBody.querySelector('[data-act="export-backup"]').addEventListener('click', async () => {
@@ -1518,6 +1958,7 @@ export function createApp() {
         store.reset();
         renderMenu();
         renderLevels(currentChapter);
+        renderMirrorLevels(currentMirrorVariant);
         closeModal();
       };
     });
@@ -1556,7 +1997,21 @@ export function createApp() {
     i18n.toggle();
     renderMenu();
     renderLevels(currentChapter);
-    if (level) el('game-name').textContent = t(`level.${level.id}.name`, level.name);
+    renderMirrorLevels(currentMirrorVariant);
+    if (level) {
+      el('game-name').textContent = t(`level.${level.id}.name`, level.name);
+      if (mode === 'mirror' && level.symmetry) {
+        gameBaseMeta = mirrorGameMeta(level, level);
+        el('game-meta').textContent = gameBaseMeta;
+      }
+    }
+    if (document.querySelector('[data-screen="tutorial"]')?.classList.contains('is-active')) {
+      updateTutorialUi();
+    }
+    if (document.querySelector('[data-screen="shamsa"]')?.classList.contains('is-active')) {
+      renderShamsaSwatches();
+      renderShamsaFolds();
+    }
     updateSoundIcon();
   });
   el('btn-theme').addEventListener('click', () => {
@@ -1585,6 +2040,7 @@ export function createApp() {
       updateSoundIcon();
       renderMenu();
       renderLevels(currentChapter);
+      renderMirrorLevels(currentMirrorVariant);
       toastMessage('toast.backupImported');
       closeModal();
     } catch {
@@ -1604,6 +2060,9 @@ export function createApp() {
     } else if (action === 'levels') {
       renderLevels();
       showScreen('levels');
+    } else if (action === 'mirror') {
+      renderMirrorLevels(currentMirrorVariant);
+      showScreen('mirror');
     } else if (action === 'daily') {
       startDaily();
     } else if (action === 'sandbox') {
@@ -1622,6 +2081,9 @@ export function createApp() {
         renderMenu();
         showScreen('menu');
         openProfile();
+      } else if (mode === 'mirror') {
+        renderMirrorLevels(currentMirrorVariant);
+        showScreen('mirror');
       } else {
         renderLevels();
         showScreen('levels');
@@ -1649,6 +2111,9 @@ export function createApp() {
         renderMenu();
         showScreen('menu');
         openProfile();
+      } else if (mode === 'mirror') {
+        renderMirrorLevels(currentMirrorVariant);
+        showScreen('mirror');
       } else {
         renderLevels();
         showScreen('levels');
@@ -1660,7 +2125,17 @@ export function createApp() {
       showScreen('menu');
       return true;
     }
+    if (document.querySelector('[data-screen="mirror"]')?.classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
+      return true;
+    }
     if (document.querySelector('[data-screen="shamsa"]')?.classList.contains('is-active')) {
+      renderMenu();
+      showScreen('menu');
+      return true;
+    }
+    if (document.querySelector('[data-screen="tutorial"]')?.classList.contains('is-active')) {
       renderMenu();
       showScreen('menu');
       return true;
@@ -1702,6 +2177,9 @@ export function createApp() {
     if (shamsaStudio && document.querySelector('[data-screen="shamsa"]')?.classList.contains('is-active')) {
       shamsaStudio.resize();
     }
+    if (tutorialRenderer && document.querySelector('[data-screen="tutorial"]')?.classList.contains('is-active')) {
+      resizeTutorialBoard();
+    }
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -1723,12 +2201,18 @@ export function createApp() {
   i18n.apply();
   renderMenu();
   renderLevels(1);
-  showScreen('menu');
+  renderMirrorLevels('full');
+  if (tutorialCanvas && !store.getSetting('tutorialDone', false)) {
+    startTutorial(0);
+  } else {
+    showScreen('menu');
+  }
 
   return {
     store,
     i18n,
     renderer,
+    tutorialRenderer,
     get state() {
       return state;
     },
@@ -1736,7 +2220,10 @@ export function createApp() {
       return level;
     },
     startLevel,
+    startMirrorLevel,
+    startTutorial,
     renderLevels,
+    renderMirrorLevels,
     handleBack,
   };
 }

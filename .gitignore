@@ -1,14 +1,14 @@
 node_modules/
+build/
 dist/
-android/
-*.jks
-*.keystore
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
 *.p12
 *.pfx
 *.pkcs12
-.env
-.DS_Store
-# Local environment files
-.env
-.env.*
-!.env.example
+*.jks
+*.keystore
+android/

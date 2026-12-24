@@ -356,7 +356,7 @@ html[dir='ltr'] .menu-card--primary:hover .menu-card__cta {
 }
 
 .menu-grid--secondary {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .menu-grid--account {
@@ -1792,4 +1792,219 @@ html[dir='ltr'] .menu-card--shamsa .menu-card__cta {
   }
 }
 
+/* ── Accessible swatch glyph cues ────────────────────── */
+.strand-swatch.is-accessible {
+  width: 24px;
+  height: 24px;
+  font-size: 0.72rem;
+  border-width: 2px;
+}
+
+/* ── Interactive 3-step tutorial ─────────────────────── */
+.tutorial {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tutorial__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.tutorial__heading {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.tutorial__heading strong {
+  font-size: 1.06rem;
+}
+
+.tutorial__heading small {
+  font-size: 0.74rem;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.tutorial__skip {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 7px 12px;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.tutorial__steps {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tutorial__dot {
+  width: 26px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--panel-strong);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.tutorial__dot.is-active {
+  background: var(--gold);
+  transform: scaleX(1.12);
+}
+
+.tutorial__dot.is-done {
+  background: var(--accent);
+}
+
+.tutorial__card {
+  padding: 12px 15px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  flex-shrink: 0;
+}
+
+.tutorial__card h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.tutorial__card p {
+  margin: 0 0 8px;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.tutorial__prompt {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--gold);
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.tutorial__prompt.is-warn {
+  color: #f4a261;
+}
+
+.tutorial__prompt.is-done {
+  color: var(--accent);
+}
+
+.tutorial__stage {
+  flex: 1;
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+#tutorial-canvas {
+  touch-action: none;
+  cursor: pointer;
+  border-radius: 18px;
+}
+
+.tutorial__bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-bottom: 4px;
+}
+
+.tutorial__bar .tool {
+  width: 74px;
+  min-height: 50px;
+}
+
+.tutorial__next {
+  flex: 1;
+  max-width: 220px;
+  min-height: 50px;
+}
+
+.tutorial__next:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+@media (max-width: 400px) {
+  .tutorial__card {
+    padding: 10px 12px;
+  }
+  .tutorial__card h2 {
+    font-size: 0.94rem;
+  }
+  .tutorial__card p {
+    font-size: 0.8rem;
+  }
+  .tutorial__bar .tool {
+    width: 64px;
+  }
+}
+
+/* ── Mirror Symmetry ─────────────────────────────────── */
+.menu-card--mirror .menu-card__glyph--mirror {
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.mirror-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mirror-cell__axis {
+  font-size: 0.72rem;
+  color: var(--gold);
+  opacity: 0.85;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mirror-intro__mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 12px;
+  border-radius: 16px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+}
+
+.mirror-intro__list {
+  margin: 12px 0 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.mirror-intro__list li::marker {
+  color: var(--gold);
+}
+
+@media (max-width: 420px) {
+  .mirror-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 

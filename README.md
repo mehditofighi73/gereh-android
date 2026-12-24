@@ -6,15 +6,17 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 
 ## Game
 
-- Shamsa Studio: draw live Persian geometric rosettes with mirrored symmetry, palettes, brushes, and traditional synthesized sound.
-- Collectible gallery of twelve Persian architectural tile medallions, unlocked by completing chapters.
-
 - 180 campaign levels across twelve chapters.
+- Mirror Symmetry mode (9 introductory puzzles across Full, Complete-the-Half, and Combined variants with vertical and horizontal grid-space axes).
+- Interactive 3-step onboarding tutorial (connect, fill every tile, retrace/undo) with skip and replay from Help/Settings.
+- Color accessibility mode with 12 distinct, prefix-stable strand patterns and start/end dot cues across all themes.
+- Live Shamsa Studio kaleidoscope weaver, Heritage Tilework Gallery, and victory medallion export.
 - Daily seeded puzzle, streak tracking, and a free-play workbench.
-- Undo, redo, hints, move/time tracking, and three-star records.
-- Persian (RTL) and English (LTR), dark and parchment themes.
+- Undo, redo, hints, move/time tracking, Zen mode, and three-star records.
+- Persian (RTL) and English (LTR), dark, parchment, and unlockable themes.
 - XP progression, achievements, and equipable rewards.
-- Local-only progress with schema-1 JSON backup and restore.
+- Three synthesized Persian voices (Oud, Santur, Chime).
+- Local-only progress with schema-1 JSON backup, restore, and legacy migration.
 - Optional sound and haptic feedback; no account or server required.
 
 ## Run locally

@@ -41,6 +41,7 @@ import { createStore } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
+import { formatDownloadProgress } from './core/download-progress.js';
 import { triggerHaptic, isNative, shareTextFile, shareImageFile, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { actionTrigger } from './ui/action-target.js';
@@ -2466,7 +2467,7 @@ export function createApp() {
           }
           return;
         }
-        status.textContent = t('about.updateProgress', { progress: progress.progress ?? 0 });
+        status.textContent = formatDownloadProgress(progress, t, (value) => i18n.num(Number(value)));
       }
       throw new Error(t('about.updateTimeout'));
     } catch (error) {

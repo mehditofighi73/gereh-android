@@ -121,7 +121,7 @@ public class GerehUpdaterPlugin extends Plugin {
             result.put("status", state);
             result.put("downloadedBytes", downloaded);
             result.put("totalBytes", total);
-            result.put("progress", total > 0 ? Math.min(100, (int) (downloaded * 100 / total)) : 0);
+            if (total > 0) {\n                result.put("progress", Math.min(100, (int) (downloaded * 100 / total)));\n            }
             if (status == DownloadManager.STATUS_FAILED) {
                 result.put("reason", cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
             }

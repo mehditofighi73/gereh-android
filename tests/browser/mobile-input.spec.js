@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { VERSION } from '../../src/version.js';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -90,7 +91,7 @@ test('action buttons show localized labels and the about dialog follows the sele
 
   await page.locator('#btn-about').click();
   await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
-  await expect(page.locator('#modal-body')).toContainText('نسخهٔ 2.0.0');
+  await expect(page.locator('#modal-body')).toContainText(`نسخهٔ ${VERSION}`);
   await expect(page.locator('#modal-body')).toContainText('مهدی توفیقی نعیم');
   await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73"]')).toBeVisible();
   await expect(page.locator('#modal-body a[href="https://github.com/mehditofighi73/gereh-android"]')).toBeVisible();
@@ -294,15 +295,17 @@ test('Persian main menu and XP labels are fully localized', async ({ page }) => 
 
 test('about updater checks GitHub and navigates to the exact latest stable APK asset', async ({ page }) => {
   const apiUrl = 'https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest';
-  const apkUrl = 'https://github.com/mehditofighi73/gereh-android/releases/download/v2.0.1/gereh-v2.0.1-android.apk';
+  const releaseTag = `v${VERSION}`;
+  const apkName = `gereh-${releaseTag}-android.apk`;
+  const apkUrl = `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/${apkName}`;
   await page.route(apiUrl, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tag_name: 'v2.0.1',
+      tag_name: releaseTag,
       draft: false,
       prerelease: false,
-      assets: [{ name: 'gereh-v2.0.1-android.apk', browser_download_url: apkUrl }],
+      assets: [{ name: apkName, browser_download_url: apkUrl }],
     }),
   }));
   await page.route(apkUrl, (route) => route.abort());

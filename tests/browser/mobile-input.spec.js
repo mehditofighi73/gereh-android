@@ -77,6 +77,11 @@ async function touchSequence(page, cells) {
   await cdp.detach();
 }
 
+test('Persian main menu localizes experience points without the English XP abbreviation', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#menu-xp')).toHaveText('۰ امتیاز تجربه');
+});
+
 test('action buttons show localized labels and the about dialog follows the selected language', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');

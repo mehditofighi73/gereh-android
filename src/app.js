@@ -148,7 +148,7 @@ export function createApp() {
     const stats = el('menu-stats');
     const achievements = store.achievementSummary();
     const xp = el('menu-xp');
-    if (xp) xp.textContent = `${i18n.num(achievements.xp)} XP`;
+    if (xp) xp.textContent = t('menu.xp', { xp: i18n.num(achievements.xp) });
     const profile = store.playerProfile();
     const cosmetics = store.getCosmetics();
     const levelLabel = el('menu-level');

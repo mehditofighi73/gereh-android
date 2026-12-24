@@ -10,8 +10,8 @@ const source = JSON.parse(await readFile(sourcePath, 'utf8'));
 if (!Array.isArray(source.chapters) || !Array.isArray(source.levels)) {
   throw new Error('Level source must contain chapters and levels arrays.');
 }
-if (source.chapters.length !== 10 || source.levels.length !== 144) {
-  throw new Error('Expected exactly ten chapters and one hundred forty-four campaign levels.');
+if (source.chapters.length !== 12 || source.levels.length !== 180) {
+  throw new Error('Expected exactly twelve chapters and one hundred eighty campaign levels.');
 }
 
 const output = [
@@ -28,5 +28,5 @@ if (process.argv.includes('--check')) {
   console.log('Level catalogue is reproducible and up to date.');
 } else {
   await writeFile(outputPath, output);
-  console.log('Generated 144 campaign levels across ten chapters.');
+  console.log('Generated 180 campaign levels across twelve chapters.');
 }

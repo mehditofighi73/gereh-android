@@ -61,7 +61,7 @@ jobs:
 
       - run: npm test
       - name: Verify every late puzzle has exactly one solution
-        run: set -o pipefail; npm run levels:uniqueness -- --chapters=8,9,10 --node-cap=5000000 --strict | tee /tmp/late-uniqueness.txt
+        run: set -o pipefail; npm run levels:uniqueness -- --chapters=8,9,10,11,12 --node-cap=5000000 --strict | tee /tmp/late-uniqueness.txt
       - name: Upload late-campaign quality report
         if: always()
         uses: actions/upload-artifact@v4

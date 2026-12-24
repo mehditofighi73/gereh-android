@@ -6,7 +6,7 @@ Gereh is an offline-first, bilingual puzzle game built with HTML Canvas and pack
 
 ## Game
 
-- 144 campaign levels across ten chapters.
+- 180 campaign levels across twelve chapters.
 - Daily seeded puzzle, streak tracking, and a free-play workbench.
 - Undo, redo, hints, move/time tracking, and three-star records.
 - Persian (RTL) and English (LTR), dark and parchment themes.

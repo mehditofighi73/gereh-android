@@ -75,71 +75,111 @@
       <main class="main" id="main">
         <!-- ── MENU ─────────────────────────────────────────── -->
         <section class="screen is-active" data-screen="menu">
-          <div class="hero">
-            <div class="hero__rosette" aria-hidden="true">
-              <svg viewBox="0 0 120 120" width="132" height="132">
-                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-                  <path d="M60 6 L74 34 L104 26 L86 50 L114 60 L86 70 L104 94 L74 86 L60 114 L46 86 L16 94 L34 70 L6 60 L34 50 L16 26 L46 34 Z" />
-                  <path d="M60 24 L70 44 L92 40 L80 56 L96 66 L76 70 L82 90 L64 78 L52 96 L52 74 L30 80 L42 62 L26 52 L46 50 L42 30 L58 44 Z" opacity=".55" />
-                  <circle cx="60" cy="60" r="16" />
-                </g>
-              </svg>
+          <div class="menu-shell">
+            <div class="hero">
+              <div class="hero__rosette" aria-hidden="true">
+                <svg viewBox="0 0 120 120" width="118" height="118">
+                  <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                    <path d="M60 6 L74 34 L104 26 L86 50 L114 60 L86 70 L104 94 L74 86 L60 114 L46 86 L16 94 L34 70 L6 60 L34 50 L16 26 L46 34 Z" />
+                    <path d="M60 24 L70 44 L92 40 L80 56 L96 66 L76 70 L82 90 L64 78 L52 96 L52 74 L30 80 L42 62 L26 52 L46 50 L42 30 L58 44 Z" opacity=".55" />
+                    <circle cx="60" cy="60" r="16" />
+                    <circle cx="60" cy="60" r="4" fill="currentColor" opacity=".8" />
+                  </g>
+                </svg>
+              </div>
+              <h1 class="hero__title" data-i18n="app.title">گره</h1>
+              <p class="hero__tagline" data-i18n="app.tagline">
+                گره‌ها را ببند تا کاشی‌کاری کامل شود.
+              </p>
             </div>
-            <h1 class="hero__title" data-i18n="app.title">گره</h1>
-            <p class="hero__tagline" data-i18n="app.tagline">
-              گره‌ها را ببند تا کاشی‌کاری کامل شود.
-            </p>
-          </div>
 
-          <div class="menu-grid">
-            <button class="menu-card" type="button" data-action="play">
+            <button class="menu-card menu-card--primary" type="button" data-action="play">
               <span class="menu-card__glyph" aria-hidden="true">◆</span>
               <span class="menu-card__body">
-                <span class="menu-card__title" data-i18n="menu.play">ادامهٔ بازی</span>
-                <span class="menu-card__sub" data-i18n="menu.play.sub">مرحلهٔ بعدی را ادامه بده</span>
+                <span class="menu-card__kicker" data-i18n="menu.play">ادامهٔ بازی</span>
+                <span class="menu-card__title" id="menu-next-title">—</span>
+                <span class="menu-card__sub" id="menu-next-meta" data-i18n="menu.play.sub">مرحلهٔ بعدی را ادامه بده</span>
               </span>
+              <span class="menu-card__cta" aria-hidden="true">←</span>
             </button>
-            <button class="menu-card" type="button" data-action="levels">
-              <span class="menu-card__glyph" aria-hidden="true">▦</span>
-              <span class="menu-card__body">
-                <span class="menu-card__title" data-i18n="menu.levels">انتخاب مرحله</span>
-                <span class="menu-card__sub" data-i18n="menu.levels.sub">۵ فصل و ۶۰ مرحله</span>
-              </span>
-            </button>
-            <button class="menu-card" type="button" data-action="daily">
-              <span class="menu-card__glyph" aria-hidden="true">☀</span>
-              <span class="menu-card__body">
-                <span class="menu-card__title" data-i18n="menu.daily">روزنگار</span>
-                <span class="menu-card__sub" data-i18n="menu.daily.sub">هر روز یک گرهِ تازه</span>
-              </span>
-            </button>
-            <button class="menu-card" type="button" data-action="sandbox">
-              <span class="menu-card__glyph" aria-hidden="true">✎</span>
-              <span class="menu-card__body">
-                <span class="menu-card__title" data-i18n="menu.sandbox">میزِ کار</span>
-                <span class="menu-card__sub" data-i18n="menu.sandbox.sub">آزادانه بکش و بازی کن</span>
-              </span>
-            </button>
-          </div>
 
-          <button class="menu-card menu-card--achievement" type="button" data-action="achievements">
-            <span class="menu-card__glyph" aria-hidden="true">🏅</span>
-            <span class="menu-card__body">
-              <span class="menu-card__title" data-i18n="menu.achievements">دستاوردها</span>
-              <span class="menu-card__sub" data-i18n="menu.achievements.sub">نشان‌ها و امتیاز تجربه</span>
-            </span>
-            <span class="menu-card__xp" id="menu-xp">۰ XP</span>
-          </button>
-          <button class="menu-card menu-card--profile" type="button" data-action="profile">
-            <span class="menu-card__glyph" aria-hidden="true"><span id="menu-avatar">♙</span></span>
-            <span class="menu-card__body">
-              <span class="menu-card__title" data-i18n="profile.title">پروفایل بازیکن</span>
-              <span class="menu-card__sub" data-i18n="profile.sub">سطح، رتبه و پاداش‌ها</span>
-            </span>
-            <span class="menu-card__xp" id="menu-level">سطح ۱</span>
-          </button>
-          <div class="menu-stats" id="menu-stats"></div>
-        <div class="app-version" id="app-version"></div>
+            <button class="menu-card menu-card--shamsa" type="button" data-action="shamsa">
+              <span class="menu-card__glyph menu-card__glyph--shamsa" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="26" height="26">
+                  <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                    <path d="M18 2 L22.5 11 L32 8.5 L26 16.5 L34 21 L25 23 L27 32 L18 26.5 L9 32 L11 23 L2 21 L10 16.5 L4 8.5 L13.5 11 Z"/>
+                    <circle cx="18" cy="18" r="5" fill="currentColor" opacity="0.3"/>
+                    <circle cx="18" cy="18" r="2.2" fill="currentColor"/>
+                  </g>
+                </svg>
+              </span>
+              <span class="menu-card__body">
+                <span class="menu-card__kicker" data-i18n="menu.shamsa.badge">جدید</span>
+                <span class="menu-card__title" data-i18n="menu.shamsa">آتلیهٔ شمسه</span>
+                <span class="menu-card__sub" data-i18n="menu.shamsa.sub">کالیدوسکوپ زنده و نوای هندسه</span>
+              </span>
+              <span class="menu-card__cta" aria-hidden="true">←</span>
+            </button>
+
+            <div class="menu-grid menu-grid--secondary">
+              <button class="menu-card" type="button" data-action="levels">
+                <span class="menu-card__glyph" aria-hidden="true">▦</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.levels">انتخاب مرحله</span>
+                  <span class="menu-card__sub" data-i18n="menu.levels.sub">۱۲ فصل و ۱۸۰ مرحله</span>
+                </span>
+              </button>
+              <button class="menu-card" type="button" data-action="daily">
+                <span class="menu-card__glyph" aria-hidden="true">☀</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.daily">روزنگار</span>
+                  <span class="menu-card__sub" data-i18n="menu.daily.sub">هر روز یک گرهِ تازه</span>
+                </span>
+              </button>
+              <button class="menu-card" type="button" data-action="sandbox">
+                <span class="menu-card__glyph" aria-hidden="true">✎</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.sandbox">میزِ کار</span>
+                  <span class="menu-card__sub" data-i18n="menu.sandbox.sub">آزادانه بکش و بازی کن</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="menu-grid menu-grid--account">
+              <button class="menu-card menu-card--achievement" type="button" data-action="achievements">
+                <span class="menu-card__glyph" aria-hidden="true">✦</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.achievements">دستاوردها</span>
+                  <span class="menu-card__sub" data-i18n="menu.achievements.sub">نشان‌ها و امتیاز تجربه</span>
+                </span>
+                <span class="menu-card__xp" id="menu-xp">۰ XP</span>
+              </button>
+              <button class="menu-card menu-card--gallery" type="button" data-action="gallery">
+                <span class="menu-card__glyph" aria-hidden="true">❖</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="menu.gallery">نگارخانه</span>
+                  <span class="menu-card__sub" data-i18n="menu.gallery.sub">کاشی‌کاری‌های آزادشده</span>
+                </span>
+                <span class="menu-card__xp" id="menu-gallery">۰/۱۲</span>
+              </button>
+              <button class="menu-card menu-card--profile" type="button" data-action="profile">
+                <span class="menu-card__glyph" aria-hidden="true"><span id="menu-avatar">♙</span></span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title" data-i18n="profile.title">پروفایل بازیکن</span>
+                  <span class="menu-card__sub" data-i18n="profile.sub">سطح، رتبه و پاداش‌ها</span>
+                </span>
+                <span class="menu-card__xp" id="menu-level">سطح ۱</span>
+              </button>
+            </div>
+
+            <div class="menu-progress">
+              <div class="progress-rail" aria-hidden="true">
+                <span class="progress-rail__fill" id="menu-progress-fill"></span>
+              </div>
+              <div class="menu-stats" id="menu-stats"></div>
+            </div>
+            <div class="app-version" id="app-version"></div>
+          </div>
         </section>
 
         <!-- ── LEVELS ───────────────────────────────────────── -->
@@ -149,7 +189,15 @@
             <h2 data-i18n="levels.title">انتخاب مرحله</h2>
           </div>
           <div class="chapter-tabs" id="chapter-tabs" role="tablist"></div>
-          <div class="chapter-note" id="chapter-note"></div>
+          <div class="chapter-summary">
+            <p class="chapter-note" id="chapter-note"></p>
+            <div class="chapter-summary__meta">
+              <span id="chapter-stats"></span>
+            </div>
+            <div class="progress-rail" aria-hidden="true">
+              <span class="progress-rail__fill" id="chapter-progress-fill"></span>
+            </div>
+          </div>
           <div class="level-grid" id="level-grid"></div>
         </section>
 
@@ -167,11 +215,16 @@
                 <span class="counter" id="game-moves">۰</span>
               </div>
             </div>
+            <div class="progress-rail game__progress" aria-hidden="true">
+              <span class="progress-rail__fill" id="game-progress-fill"></span>
+            </div>
 
             <div class="board" id="board-wrap">
               <canvas id="board" aria-label="board" role="img"></canvas>
               <div class="board__toast" id="board-toast" hidden></div>
             </div>
+
+            <div class="strand-strip" id="strand-dots" aria-hidden="true"></div>
 
             <div class="game__bar">
               <button class="tool" type="button" data-action="undo" data-i18n-title="action.undo">
@@ -194,6 +247,67 @@
                 <span class="tool__glyph" aria-hidden="true">⟲</span>
                 <span class="tool__label" data-i18n="action.reset">تکرار</span>
               </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── SHAMSA STUDIO ────────────────────────────────── -->
+        <section class="screen" data-screen="shamsa">
+          <div class="shamsa">
+            <div class="shamsa__head">
+              <button class="icon-btn" type="button" data-action="back-to-menu" aria-label="back">→</button>
+              <div class="shamsa__title">
+                <strong data-i18n="shamsa.title">آتلیهٔ شمسه</strong>
+                <small data-i18n="shamsa.sub">با انگشت بکش؛ هندسه و موسیقی با هم می‌بافند</small>
+              </div>
+              <button class="icon-btn shamsa__inspire-btn" type="button" id="shamsa-inspire">
+                <span class="icon-btn__glyph" aria-hidden="true">✺</span>
+                <span class="icon-btn__label" data-i18n="shamsa.inspire">الهام</span>
+              </button>
+            </div>
+
+            <div class="shamsa__stage" id="shamsa-wrap">
+              <canvas id="shamsa-canvas" aria-label="Shamsa kaleidoscope canvas" role="img"></canvas>
+              <div class="board__toast" id="shamsa-toast" hidden></div>
+            </div>
+
+            <div class="shamsa__controls">
+              <div class="shamsa__row shamsa__row--colors">
+                <div class="shamsa__palettes" id="shamsa-palettes"></div>
+                <div class="shamsa__swatches" id="shamsa-swatches"></div>
+              </div>
+
+              <div class="shamsa__row shamsa__row--modes">
+                <div class="segmented shamsa__seg" id="shamsa-folds" aria-label="Symmetry folds"></div>
+                <div class="segmented shamsa__seg" id="shamsa-brushes" aria-label="Brush style">
+                  <button type="button" data-brush="silk" class="is-active" data-i18n="shamsa.brushSilk">ابریشم</button>
+                  <button type="button" data-brush="jewel" data-i18n="shamsa.brushJewel">نگین</button>
+                  <button type="button" data-brush="filigree" data-i18n="shamsa.brushFiligree">تذهیب</button>
+                </div>
+              </div>
+
+              <div class="shamsa__bar">
+                <button class="tool" type="button" id="shamsa-spin">
+                  <span class="tool__glyph" aria-hidden="true">⟳</span>
+                  <span class="tool__label" data-i18n="shamsa.spin">چرخش</span>
+                </button>
+                <button class="tool is-active" type="button" id="shamsa-guide">
+                  <span class="tool__glyph" aria-hidden="true">◎</span>
+                  <span class="tool__label" data-i18n="shamsa.guide">پرگار</span>
+                </button>
+                <button class="tool" type="button" id="shamsa-undo">
+                  <span class="tool__glyph" aria-hidden="true">↶</span>
+                  <span class="tool__label" data-i18n="action.undo">بازگشت</span>
+                </button>
+                <button class="tool" type="button" id="shamsa-clear">
+                  <span class="tool__glyph" aria-hidden="true">⟲</span>
+                  <span class="tool__label" data-i18n="shamsa.clear">پاک</span>
+                </button>
+                <button class="tool tool--accent" type="button" id="shamsa-save">
+                  <span class="tool__glyph" aria-hidden="true">⬇</span>
+                  <span class="tool__label" data-i18n="shamsa.save">ذخیره</span>
+                </button>
+              </div>
             </div>
           </div>
         </section>

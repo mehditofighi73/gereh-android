@@ -36,7 +36,7 @@ jobs:
       - name: Validate the committed puzzle campaign
         run: |
           npm run levels:check
-          node tools/check-uniqueness.mjs --strict --chapters=8,9,10 --node-cap=5000000
+          node tools/check-uniqueness.mjs --strict --chapters=8,9,10,11,12 --node-cap=5000000
       - name: Install icon generation dependencies
         run: python3 -m pip install --user Pillow CairoSVG
       - name: Generate PWA icons

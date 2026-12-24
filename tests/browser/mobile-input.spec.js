@@ -295,7 +295,8 @@ test('Persian main menu and XP labels are fully localized', async ({ page }) => 
 
 test('about updater checks GitHub and navigates to the exact latest stable APK asset', async ({ page }) => {
   const apiUrl = 'https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest';
-  const releaseTag = `v${VERSION}`;
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const releaseTag = `v${major}.${minor}.${patch + 1}`;
   const apkName = `gereh-${releaseTag}-android.apk`;
   const apkUrl = `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/${apkName}`;
   await page.route(apiUrl, (route) => route.fulfill({

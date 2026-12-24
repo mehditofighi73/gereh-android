@@ -42,8 +42,11 @@ import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
 import { formatDownloadProgress } from './core/download-progress.js';
-import { triggerHaptic, isNative, shareTextFile, shareImageFile, GerehUpdater } from './native.js';
+import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
+import { navigateBackFromGame } from './screens/navigation.js';
+import { renderMirrorLevelsScreen } from './screens/mirror.js';
+import { exportImageDataUrl, sharePlainText, svgMarkupToPngDataUrl } from './screens/media-export.js';
 import { actionTrigger } from './ui/action-target.js';
 import { pickKnowledgeQuestion, getKnowledgeCategoryProgress } from './core/knowledge-quiz.js';
 import KNOWLEDGE_DATA from './data/knowledge-questions.json' with { type: 'json' };
@@ -353,59 +356,18 @@ export function createApp() {
 
   /* ── mirror symmetry select ─────────────────────── */
   function renderMirrorLevels(variantId = currentMirrorVariant) {
-    currentMirrorVariant = MIRROR_VARIANTS.some((v) => v.id === variantId) ? variantId : MIRROR_VARIANTS[0].id;
-    const tabs = el('mirror-tabs');
-    if (!tabs) return;
-    tabs.innerHTML = '';
-    MIRROR_VARIANTS.forEach((variant) => {
-      const list = MIRROR_LEVELS.filter((def) => def.symmetry?.variant === variant.id);
-      const doneCount = list.filter((def) => store.isMirrorDone(def.id)).length;
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.role = 'tab';
-      chip.className = 'chip' + (variant.id === currentMirrorVariant ? ' is-active' : '');
-      chip.setAttribute('aria-selected', String(variant.id === currentMirrorVariant));
-      chip.innerHTML = `<span>${escapeHtml(t(variant.titleKey))}</span><span class="chip__count">${i18n.num(doneCount)}/${i18n.num(list.length)}</span>`;
-      chip.addEventListener('click', () => renderMirrorLevels(variant.id));
-      tabs.appendChild(chip);
-    });
-
-    const activeVariant = MIRROR_VARIANTS.find((v) => v.id === currentMirrorVariant) || MIRROR_VARIANTS[0];
-    const noteEl = el('mirror-note');
-    if (noteEl) noteEl.textContent = t(activeVariant.blurbKey);
-
-    const activeList = MIRROR_LEVELS.filter((def) => def.symmetry?.variant === currentMirrorVariant);
-    const activeDone = activeList.filter((def) => store.isMirrorDone(def.id)).length;
-    const activeStars = activeList.reduce((sum, def) => sum + (store.mirrorResult(def.id)?.stars || 0), 0);
-    const statsEl = el('mirror-stats');
-    if (statsEl) {
-      statsEl.innerHTML = `<span>${t('mirror.progress', { done: i18n.num(activeDone), total: i18n.num(activeList.length) })}</span><span class="stat-sep" aria-hidden="true">·</span><span>${i18n.num(activeStars)} / ${i18n.num(activeList.length * 3)} ★</span>`;
-    }
-    const fillEl = el('mirror-progress-fill');
-    if (fillEl) {
-      const ratio = activeList.length ? activeDone / activeList.length : 0;
-      fillEl.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio))})`;
-    }
-
-    const grid = el('mirror-grid');
-    if (!grid) return;
-    grid.innerHTML = '';
-    MIRROR_LEVELS.forEach((def, idx) => {
-      if (def.symmetry?.variant !== currentMirrorVariant) return;
-      const cell = document.createElement('button');
-      cell.type = 'button';
-      const done = store.isMirrorDone(def.id);
-      const axisLabel = def.symmetry.axis === 'vertical' ? t('mirror.axis.vertical') : t('mirror.axis.horizontal');
-      const axisGlyph = def.symmetry.axis === 'vertical' ? '┃' : '━';
-      const pips = Array.from({ length: 5 }, (_, k) => `<i class="${k < def.difficulty ? 'on' : ''}"></i>`).join('');
-      const localNum = activeList.findIndex((item) => item.id === def.id) + 1;
-      cell.className = 'level-cell' + (done ? ' is-done' : '');
-      cell.title = `${t(`level.${def.id}.name`, def.name)} · ${axisLabel}`;
-      cell.innerHTML = `<span class="level-cell__pips">${pips}</span><span class="mirror-cell__axis" aria-hidden="true">${axisGlyph}</span><span class="level-cell__size">${i18n.num(def.w)}×${i18n.num(def.h)}</span><span class="level-cell__num">${i18n.num(localNum)}</span>${
-        done ? `<span class="level-cell__stars">${'★'.repeat(store.mirrorResult(def.id)?.stars || 1)}</span>` : ''
-      }`;
-      cell.addEventListener('click', () => startMirrorLevel(idx));
-      grid.appendChild(cell);
+    currentMirrorVariant = renderMirrorLevelsScreen({
+      variantId,
+      variants: MIRROR_VARIANTS,
+      levels: MIRROR_LEVELS,
+      el,
+      t,
+      num: (n) => i18n.num(n),
+      escapeHtml,
+      isMirrorDone: (id) => store.isMirrorDone(id),
+      mirrorResult: (id) => store.mirrorResult(id),
+      onSelectVariant: (nextId) => renderMirrorLevels(nextId),
+      onStartLevel: (idx) => startMirrorLevel(idx),
     });
   }
 
@@ -945,10 +907,24 @@ export function createApp() {
       });
       const saveArtBtn = modalBody.querySelector('#win-save-art');
       if (saveArtBtn) {
-        saveArtBtn.addEventListener('click', () => {
+        saveArtBtn.addEventListener('click', async () => {
           const slug = (def?.id || 'puzzle').replace(/[^a-z0-9-]/gi, '');
-          downloadSvgAsPng(shamsaPreviewSvg, `gereh-shamsa-${slug}.png`);
-          toastMessage('shamsa.saved');
+          try {
+            const dataUrl = await svgMarkupToPngDataUrl(shamsaPreviewSvg, 1024);
+            const result = await exportImageDataUrl(`gereh-shamsa-${slug}.png`, dataUrl, {
+              native: isNative(),
+              shareFile: shareImageFile,
+              download: triggerDataUrlDownload,
+            });
+            if (result.ok) {
+              audio.close(1);
+              toastMessage('shamsa.saved');
+            } else if (!result.cancelled) {
+              toastMessage('toast.exportFailed');
+            }
+          } catch {
+            toastMessage('toast.exportFailed');
+          }
         });
       }
       modalBody.querySelector('[data-act="open-knotwork"]')?.addEventListener('click', () => {
@@ -963,19 +939,18 @@ export function createApp() {
       const shareBtn = modalBody.querySelector('[data-act="share"]');
       if (shareBtn) {
         shareBtn.addEventListener('click', async () => {
-          try {
-            if (navigator.share) {
-              await navigator.share({ title: t('app.title'), text: shareText });
-              return;
-            }
-          } catch {
-            // user dismissed share sheet
-          }
-          try {
-            await navigator.clipboard.writeText(shareText);
+          const result = await sharePlainText({ title: t('app.title'), text: shareText }, {
+            native: isNative(),
+            shareNative: shareNativeText,
+            webShare: typeof navigator.share === 'function' ? (payload) => navigator.share(payload) : null,
+            clipboard: typeof navigator.clipboard?.writeText === 'function'
+              ? (value) => navigator.clipboard.writeText(value)
+              : null,
+          });
+          if (result.ok && result.method === 'clipboard') {
             toastMessage('win.shared');
-          } catch {
-            toastMessage('win.shared');
+          } else if (!result.ok && !result.cancelled) {
+            toastMessage('toast.shareFailed');
           }
         });
       }
@@ -983,15 +958,7 @@ export function createApp() {
       if (levelsAction) {
         levelsAction.addEventListener('click', () => {
           closeModal();
-          if (mode === 'mirror') {
-            renderMirrorLevels(currentMirrorVariant);
-            showScreen('mirror');
-          } else if (mode === 'daily') {
-            showScreen('daily-hub');
-          } else {
-            renderLevels();
-            showScreen('levels');
-          }
+          exitGameScreen();
         });
       }
       const profileAction = modalBody.querySelector('[data-act="profile"]');
@@ -1650,21 +1617,34 @@ export function createApp() {
         knotworkTab = 'gallery';
         renderKnotworkPanel();
       });
-      el('knotwork-export')?.addEventListener('click', () => {
+      el('knotwork-export')?.addEventListener('click', async () => {
         const dataUrl = knotworkView?.exportPng(1440);
         if (!dataUrl) return;
-        triggerDataUrlDownload(dataUrl, `gereh-knotwork-${Date.now()}.png`);
-        audio.close(1);
-        showSmallToast(el('knotwork-toast'), 'knotwork.exported');
+        const result = await exportImageDataUrl(`gereh-knotwork-${Date.now()}.png`, dataUrl, {
+          native: isNative(),
+          shareFile: shareImageFile,
+          download: triggerDataUrlDownload,
+        });
+        if (result.ok) {
+          audio.close(1);
+          showSmallToast(el('knotwork-toast'), 'knotwork.exported');
+        } else if (!result.cancelled) {
+          showSmallToast(el('knotwork-toast'), 'toast.exportFailed');
+        }
       });
       el('knotwork-share')?.addEventListener('click', async () => {
         const dataUrl = knotworkView?.exportPng(1440);
         if (!dataUrl) return;
-        try {
-          await shareImageFile(`gereh-knotwork-${Date.now()}.png`, dataUrl);
-        } catch {
-          triggerDataUrlDownload(dataUrl, `gereh-knotwork-${Date.now()}.png`);
+        const result = await exportImageDataUrl(`gereh-knotwork-${Date.now()}.png`, dataUrl, {
+          native: isNative(),
+          shareFile: shareImageFile,
+          download: triggerDataUrlDownload,
+        });
+        if (result.ok) {
+          audio.close(1);
           showSmallToast(el('knotwork-toast'), 'knotwork.exported');
+        } else if (!result.cancelled) {
+          showSmallToast(el('knotwork-toast'), 'toast.shareFailed');
         }
       });
       el('knotwork-tabs')?.querySelectorAll('[data-kw-tab]').forEach((btn) => {
@@ -1782,7 +1762,7 @@ export function createApp() {
         showSmallToast(el('workshop-toast'), 'workshop.saved');
         renderWorkshop();
       });
-      el('workshop-export')?.addEventListener('click', () => {
+      el('workshop-export')?.addEventListener('click', async () => {
         if (!workshopCanvasEl) return;
         const out = document.createElement('canvas');
         out.width = 1280;
@@ -1796,9 +1776,17 @@ export function createApp() {
           showGuides: workshopGuides,
           palette: getKnotworkPalette(store.knotworkState().activePalette),
         });
-        triggerDataUrlDownload(out.toDataURL('image/png'), `gereh-workshop-${Date.now()}.png`);
-        audio.close(1);
-        showSmallToast(el('knotwork-toast') || el('workshop-toast'), 'knotwork.exported');
+        const result = await exportImageDataUrl(`gereh-workshop-${Date.now()}.png`, out.toDataURL('image/png'), {
+          native: isNative(),
+          shareFile: shareImageFile,
+          download: triggerDataUrlDownload,
+        });
+        if (result.ok) {
+          audio.close(1);
+          showSmallToast(el('workshop-toast'), 'knotwork.exported');
+        } else if (!result.cancelled) {
+          showSmallToast(el('workshop-toast'), 'toast.exportFailed');
+        }
       });
     }
     renderWorkshop();
@@ -2058,20 +2046,6 @@ export function createApp() {
     a.remove();
   }
 
-  function downloadSvgAsPng(svgMarkup, filename) {
-    const img = new Image();
-    const encoded = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = 1024;
-      c.height = 1024;
-      const g = c.getContext('2d');
-      g.drawImage(img, 0, 0, 1024, 1024);
-      triggerDataUrlDownload(c.toDataURL('image/png'), filename);
-    };
-    img.src = encoded;
-  }
-
   function renderShamsaSwatches() {
     const palWrap = el('shamsa-palettes');
     const colWrap = el('shamsa-swatches');
@@ -2166,14 +2140,22 @@ export function createApp() {
         shamsaStudio.clear();
         audio.undo();
       });
-      el('shamsa-save')?.addEventListener('click', () => {
+      el('shamsa-save')?.addEventListener('click', async () => {
         if (!shamsaStudio.hasStrokes) {
           showShamsaToast('shamsa.empty');
           return;
         }
-        triggerDataUrlDownload(shamsaStudio.exportPng(), `gereh-shamsa-${Date.now()}.png`);
-        showShamsaToast('shamsa.saved');
-        audio.close(1);
+        const result = await exportImageDataUrl(`gereh-shamsa-${Date.now()}.png`, shamsaStudio.exportPng(), {
+          native: isNative(),
+          shareFile: shareImageFile,
+          download: triggerDataUrlDownload,
+        });
+        if (result.ok) {
+          showShamsaToast('shamsa.saved');
+          audio.close(1);
+        } else if (!result.cancelled) {
+          showShamsaToast('toast.exportFailed');
+        }
       });
       // Gift the player a breathtaking blooming rosette on very first visit!
       setTimeout(() => {
@@ -2398,8 +2380,8 @@ export function createApp() {
   function startTutorial(index = 0) {
     if (!tutorialCanvas || !tutorialRenderer) return;
     initTutorialBindings();
-    loadTutorialStep(index);
     showScreen('tutorial');
+    loadTutorialStep(index);
   }
 
   /* ── settings & help ─────────────────────────────── */
@@ -2814,22 +2796,7 @@ export function createApp() {
       renderMenu();
       showScreen('menu');
     } else if (action === 'back-to-levels') {
-      if (mode === 'bonus') {
-        renderMenu();
-        showScreen('menu');
-        openProfile();
-      } else if (mode === 'mirror') {
-        renderMirrorLevels(currentMirrorVariant);
-        showScreen('mirror');
-      } else if (mode === 'daily') {
-        showScreen('daily-hub');
-      } else if (mode === 'live') {
-        renderMenu();
-        showScreen('menu');
-      } else {
-        renderLevels();
-        showScreen('levels');
-      }
+      exitGameScreen();
     } else if (action === 'undo') {
       doUndo();
     } else if (action === 'redo') {
@@ -2843,23 +2810,38 @@ export function createApp() {
     }
   });
 
+  function exitGameScreen() {
+    return navigateBackFromGame(mode, {
+      openProfile: () => {
+        renderMenu();
+        showScreen('menu');
+        openProfile();
+      },
+      openMirror: () => {
+        renderMirrorLevels(currentMirrorVariant);
+        showScreen('mirror');
+      },
+      openDailyHub: () => {
+        showScreen('daily-hub');
+      },
+      openMenu: () => {
+        renderMenu();
+        showScreen('menu');
+      },
+      openLevels: () => {
+        renderLevels();
+        showScreen('levels');
+      },
+    });
+  }
+
   function handleBack() {
     if (!modal.hidden) {
       closeModal();
       return true;
     }
     if (document.querySelector('[data-screen="game"]').classList.contains('is-active')) {
-      if (mode === 'bonus') {
-        renderMenu();
-        showScreen('menu');
-        openProfile();
-      } else if (mode === 'mirror') {
-        renderMirrorLevels(currentMirrorVariant);
-        showScreen('mirror');
-      } else {
-        renderLevels();
-        showScreen('levels');
-      }
+      exitGameScreen();
       return true;
     }
     if (document.querySelector('[data-screen="levels"]').classList.contains('is-active')) {

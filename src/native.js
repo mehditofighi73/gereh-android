@@ -43,6 +43,11 @@ export async function shareImageFile(name, dataUrl) {
   await Share.share({ title: name, dialogTitle: name, url: uri });
 }
 
+/** Share plain text through the native Android share sheet. */
+export async function shareText(title, text) {
+  await Share.share({ title, text, dialogTitle: title });
+}
+
 export async function initializeNative(app) {
   if (!isNative()) return;
   try {

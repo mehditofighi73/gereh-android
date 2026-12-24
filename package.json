@@ -1,6 +1,6 @@
 {
   "name": "gereh-android",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": false,
   "type": "module",
   "description": "Gereh — Persian geometric puzzle inspired by traditional tilework",

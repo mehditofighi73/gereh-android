@@ -77,7 +77,9 @@ export function createAudio(store) {
   }
 
   function note(index, when, dur, gain) {
-    const semis = SCALE[index % SCALE.length] + 12 * Math.floor(index / SCALE.length);
+    const octave = Math.floor(index / SCALE.length);
+    const scaleIndex = ((index % SCALE.length) + SCALE.length) % SCALE.length;
+    const semis = SCALE[scaleIndex] + 12 * octave;
     pluck(ROOT * Math.pow(2, semis / 12), when, dur, gain);
   }
 

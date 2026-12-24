@@ -5,6 +5,13 @@ import { partnerColorOf } from '../core/symmetry.js';
 
 const TAU = Math.PI * 2;
 
+export function computeBoardSize(rect) {
+  const w = Number(rect?.width) || 0;
+  const h = Number(rect?.height) || 0;
+  if (w <= 0 || h <= 0) return 200;
+  return Math.max(1, Math.min(w, h));
+}
+
 function canonicalColorFor(state, c) {
   const sym = state?.symmetry;
   if (!sym) return c;
@@ -71,7 +78,7 @@ export function createRenderer(canvas) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const wrap = canvas.parentElement;
     const rect = wrap.getBoundingClientRect();
-    const avail = Math.max(200, Math.min(rect.width, rect.height));
+    const avail = computeBoardSize(rect);
     canvas.width = Math.round(avail * dpr);
     canvas.height = Math.round(avail * dpr);
     canvas.style.width = avail + 'px';

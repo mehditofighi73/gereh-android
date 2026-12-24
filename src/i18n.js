@@ -240,6 +240,8 @@ const STRINGS = {
     'toast.hintConflict': 'خطِ نشان‌داده‌شده جلوی حل شدن را می‌گیرد؛ آن را دوباره بکش.',
     'toast.backupImported': 'پیشرفت بازی بازیابی شد.',
     'toast.backupInvalid': 'فایل پشتیبان معتبر نیست.',
+    'toast.exportFailed': 'خروجی تصویر ناموفق بود.',
+    'toast.shareFailed': 'اشتراک‌گذاری ناموفق بود.',
 
     'menu.mirror': 'تقارن آینه‌ای',
     'menu.mirror.sub': '۹ معمای الهام‌گرفته از هندسهٔ گره‌چینی',
@@ -601,6 +603,8 @@ const STRINGS = {
     'toast.hintConflict': 'The outlined line blocks the solution — redraw it.',
     'toast.backupImported': 'Your progress has been restored.',
     'toast.backupInvalid': 'This backup file is not valid.',
+    'toast.exportFailed': 'Could not export the image.',
+    'toast.shareFailed': 'Could not share right now.',
 
     'menu.mirror': 'Mirror Symmetry',
     'menu.mirror.sub': '9 puzzles inspired by Girih reflection geometry',

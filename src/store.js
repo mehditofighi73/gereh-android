@@ -8,6 +8,7 @@ import { localDateKey } from './core/daily-calendar.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
+const RECOVERY_KEY = 'gereh.v1.recovery';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, soundStyle: 'oud', zen: false, haptics: true, symbols: true, colorblind: false, reducedMotion: false, tutorialDone: false, symmetryIntroSeen: false, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
   progress: {
@@ -249,14 +250,37 @@ function normalizeStatsState(raw, strict = false) {
   return { fastSolves, hardSolves, dailyDates };
 }
 
-export function createStore(storage = globalThis.localStorage) {
+export function createStore(storage) {
+  if (storage === undefined) {
+    try { storage = globalThis.localStorage; } catch { storage = null; }
+  }
   let data = clone(DEFAULTS);
   let migrated = false;
+  let lastSaveSucceeded = Boolean(storage);
+  let recoveryNeeded = false;
+  let corruptCurrentRaw = null;
   const explicitSettings = new Set();
+  let parsed = null;
+  let loadedKey = null;
+  for (const key of [KEY, LEGACY_KEY]) {
+    let raw;
+    try { raw = storage?.getItem(key); } catch { lastSaveSucceeded = false; break; }
+    if (!raw) continue;
+    try {
+      const candidate = JSON.parse(raw);
+      if (!isRecord(candidate)) throw new Error('Stored game data is not an object.');
+      parsed = candidate;
+      loadedKey = key;
+      break;
+    } catch {
+      if (key === KEY) {
+        recoveryNeeded = true;
+        corruptCurrentRaw = raw;
+      }
+    }
+  }
   try {
-    const raw = storage?.getItem(KEY) || storage?.getItem(LEGACY_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
+    if (parsed) {
       const rawProgress = isRecord(parsed?.progress) ? parsed.progress : {};
       const safeLevels = isRecord(rawProgress.levels) ? rawProgress.levels : {};
       const safeMirror = isRecord(rawProgress.mirror) ? rawProgress.mirror : {};
@@ -294,7 +318,7 @@ export function createStore(storage = globalThis.localStorage) {
         },
         progress,
       };
-      migrated = !storage?.getItem(KEY) || settings.tutorialDone === undefined;
+      migrated = loadedKey === LEGACY_KEY || settings.tutorialDone === undefined;
     }
   } catch {
     data = clone(DEFAULTS);
@@ -302,13 +326,28 @@ export function createStore(storage = globalThis.localStorage) {
 
   function save() {
     try {
-      storage?.setItem(KEY, JSON.stringify(data));
+      if (!storage) throw new Error('Persistent storage is unavailable.');
+      if (corruptCurrentRaw !== null && !storage.getItem(RECOVERY_KEY)) {
+        storage.setItem(RECOVERY_KEY, corruptCurrentRaw);
+      }
+      storage.setItem(KEY, JSON.stringify(data));
+      lastSaveSucceeded = true;
+      return true;
     } catch {
-      // Storage can be unavailable in private browsing; gameplay remains available.
+      lastSaveSucceeded = false;
+      try {
+        if (typeof globalThis.dispatchEvent === 'function' && typeof Event === 'function') {
+          globalThis.dispatchEvent(new Event('gereh:storage-error'));
+        }
+      } catch {
+        // Reporting a storage failure must never interrupt gameplay.
+      }
+      return false;
     }
   }
 
-  if (migrated) save();
+  // Preserve corrupt bytes unless a valid legacy save can be migrated over them.
+  if (migrated && !(recoveryNeeded && loadedKey !== LEGACY_KEY)) save();
 
   function setCosmetic(slot, id) {
     if (!Object.prototype.hasOwnProperty.call(COSMETIC_TYPES, slot)) return false;
@@ -330,6 +369,7 @@ export function createStore(storage = globalThis.localStorage) {
   }
 
   return {
+    storageStatus() { return { available: Boolean(storage), lastSaveSucceeded }; },
     getSetting(key, fallback) { return data.settings[key] ?? fallback; },
     hasExplicitSetting(key) { return explicitSettings.has(key); },
     setSetting(key, value) {

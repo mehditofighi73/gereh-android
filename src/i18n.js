@@ -240,6 +240,7 @@ const STRINGS = {
     'toast.backupImported': 'پیشرفت بازی بازیابی شد.',
     'toast.backupInvalid': 'فایل پشتیبان معتبر نیست.',
     'toast.backupTooLarge': 'حجم فایل پشتیبان بیش از حد مجاز است.',
+    'toast.storageFailed': 'ذخیرهٔ پیشرفت ناموفق بود؛ فضای دستگاه را بررسی و از پیشرفتت پشتیبان بگیر.',
     'toast.exportFailed': 'خروجی تصویر ناموفق بود.',
     'toast.shareFailed': 'اشتراک‌گذاری ناموفق بود.',
 
@@ -607,6 +608,7 @@ const STRINGS = {
     'toast.backupImported': 'Your progress has been restored.',
     'toast.backupInvalid': 'This backup file is not valid.',
     'toast.backupTooLarge': 'The backup file is too large.',
+    'toast.storageFailed': 'Progress could not be saved. Check device storage and export a backup.',
     'toast.exportFailed': 'Could not export the image.',
     'toast.shareFailed': 'Could not share right now.',
 

@@ -81,3 +81,12 @@ test('UX & a11y guards: modal focus restore, stale hint clear on undo/redo, focu
   assert.ok(app.includes('computeBoardProgress(state)'));
   assert.ok(app.includes('formatElapsedTime(ms)'));
 });
+
+
+test('Shamsa studio exposes the reduced-motion API used by app navigation and settings', () => {
+  const studio = fs.readFileSync('src/render/shamsa-canvas.js', 'utf8');
+  assert.match(studio, /let explicitReducedMotion = null/);
+  assert.match(studio, /if \(typeof explicitReducedMotion === 'boolean'\) return explicitReducedMotion/);
+  assert.match(studio, /setReducedMotion\(value\)\s*\{/);
+  assert.match(studio, /explicitReducedMotion = typeof value === 'boolean' \? value : null/);
+});

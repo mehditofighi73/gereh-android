@@ -10,6 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Require tag and app version to match
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+(-((alpha|beta|rc)\\.[1-9][0-9]*))?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG"
+            exit 1
+          fi
+          TAG_VERSION="${RELEASE_TAG#v}"
+          APP_VERSION="$(node --input-type=module -e "import { VERSION } from './src/version.js'; process.stdout.write(VERSION)")"
+          if [ "$TAG_VERSION" != "$APP_VERSION" ]; then
+            echo "Release tag $RELEASE_TAG does not match src/version.js ($APP_VERSION)."
+            exit 1
+          fi
       - name: Validate release signing secrets
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -91,8 +106,15 @@ jobs:
           GEREH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GEREH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cd android && ./gradlew -I ../scripts/release-signing.init.gradle assembleRelease
-      - name: Verify APK signature
-        run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+      - name: Verify APK signature, signing identity and package metadata
+        env:
+          EXPECTED_CERT_SHA256: 8c3efc1f4af4c36ad982e12495b9b91de1cf052a83ab0dae3c7f03847bd4b304
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/gereh-signature.txt
+          grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" /tmp/gereh-signature.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -n 1 | tee /tmp/gereh-badging.txt
+          grep -F "package: name='app.gereh.puzzle' versionCode='$GEREH_VERSION_CODE' versionName='$GEREH_VERSION_NAME'" /tmp/gereh-badging.txt
       - name: Prepare release files
         id: prepare
         shell: bash

@@ -1,3 +1,4 @@
+import { App } from '@capacitor/app';
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { MIRROR_LEVELS, MIRROR_VARIANTS } from './data/mirror-levels.js';
 import { partnerColorOf } from './core/symmetry.js';
@@ -40,7 +41,7 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
+import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, fetchExpectedSha256 } from './core/release-update.js';
 import { formatDownloadProgress } from './core/download-progress.js';
 import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
@@ -69,6 +70,9 @@ import {
 import { LIVE_DIFFICULTIES, LIVE_PATTERNS, generateValidatedLivePuzzle } from './core/live-puzzles.js';
 import { localDateKey, buildMonthCalendar, recentArchiveKeys } from './core/daily-calendar.js';
 import { buildProgressionMap } from './core/missions.js';
+
+let pendingUpdaterPermissionResume = null;
+let updaterPermissionListenerRegistered = false;
 
 const el = (id) => document.getElementById(id);
 
@@ -2464,6 +2468,8 @@ export function createApp() {
       const release = await fetchLatestAndroidRelease();
       const asset = findLatestAndroidAsset(release);
       if (compareVersions(VERSION, asset.version) >= 0) {
+        if (isNative()) await GerehUpdater.clearPendingDownload({ removeFile: false });
+        pendingUpdaterPermissionResume = null;
         status.textContent = t('about.updateCurrent');
         return;
       }
@@ -2475,32 +2481,54 @@ export function createApp() {
 
       const permission = await GerehUpdater.canInstallPackages();
       if (!permission.allowed) {
+        pendingUpdaterPermissionResume = { button, status };
         await GerehUpdater.openInstallSettings();
         status.textContent = t('about.updatePermission');
         return;
       }
+      pendingUpdaterPermissionResume = null;
 
-      const { downloadId } = await GerehUpdater.downloadApk({
-        url: asset.url,
-        fileName: asset.name,
-      });
+      let downloadId = null;
+      const pending = await GerehUpdater.getPendingDownload();
+      if (pending.downloadId && pending.fileName === asset.name) {
+        downloadId = pending.downloadId;
+        try {
+          await GerehUpdater.getDownloadStatus({ downloadId });
+        } catch {
+          await GerehUpdater.clearPendingDownload({ removeFile: true });
+          downloadId = null;
+        }
+      } else if (pending.downloadId) {
+        await GerehUpdater.clearPendingDownload({ removeFile: true });
+      }
+      if (!downloadId) {
+        const started = await GerehUpdater.downloadApk({ url: asset.url, fileName: asset.name });
+        downloadId = started.downloadId;
+      }
+
       for (let attempt = 0; attempt < 600; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         const progress = await GerehUpdater.getDownloadStatus({ downloadId });
         status.textContent = formatDownloadProgress(progress, t, (value) => i18n.num(Number(value)));
         if (progress.status === 'failed') {
+          await GerehUpdater.clearPendingDownload({ removeFile: true });
           throw new Error(t('about.updateDownloadFailed', { reason: progress.reason ?? '' }));
         }
         if (progress.status === 'successful') {
+          status.textContent = t('about.updateVerifying');
+          const expectedSha256 = await fetchExpectedSha256(asset);
+          const verification = await GerehUpdater.verifyDownloadedSha256({ downloadId, expectedSha256 });
+          if (!verification.valid) throw new Error(t('about.updateIntegrityFailed'));
           status.textContent = t('about.updateInstalling');
           const install = await GerehUpdater.installDownloaded({ downloadId });
           if (install.permissionRequired) {
+            pendingUpdaterPermissionResume = { button, status };
             await GerehUpdater.openInstallSettings();
             status.textContent = t('about.updatePermission');
           }
           return;
         }
-        status.textContent = t('about.updateProgress', { progress: progress.progress ?? 0 });
+        status.textContent = formatDownloadProgress(progress, t, (value) => i18n.num(Number(value)));
       }
       throw new Error(t('about.updateTimeout'));
     } catch (error) {
@@ -2509,7 +2537,6 @@ export function createApp() {
       button.disabled = false;
     }
   }
-
   function openAbout() {
     openModal(`
       <div class="modal__about-mark" aria-hidden="true">✺</div>
@@ -2533,6 +2560,17 @@ export function createApp() {
     const updateButton = el('about-update');
     const updateStatus = el('about-update-status');
     updateButton.addEventListener('click', () => updateApplication(updateButton, updateStatus));
+    if (isNative() && !updaterPermissionListenerRegistered) {
+      updaterPermissionListenerRegistered = true;
+      App.addListener('appStateChange', async ({ isActive }) => {
+        if (!isActive || !pendingUpdaterPermissionResume) return;
+        const permission = await GerehUpdater.canInstallPackages();
+        if (!permission.allowed) return;
+        const pending = pendingUpdaterPermissionResume;
+        pendingUpdaterPermissionResume = null;
+        await updateApplication(pending.button, pending.status);
+      });
+    }
   }
 
   function openSettings() {

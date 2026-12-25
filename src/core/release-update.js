@@ -40,6 +40,7 @@ export function findLatestAndroidAsset(release) {
     return value;
   };
   return {
+    tag,
     version: tag.replace(/^v/, ''),
     name: asset.name,
     url: validateUrl(asset.browser_download_url, assetName),
@@ -48,24 +49,6 @@ export function findLatestAndroidAsset(release) {
   };
 }
 
-export async function fetchExpectedSha256(asset, fetchImpl = fetch) {
-  if (!asset || typeof asset.checksumUrl !== 'string' || typeof asset.checksumName !== 'string') {
-    throw new Error('A trusted release checksum is required.');
-  }
-  const url = new URL(asset.checksumUrl);
-  if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
-      url.pathname !== '/mehditofighi73/gereh-android/releases/download/v' + asset.version + '/' + asset.checksumName) {
-    throw new Error('The release checksum URL did not pass repository validation.');
-  }
-  const response = await fetchImpl(asset.checksumUrl, { cache: 'no-store' });
-  if (!response.ok) throw new Error('GitHub checksum download failed (' + response.status + ').');
-  const text = await response.text();
-  const match = /^([a-f0-9]{64})\\s+\\*?(.+)$/im.exec(text.trim());
-  if (!match || match[2].trim() !== asset.name) {
-    throw new Error('The published APK checksum file is invalid.');
-  }
-  return match[1].toLowerCase();
-}
 
 export async function fetchLatestAndroidRelease(fetchImpl = fetch) {
   const response = await fetchImpl(GITHUB_RELEASES_API, {

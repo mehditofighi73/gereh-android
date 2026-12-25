@@ -348,3 +348,33 @@ test('legacy saved progress with completed levels migrates tutorialDone to true 
   assert.equal(fresh.getSetting('tutorialDone'), false);
 });
 
+
+
+test('a corrupt current save falls back to a valid legacy save without losing progress', () => {
+  const storage = memoryStorage();
+  storage.setItem('gereh.v1', '{broken-json');
+  storage.setItem('girih.v1', JSON.stringify({
+    settings: { lang: 'en', theme: 'light' },
+    progress: { levels: { legacy: { done: true, bestTime: 25, bestMoves: 9, stars: 3 } }, daily: {} },
+  }));
+  const restored = createStore(storage);
+  assert.equal(restored.isLevelDone('legacy'), true);
+  assert.equal(restored.getSetting('lang'), 'en');
+  assert.equal(createStore(storage).isLevelDone('legacy'), true);
+});
+
+test('a corrupt current save is not overwritten with empty defaults when no valid legacy save exists', () => {
+  const storage = memoryStorage();
+  const damaged = '{broken-json';
+  storage.setItem('gereh.v1', damaged);
+  const store = createStore(storage);
+  assert.equal(store.isLevelDone('unknown'), false);
+  assert.equal(storage.getItem('gereh.v1'), damaged);
+});
+
+test('storage write failures are observable and do not throw into gameplay', () => {
+  const storage = { getItem: () => null, setItem: () => { throw new Error('quota exceeded'); } };
+  const store = createStore(storage);
+  assert.doesNotThrow(() => store.recordLevel('safe', { time: 10, moves: 5, stars: 1 }));
+  assert.deepEqual(store.storageStatus(), { available: true, lastSaveSucceeded: false });
+});

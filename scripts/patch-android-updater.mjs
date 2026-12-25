@@ -189,11 +189,11 @@ public class GerehUpdaterPlugin extends Plugin {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), "UTF-8"))) {
                 checksumLine = reader.readLine();
             }
-            if (checksumLine == null || !checksumLine.matches("(?i)^[a-f0-9]{64}\\s+\\*?.+$")) {
+            if (checksumLine == null || !checksumLine.matches("(?i)^[a-f0-9]{64}\\\\s+\\\\*?.+$")) {
                 call.reject("The published APK checksum file is invalid.");
                 return;
             }
-            String[] parts = checksumLine.trim().split("\\s+", 2);
+            String[] parts = checksumLine.trim().split("\\\\s+", 2);
             if (parts.length != 2 || !parts[1].trim().equals(apkFileName)) {
                 call.reject("The published checksum does not name this APK.");
                 return;

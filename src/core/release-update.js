@@ -25,16 +25,46 @@ export function findLatestAndroidAsset(release) {
   }
   const tag = release.tag_name;
   const assetName = 'gereh-' + tag + '-android.apk';
-  const asset = Array.isArray(release.assets)
-    ? release.assets.find((item) => item.name === assetName && typeof item.browser_download_url === 'string')
-    : null;
+  const checksumName = 'gereh-' + tag + '-android-apk.sha256';
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const asset = assets.find((item) => item.name === assetName && typeof item.browser_download_url === 'string');
+  const checksum = assets.find((item) => item.name === checksumName && typeof item.browser_download_url === 'string');
   if (!asset) throw new Error('The latest release does not contain its signed Android APK.');
-  const url = new URL(asset.browser_download_url);
-  if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
-      url.pathname !== '/mehditofighi73/gereh-android/releases/download/' + tag + '/' + assetName) {
-    throw new Error('The release APK URL did not pass repository validation.');
+  if (!checksum) throw new Error('The latest release does not contain its APK checksum.');
+  const validateUrl = (value, name) => {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
+        url.pathname !== '/mehditofighi73/gereh-android/releases/download/' + tag + '/' + name) {
+      throw new Error('The release asset URL did not pass repository validation.');
+    }
+    return value;
+  };
+  return {
+    version: tag.replace(/^v/, ''),
+    name: asset.name,
+    url: validateUrl(asset.browser_download_url, assetName),
+    checksumName: checksum.name,
+    checksumUrl: validateUrl(checksum.browser_download_url, checksumName),
+  };
+}
+
+export async function fetchExpectedSha256(asset, fetchImpl = fetch) {
+  if (!asset || typeof asset.checksumUrl !== 'string' || typeof asset.checksumName !== 'string') {
+    throw new Error('A trusted release checksum is required.');
   }
-  return { version: tag.replace(/^v/, ''), name: asset.name, url: asset.browser_download_url };
+  const url = new URL(asset.checksumUrl);
+  if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
+      url.pathname !== '/mehditofighi73/gereh-android/releases/download/v' + asset.version + '/' + asset.checksumName) {
+    throw new Error('The release checksum URL did not pass repository validation.');
+  }
+  const response = await fetchImpl(asset.checksumUrl, { cache: 'no-store' });
+  if (!response.ok) throw new Error('GitHub checksum download failed (' + response.status + ').');
+  const text = await response.text();
+  const match = /^([a-f0-9]{64})\\s+\\*?(.+)$/im.exec(text.trim());
+  if (!match || match[2].trim() !== asset.name) {
+    throw new Error('The published APK checksum file is invalid.');
+  }
+  return match[1].toLowerCase();
 }
 
 export async function fetchLatestAndroidRelease(fetchImpl = fetch) {

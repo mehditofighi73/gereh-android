@@ -41,7 +41,7 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, fetchExpectedSha256 } from './core/release-update.js';
+import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
 import { formatDownloadProgress } from './core/download-progress.js';
 import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
@@ -2516,8 +2516,11 @@ export function createApp() {
         }
         if (progress.status === 'successful') {
           status.textContent = t('about.updateVerifying');
-          const expectedSha256 = await fetchExpectedSha256(asset);
-          const verification = await GerehUpdater.verifyDownloadedSha256({ downloadId, expectedSha256 });
+          const verification = await GerehUpdater.verifyDownloadedSha256({
+            downloadId,
+            checksumUrl: asset.checksumUrl,
+            apkFileName: asset.name,
+          });
           if (!verification.valid) throw new Error(t('about.updateIntegrityFailed'));
           status.textContent = t('about.updateInstalling');
           const install = await GerehUpdater.installDownloaded({ downloadId });

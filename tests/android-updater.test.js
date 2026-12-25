@@ -10,7 +10,7 @@ test('native updater accepts integer JSON values for DownloadManager IDs', () =>
   assert.match(source, /rawId instanceof Number/);
   assert.match(source, /number[.]longValue[(][)]/);
   assert.doesNotMatch(source, /call[.]getLong[(]"downloadId"[)]/);
-  assert.equal((source.match(/readDownloadId[(]call[)]/g) || []).length, 2);
+  assert.equal((source.match(/readDownloadId[(]call[)]/g) || []).length, 3);
 });
 
 test('unknown content length never reports a misleading zero-percent download', () => {

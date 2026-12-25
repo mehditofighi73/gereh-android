@@ -8,6 +8,7 @@ import { localDateKey } from './core/daily-calendar.js';
 
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
+const RECOVERY_KEY = 'gereh.v1.recovery';
 const DEFAULTS = {
   settings: { lang: 'fa', theme: 'dark', sound: true, soundStyle: 'oud', zen: false, haptics: true, symbols: true, colorblind: false, reducedMotion: false, tutorialDone: false, symmetryIntroSeen: false, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
   progress: {
@@ -257,6 +258,7 @@ export function createStore(storage) {
   let migrated = false;
   let lastSaveSucceeded = Boolean(storage);
   let recoveryNeeded = false;
+  let corruptCurrentRaw = null;
   const explicitSettings = new Set();
   let parsed = null;
   let loadedKey = null;
@@ -271,7 +273,10 @@ export function createStore(storage) {
       loadedKey = key;
       break;
     } catch {
-      if (key === KEY) recoveryNeeded = true;
+      if (key === KEY) {
+        recoveryNeeded = true;
+        corruptCurrentRaw = raw;
+      }
     }
   }
   try {
@@ -322,6 +327,9 @@ export function createStore(storage) {
   function save() {
     try {
       if (!storage) throw new Error('Persistent storage is unavailable.');
+      if (corruptCurrentRaw !== null && !storage.getItem(RECOVERY_KEY)) {
+        storage.setItem(RECOVERY_KEY, corruptCurrentRaw);
+      }
       storage.setItem(KEY, JSON.stringify(data));
       lastSaveSucceeded = true;
       return true;

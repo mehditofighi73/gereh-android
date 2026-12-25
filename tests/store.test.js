@@ -370,6 +370,9 @@ test('a corrupt current save is not overwritten with empty defaults when no vali
   const store = createStore(storage);
   assert.equal(store.isLevelDone('unknown'), false);
   assert.equal(storage.getItem('gereh.v1'), damaged);
+  store.recordLevel('new-progress', { time: 12, moves: 6, stars: 2 });
+  assert.equal(storage.getItem('gereh.v1.recovery'), damaged);
+  assert.equal(createStore(storage).isLevelDone('new-progress'), true);
 });
 
 test('storage write failures are observable and do not throw into gameplay', () => {

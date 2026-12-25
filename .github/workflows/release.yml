@@ -11,20 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Require tag and app version to match
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+(-((alpha|beta|rc)\\.[1-9][0-9]*))?$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG"
-            exit 1
-          fi
-          TAG_VERSION="${RELEASE_TAG#v}"
-          APP_VERSION="$(node --input-type=module -e "import { VERSION } from './src/version.js'; process.stdout.write(VERSION)")"
-          if [ "$TAG_VERSION" != "$APP_VERSION" ]; then
-            echo "Release tag $RELEASE_TAG does not match src/version.js ($APP_VERSION)."
-            exit 1
-          fi
       - name: Validate release signing secrets
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -40,6 +26,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Require tag and app version to match
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+(-((alpha|beta|rc)\\.[1-9][0-9]*))?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG"
+            exit 1
+          fi
+          TAG_VERSION="${RELEASE_TAG#v}"
+          APP_VERSION="$(node --input-type=module -e "import { VERSION } from './src/version.js'; process.stdout.write(VERSION)")"
+          if [ "$TAG_VERSION" != "$APP_VERSION" ]; then
+            echo "Release tag $RELEASE_TAG does not match src/version.js ($APP_VERSION)."
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

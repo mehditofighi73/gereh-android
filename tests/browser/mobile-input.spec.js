@@ -306,7 +306,13 @@ test('about updater checks GitHub and navigates to the exact latest stable APK a
       tag_name: releaseTag,
       draft: false,
       prerelease: false,
-      assets: [{ name: apkName, browser_download_url: apkUrl }],
+      assets: [
+        { name: apkName, browser_download_url: apkUrl },
+        {
+          name: `gereh-${releaseTag}-android-apk.sha256`,
+          browser_download_url: `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/gereh-${releaseTag}-android-apk.sha256`,
+        },
+      ],
     }),
   }));
   await page.route(apkUrl, (route) => route.abort());

@@ -23,3 +23,13 @@ test('unknown content length never reports a misleading zero-percent download', 
   assert.equal(formatDownloadProgress({ status: 'running', downloadedBytes: 50, totalBytes: 100 }, translate), 'about.updateProgress:50');
   assert.equal(formatDownloadProgress({ status: 'paused', downloadedBytes: 0, totalBytes: -1 }, translate), 'about.updatePaused');
 });
+
+test('native updater persists download state and exposes SHA-256 verification', () => {
+  assert.match(source, /getSharedPreferences\\("gereh_updater"/);
+  assert.match(source, /putLong\\("download_id", id\\)/);
+  assert.match(source, /getPendingDownload\\(PluginCall call\\)/);
+  assert.match(source, /clearPendingDownload\\(PluginCall call\\)/);
+  assert.match(source, /verifyDownloadedSha256\\(PluginCall call\\)/);
+  assert.match(source, /MessageDigest\\.getInstance\\("SHA-256"\\)/);
+  assert.match(source, /manager\\(\\)\\.remove\\(id\\)/);
+});

@@ -1,0 +1,18 @@
+// Configure version metadata for an installable debug-signed candidate.
+// Deliberately does not read or configure any release signing secrets.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.plugins.withId('com.android.application') {
+            def components = project.extensions.findByName('androidComponents')
+            if (components == null) throw new GradleException("Android Components extension was not found in ':app'.")
+            components.finalizeDsl { android ->
+                def env = System.getenv()
+                def required = ['GEREH_VERSION_NAME', 'GEREH_VERSION_CODE']
+                def missing = required.findAll { !env[it] }
+                if (!missing.isEmpty()) throw new GradleException("Missing candidate version variables: " + missing.join(', '))
+                android.defaultConfig.versionName = env['GEREH_VERSION_NAME']
+                android.defaultConfig.versionCode = Integer.parseInt(env['GEREH_VERSION_CODE'])
+            }
+        }
+    }
+}

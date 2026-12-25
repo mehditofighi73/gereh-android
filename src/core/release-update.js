@@ -25,17 +25,30 @@ export function findLatestAndroidAsset(release) {
   }
   const tag = release.tag_name;
   const assetName = 'gereh-' + tag + '-android.apk';
-  const asset = Array.isArray(release.assets)
-    ? release.assets.find((item) => item.name === assetName && typeof item.browser_download_url === 'string')
-    : null;
+  const checksumName = 'gereh-' + tag + '-android-apk.sha256';
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const asset = assets.find((item) => item.name === assetName && typeof item.browser_download_url === 'string');
+  const checksum = assets.find((item) => item.name === checksumName && typeof item.browser_download_url === 'string');
   if (!asset) throw new Error('The latest release does not contain its signed Android APK.');
-  const url = new URL(asset.browser_download_url);
-  if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
-      url.pathname !== '/mehditofighi73/gereh-android/releases/download/' + tag + '/' + assetName) {
-    throw new Error('The release APK URL did not pass repository validation.');
-  }
-  return { version: tag.replace(/^v/, ''), name: asset.name, url: asset.browser_download_url };
+  if (!checksum) throw new Error('The latest release does not contain its APK checksum.');
+  const validateUrl = (value, name) => {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
+        url.pathname !== '/mehditofighi73/gereh-android/releases/download/' + tag + '/' + name) {
+      throw new Error('The release asset URL did not pass repository validation.');
+    }
+    return value;
+  };
+  return {
+    tag,
+    version: tag.replace(/^v/, ''),
+    name: asset.name,
+    url: validateUrl(asset.browser_download_url, assetName),
+    checksumName: checksum.name,
+    checksumUrl: validateUrl(checksum.browser_download_url, checksumName),
+  };
 }
+
 
 export async function fetchLatestAndroidRelease(fetchImpl = fetch) {
   const response = await fetchImpl(GITHUB_RELEASES_API, {

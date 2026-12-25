@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, findLatestAndroidAsset, fetchLatestAndroidRelease, fetchExpectedSha256, GITHUB_RELEASES_API } from '../src/core/release-update.js';
+import { compareVersions, findLatestAndroidAsset, fetchLatestAndroidRelease, GITHUB_RELEASES_API } from '../src/core/release-update.js';
 
 test('semantic versions order prereleases below stable releases', () => {
   assert.equal(compareVersions('1.6.0-rc.1', '1.6.0'), -1);
@@ -23,6 +23,7 @@ test('latest Android asset is selected by exact tag-derived name and trusted URL
     }],
   };
   assert.deepEqual(findLatestAndroidAsset(release), {
+    tag: 'v1.6.0',
     version: '1.6.0',
     name: 'gereh-v1.6.0-android.apk',
     url: release.assets[0].browser_download_url,
@@ -62,20 +63,3 @@ test('latest release request uses GitHub API and no-store caching', async () => 
   assert.equal(result, expected);
 });
 
-test('published checksum is parsed only when it names the exact APK', async () => {
-  const asset = {
-    version: '1.6.0',
-    name: 'gereh-v1.6.0-android.apk',
-    checksumName: 'gereh-v1.6.0-android-apk.sha256',
-    checksumUrl: 'https://github.com/mehditofighi73/gereh-android/releases/download/v1.6.0/gereh-v1.6.0-android-apk.sha256',
-  };
-  const hash = 'a'.repeat(64);
-  assert.equal(await fetchExpectedSha256(asset, async () => ({
-    ok: true,
-    text: async () => hash + '  ' + asset.name + '\\n',
-  })), hash);
-  await assert.rejects(() => fetchExpectedSha256(asset, async () => ({
-    ok: true,
-    text: async () => hash + '  another.apk\\n',
-  })));
-});

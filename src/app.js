@@ -235,6 +235,13 @@ export function createApp() {
     }, 2200);
   }
 
+  globalThis.addEventListener?.('gereh:storage-error', () => {
+    toastMessage('toast.storageFailed');
+  });
+  if (!store.storageStatus().lastSaveSucceeded) {
+    toastMessage('toast.storageFailed');
+  }
+
   function openModal(html) {
     if (modal.hidden && document.activeElement instanceof HTMLElement) {
       lastFocusedEl = document.activeElement;

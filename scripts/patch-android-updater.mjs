@@ -31,7 +31,11 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
 
+import java.io.BufferedReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.security.MessageDigest;
 
 import com.getcapacitor.JSObject;
@@ -166,12 +170,35 @@ public class GerehUpdaterPlugin extends Plugin {
     @PluginMethod
     public void verifyDownloadedSha256(PluginCall call) {
         long id = readDownloadId(call);
-        String expected = call.getString("expectedSha256");
-        if (id <= 0 || expected == null || !expected.matches("(?i)[a-f0-9]{64}")) {
+        String checksumUrl = call.getString("checksumUrl");
+        String apkFileName = call.getString("apkFileName");
+        String prefix = "https://github.com/mehditofighi73/gereh-android/releases/download/";
+        if (id <= 0 || checksumUrl == null || !checksumUrl.startsWith(prefix) ||
+            apkFileName == null || !apkFileName.matches("gereh-v[0-9]+[.][0-9]+[.][0-9]+-android[.]apk") ||
+            !checksumUrl.endsWith("/" + apkFileName.replace("-android.apk", "-android-apk.sha256"))) {
             call.reject("Invalid APK integrity verification request.");
             return;
         }
+        HttpURLConnection connection = null;
         try {
+            connection = (HttpURLConnection) new URL(checksumUrl).openConnection();
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("Accept", "text/plain");
+            String checksumLine;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), "UTF-8"))) {
+                checksumLine = reader.readLine();
+            }
+            if (checksumLine == null || !checksumLine.matches("(?i)^[a-f0-9]{64}\\\\s+\\\\*?.+$")) {
+                call.reject("The published APK checksum file is invalid.");
+                return;
+            }
+            String[] parts = checksumLine.trim().split("\\\\s+", 2);
+            if (parts.length != 2 || !parts[1].trim().equals(apkFileName)) {
+                call.reject("The published checksum does not name this APK.");
+                return;
+            }
+            String expected = parts[0].toLowerCase();
             Uri apkUri = manager().getUriForDownloadedFile(id);
             if (apkUri == null) {
                 call.reject("The downloaded APK is not ready for verification.");
@@ -186,7 +213,7 @@ public class GerehUpdaterPlugin extends Plugin {
             }
             StringBuilder actual = new StringBuilder();
             for (byte value : digest.digest()) actual.append(String.format("%02x", value & 0xff));
-            boolean valid = actual.toString().equalsIgnoreCase(expected);
+            boolean valid = actual.toString().equals(expected);
             if (!valid) {
                 manager().remove(id);
                 preferences().edit().remove("download_id").remove("file_name").apply();
@@ -196,6 +223,8 @@ public class GerehUpdaterPlugin extends Plugin {
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Could not verify the downloaded APK.", error);
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 

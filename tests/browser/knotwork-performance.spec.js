@@ -75,7 +75,6 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
     window.__knotworkPerformanceView = view;
     return {
       catalogCount: catalog.length,
-      initialDrawnCount: view.render(performance.now()),
       rect: (() => {
         const r = canvas.getBoundingClientRect();
         return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -84,11 +83,12 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
   });
 
   expect(setup.catalogCount).toBe(60);
-  expect(setup.initialDrawnCount).toBe(60);
 
   await page.waitForFunction(() => (
     window.__knotworkPerformanceView?.camera.zoom <= 0.43
   ));
+  const drawnCount = await page.evaluate(() => window.__knotworkPerformanceView.render(performance.now()));
+  expect(drawnCount).toBe(60);
 
   await page.evaluate(() => {
     window.__knotworkFrameDurations.length = 0;

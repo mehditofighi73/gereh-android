@@ -17,3 +17,43 @@ export function formatDownloadProgress(progress, t, formatNumber = (value) => St
   if (progress?.status === 'paused') return t('about.updatePaused');
   return t('about.updateStarting');
 }
+
+/**
+ * Structured progress for the update banner's progress bar.
+ * `percentage` is null when the total size is unknown so the UI can show an
+ * indeterminate bar instead of a misleading 0%.
+ */
+export function downloadProgressDetails(progress) {
+  const downloadedBytes = Math.max(0, Number(progress?.downloadedBytes) || 0);
+  const totalBytes = Number(progress?.totalBytes);
+  const hasTotal = Number.isFinite(totalBytes) && totalBytes > 0;
+  return {
+    status: progress?.status || 'pending',
+    downloadedBytes,
+    totalBytes: hasTotal ? totalBytes : null,
+    percentage: hasTotal
+      ? Math.min(100, Math.floor((downloadedBytes / totalBytes) * 100))
+      : null,
+  };
+}
+
+function formatMegabytes(bytes, formatNumber) {
+  return formatNumber((bytes / (1024 * 1024)).toFixed(1));
+}
+
+/** "۱٫۲ از ۳٫۸ مگابایت" style size line for the banner, via i18n keys. */
+export function formatDownloadSizes(progress, t, formatNumber = (value) => String(value)) {
+  const details = downloadProgressDetails(progress);
+  if (details.totalBytes) {
+    return t('update.sizes', {
+      downloaded: formatMegabytes(details.downloadedBytes, formatNumber),
+      total: formatMegabytes(details.totalBytes, formatNumber),
+    });
+  }
+  if (details.downloadedBytes > 0) {
+    return t('update.sizeDownloaded', {
+      downloaded: formatMegabytes(details.downloadedBytes, formatNumber),
+    });
+  }
+  return '';
+}

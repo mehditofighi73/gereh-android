@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { refreshSettingsLanguage } from '../src/ui/settings-language.js';
+import { readFile } from 'node:fs/promises';
 
 test('changing language from settings refreshes the open modal in the new language', () => {
   const events = [];
@@ -46,4 +47,22 @@ test('changing language from settings refreshes the modal even when no game is a
     ['levels', 1],
     ['settings-modal'],
   ]);
+});
+
+test('about modal and home banner share one update progress state', async () => {
+  const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  // Both surfaces render through the shared progress view.
+  assert.match(app, /function renderProgressView\(ids\)/);
+  assert.match(app, /progress: 'update-banner-progress'/);
+  assert.match(app, /progress: 'about-update-progress'/);
+  assert.match(app, /function renderAboutUpdate\(\)/);
+  assert.match(app, /renderAboutUpdate\(\);\s*\n\s*if \(isNative\(\) && updateState\.asset/);
+  // Polling is single-flight per download, so reopening About or the banner
+  // attaches to the existing download instead of duplicating it.
+  assert.match(app, /if \(updatePollPromise && updatePollDownloadId === downloadId\) return updatePollPromise;/);
+  assert.match(html, /id="update-banner-progress" role="progressbar"/);
+  assert.match(app, /id="about-update-progress" role="progressbar"/);
+  assert.match(app, /id="about-update-percent"/);
+  assert.match(app, /id="about-update-sizes"/);
 });

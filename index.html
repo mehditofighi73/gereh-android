@@ -93,6 +93,31 @@
                   <p class="hero__tagline" data-i18n="app.tagline">گره‌ها را ببند تا کاشی‌کاری کامل شود.</p>
                 </div>
 
+
+                <div class="update-banner" id="update-banner" hidden>
+                  <div class="update-banner__head">
+                    <span class="update-banner__glyph" aria-hidden="true">⬇</span>
+                    <span class="update-banner__body">
+                      <span class="update-banner__title" data-i18n="update.banner.title">نسخهٔ تازهٔ گره آماده است</span>
+                      <span class="update-banner__text" id="update-banner-text" role="status" aria-live="polite"></span>
+                    </span>
+                    <span class="update-banner__percent" id="update-banner-percent" aria-hidden="true"></span>
+                  </div>
+                  <p class="update-banner__notes" id="update-banner-notes" hidden></p>
+                  <div class="update-banner__progress" id="update-banner-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden>
+                    <span class="update-banner__progress-fill" id="update-banner-progress-fill"></span>
+                  </div>
+                  <p class="update-banner__sizes" id="update-banner-sizes" hidden></p>
+                  <p class="update-banner__hint" id="update-banner-hint" hidden>
+                    <span data-i18n="update.banner.notificationsHint">اعلان‌ها را فعال کن تا از نسخه‌های تازه همان لحظه باخبر شوی.</span>
+                    <button class="update-banner__hint-btn" id="update-banner-notifications" type="button" data-i18n="update.banner.enableNotifications">فعال‌کردن اعلان‌ها</button>
+                  </p>
+                  <div class="update-banner__actions">
+                    <button class="btn btn--primary update-banner__primary" id="update-banner-primary" type="button"></button>
+                    <button class="btn btn--ghost update-banner__later" id="update-banner-later" type="button" data-i18n="update.banner.later">بعداً</button>
+                  </div>
+                </div>
+
                 <button class="menu-card menu-card--primary" type="button" data-action="play">
                   <span class="menu-card__primary-top">
                     <span class="menu-card__glyph" aria-hidden="true">◆</span>

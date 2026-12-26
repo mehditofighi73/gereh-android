@@ -9,8 +9,9 @@ import { localDateKey } from './core/daily-calendar.js';
 const KEY = 'gereh.v1';
 const LEGACY_KEY = 'girih.v1';
 const RECOVERY_KEY = 'gereh.v1.recovery';
+const RESTORE_POINT_KEY = 'gereh.v1.restore-point';
 const DEFAULTS = {
-  settings: { lang: 'fa', theme: 'dark', sound: true, soundStyle: 'oud', zen: false, haptics: true, symbols: true, colorblind: false, reducedMotion: false, tutorialDone: false, symmetryIntroSeen: false, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
+  settings: { lang: 'fa', theme: 'dark', sound: true, soundStyle: 'oud', zen: false, haptics: true, symbols: true, colorblind: false, reducedMotion: false, tutorialDone: false, symmetryIntroSeen: false, autoUpdateCheck: true, autoDownloadUpdate: true, updateOnMetered: false, lastSeenVersion: null, cosmetics: { theme: 'theme-lapis', ornament: null, avatar: 'default', badge: null } },
   progress: {
     levels: {},
     mirror: {},
@@ -126,6 +127,12 @@ function normalizeBackup(backup) {
   if (settings.reducedMotion !== undefined && typeof settings.reducedMotion !== 'boolean') return null;
   if (settings.tutorialDone !== undefined && typeof settings.tutorialDone !== 'boolean') return null;
   if (settings.symmetryIntroSeen !== undefined && typeof settings.symmetryIntroSeen !== 'boolean') return null;
+  if (settings.autoUpdateCheck !== undefined && typeof settings.autoUpdateCheck !== 'boolean') return null;
+  if (settings.autoDownloadUpdate !== undefined && typeof settings.autoDownloadUpdate !== 'boolean') return null;
+  if (settings.updateOnMetered !== undefined && typeof settings.updateOnMetered !== 'boolean') return null;
+  if (settings.lastSeenVersion !== undefined && settings.lastSeenVersion !== null &&
+      (typeof settings.lastSeenVersion !== 'string' ||
+       !/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(settings.lastSeenVersion))) return null;
 
   const levels = {};
   for (const [id, entry] of Object.entries(backup.progress.levels)) {
@@ -202,6 +209,10 @@ function normalizeBackup(backup) {
       reducedMotion: settings.reducedMotion ?? DEFAULTS.settings.reducedMotion,
       tutorialDone: settings.tutorialDone ?? DEFAULTS.settings.tutorialDone,
       symmetryIntroSeen: settings.symmetryIntroSeen ?? DEFAULTS.settings.symmetryIntroSeen,
+      autoUpdateCheck: settings.autoUpdateCheck ?? DEFAULTS.settings.autoUpdateCheck,
+      autoDownloadUpdate: settings.autoDownloadUpdate ?? DEFAULTS.settings.autoDownloadUpdate,
+      updateOnMetered: settings.updateOnMetered ?? DEFAULTS.settings.updateOnMetered,
+      lastSeenVersion: settings.lastSeenVersion ?? DEFAULTS.settings.lastSeenVersion,
       cosmetics: normalizeCosmetics(settings.cosmetics, progress),
     },
     progress,
@@ -641,6 +652,44 @@ export function createStore(storage) {
       }
       save();
       return true;
+    },
+    /**
+     * Save a validated snapshot of the current data as a restore point.
+     * Called automatically before a backup import replaces progress, so a
+     * mistaken import can always be undone. The snapshot lives outside the
+     * exported backup and survives importData/reset of the main record.
+     */
+    saveRestorePoint(now = new Date()) {
+      const normalized = normalizeBackup({ schema: 1, settings: clone(data.settings), progress: clone(data.progress) });
+      if (!normalized || !storage) return false;
+      try {
+        storage.setItem(RESTORE_POINT_KEY, JSON.stringify({
+          savedAt: now instanceof Date ? now.toISOString() : new Date(now).toISOString(),
+          backup: { schema: 1, ...normalized },
+        }));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    restorePointInfo() {
+      let raw;
+      try { raw = storage?.getItem(RESTORE_POINT_KEY); } catch { return null; }
+      if (!raw) return null;
+      const parsed = parseBackupJson(raw);
+      if (!parsed || typeof parsed.savedAt !== 'string' || !isRecord(parsed.backup)) return null;
+      if (!normalizeBackup(parsed.backup)) return null;
+      return { savedAt: parsed.savedAt };
+    },
+    restoreRestorePoint() {
+      let raw;
+      try { raw = storage?.getItem(RESTORE_POINT_KEY); } catch { return false; }
+      if (!raw) return false;
+      const parsed = parseBackupJson(raw);
+      if (!parsed || !isRecord(parsed.backup)) return false;
+      // importData re-validates with the same strict backup parser; a
+      // corrupt snapshot therefore never touches current progress.
+      return this.importData(parsed.backup);
     },
     totals(totalLevels) {
       const entries = Object.values(data.progress.levels).filter((entry) => entry?.done);

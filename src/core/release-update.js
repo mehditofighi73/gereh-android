@@ -50,6 +50,28 @@ export function findLatestAndroidAsset(release) {
 }
 
 
+/**
+ * Short plain-text excerpt of the release notes for the update banner.
+ * Markdown structure is stripped; the caller must still escape the text
+ * before inserting it into HTML.
+ */
+export function releaseNotesExcerpt(release, maxLength = 240) {
+  const body = typeof release?.body === 'string' ? release.body : '';
+  const text = body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/[*_`>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > maxLength / 2 ? cut.slice(0, lastSpace) : cut).trimEnd() + '…';
+}
+
 export async function fetchLatestAndroidRelease(fetchImpl = fetch) {
   const response = await fetchImpl(GITHUB_RELEASES_API, {
     headers: { Accept: 'application/vnd.github+json' },

@@ -41,8 +41,9 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions } from './core/release-update.js';
-import { formatDownloadProgress } from './core/download-progress.js';
+import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt } from './core/release-update.js';
+import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes } from './core/download-progress.js';
+import { shouldCheckNow, decideUpdateAction, shouldShowWhatsNew, UPDATE_SNOOZE_MS } from './core/update-policy.js';
 import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { navigateBackFromGame } from './screens/navigation.js';
@@ -159,6 +160,12 @@ export function createApp() {
 
   let dailyCalYear = new Date().getFullYear();
   let dailyCalMonth = new Date().getMonth() + 1;
+  let updateState = { phase: 'idle', asset: null, notes: '', progress: null, downloadId: null };
+  let updatePollToken = 0;
+  let updatePollPromise = null;
+  let updatePollDownloadId = null;
+  let updateCheckInFlight = false;
+  let notificationPermission = { required: false, granted: true };
   let activeLiveDifficulty = 'balanced';
   let activeLivePattern = 'auto';
   let activeAchTab = 'classic';
@@ -407,6 +414,7 @@ export function createApp() {
       items.push(`<span><b>${i18n.num(streak)}</b> ${t('menu.statStreak', { days: '' }).replace(/\{days\}/, '').trim()}</span>`);
     }
     stats.innerHTML = items.join('<span class="stat-sep" aria-hidden="true">·</span>');
+    renderUpdateBanner();
   }
 
   function nextLevelIndex() {
@@ -2527,6 +2535,567 @@ export function createApp() {
     loadTutorialStep(index);
   }
 
+  /* ── automatic updates ───────────────────────────── */
+  function updatePrefs() {
+    return {
+      autoCheck: store.getSetting('autoUpdateCheck', true),
+      autoDownload: store.getSetting('autoDownloadUpdate', true),
+      allowMetered: store.getSetting('updateOnMetered', false),
+    };
+  }
+
+  async function syncNativeUpdatePrefs() {
+    if (!isNative()) return;
+    try {
+      await GerehUpdater.syncUpdatePreferences({
+        autoCheck: updatePrefs().autoCheck,
+        autoDownload: updatePrefs().autoDownload,
+        allowMetered: updatePrefs().allowMetered,
+        lang: i18n.lang,
+        snoozedVersion: store.getSetting('updateSnoozedVersion', null),
+        snoozedUntil: store.getSetting('updateSnoozedUntil', 0),
+      });
+    } catch {
+      // Native sync is best-effort; in-app updates keep working without it.
+    }
+  }
+
+  async function refreshNotificationPermission() {
+    if (!isNative()) {
+      notificationPermission = { required: false, granted: true };
+      return notificationPermission;
+    }
+    try {
+      notificationPermission = await GerehUpdater.getNotificationPermission();
+    } catch {
+      notificationPermission = { required: false, granted: false };
+    }
+    return notificationPermission;
+  }
+
+  function persistKnownUpdate(asset, notes) {
+    store.setSetting('updateKnown', asset ? { ...asset, notes: notes || '' } : null);
+  }
+
+  function knownUpdate() {
+    const known = store.getSetting('updateKnown', null);
+    if (!known || typeof known.version !== 'string' || typeof known.url !== 'string') return null;
+    try {
+      if (compareVersions(VERSION, known.version) >= 0) return null;
+    } catch {
+      return null;
+    }
+    return known;
+  }
+
+  function renderUpdateBanner() {
+    const banner = el('update-banner');
+    if (!banner) return;
+    const { phase, asset, notes, progress } = updateState;
+    const visible = Boolean(asset) && ['available', 'wait-metered', 'downloading', 'paused', 'verifying', 'ready', 'failed'].includes(phase);
+    banner.hidden = !visible;
+    if (!visible) return;
+
+    const version = i18n.num(asset.version);
+    const textKeys = {
+      available: 'update.banner.available',
+      'wait-metered': 'update.banner.waitMetered',
+      downloading: 'update.banner.downloading',
+      paused: 'update.banner.paused',
+      verifying: 'update.banner.verifying',
+      ready: 'update.banner.ready',
+      failed: 'update.banner.failed',
+    };
+    el('update-banner-text').textContent = t(textKeys[phase] || 'update.banner.available', { version });
+
+    const notesEl = el('update-banner-notes');
+    notesEl.hidden = !notes;
+    notesEl.textContent = notes || '';
+
+    renderProgressView({
+      progress: 'update-banner-progress',
+      fill: 'update-banner-progress-fill',
+      percent: 'update-banner-percent',
+      sizes: 'update-banner-sizes',
+    });
+
+    const hint = el('update-banner-hint');
+    hint.hidden = !(isNative() && notificationPermission.required && !notificationPermission.granted
+      && ['available', 'wait-metered', 'ready'].includes(phase));
+
+    const primary = el('update-banner-primary');
+    const primaryLabels = {
+      available: 'update.banner.download',
+      'wait-metered': 'update.banner.download',
+      failed: 'update.banner.retry',
+      ready: 'update.banner.install',
+    };
+    primary.hidden = !primaryLabels[phase];
+    if (primaryLabels[phase]) primary.textContent = t(primaryLabels[phase]);
+    el('update-banner-later').hidden = phase === 'verifying';
+  }
+
+  function renderProgressView(ids) {
+    const progressEl = el(ids.progress);
+    if (!progressEl) return;
+    const { phase, asset, progress } = updateState;
+    const details = downloadProgressDetails(progress);
+    const showProgress = ['downloading', 'paused', 'verifying'].includes(phase);
+    const percentage = phase === 'verifying' ? 100 : details.percentage;
+    progressEl.hidden = !showProgress;
+    progressEl.classList.toggle('is-indeterminate', showProgress && percentage === null);
+    if (percentage === null) progressEl.removeAttribute('aria-valuenow');
+    else progressEl.setAttribute('aria-valuenow', String(percentage));
+    if (asset) {
+      progressEl.setAttribute('aria-label',
+        t('update.banner.downloading', { version: i18n.num(asset.version) }));
+    }
+    el(ids.fill).style.transform =
+      `scaleX(${percentage === null ? 0.35 : Math.max(0, Math.min(1, percentage / 100))})`;
+    el(ids.percent).textContent =
+      showProgress && percentage !== null ? `${i18n.num(percentage)}٪` : '';
+    const sizes = showProgress
+      ? formatDownloadSizes(progress, t, (value) => i18n.num(Number(value)))
+      : '';
+    const sizesEl = el(ids.sizes);
+    sizesEl.hidden = !sizes;
+    sizesEl.textContent = sizes;
+  }
+
+  // The About modal mirrors the exact same update state as the Home banner,
+  // so a download started automatically (or from the banner) shows its
+  // progress bar here too, and reopening the modal re-attaches to it.
+  function renderAboutUpdate() {
+    const status = el('about-update-status');
+    const button = el('about-update');
+    if (!status || !button) return;
+    const { phase, asset, progress, errorMessage } = updateState;
+    const version = asset ? i18n.num(asset.version) : '';
+    const statusByPhase = {
+      checking: t('about.updateChecking'),
+      current: t('about.updateCurrent'),
+      available: t('about.updateFound', { version }),
+      snoozed: t('about.updateFound', { version }),
+      'wait-metered': t('update.banner.waitMetered', { version }),
+      downloading: formatDownloadProgress(progress, t, (value) => i18n.num(Number(value))),
+      paused: t('about.updatePaused'),
+      verifying: t('about.updateVerifying'),
+      ready: t('update.banner.ready', { version }),
+      installing: t('about.updateInstalling'),
+      failed: errorMessage || t('about.updateFailed'),
+    };
+    if (statusByPhase[phase]) status.textContent = statusByPhase[phase];
+    const busy = ['checking', 'downloading', 'paused', 'verifying', 'installing'].includes(phase);
+    button.disabled = busy;
+    button.textContent = phase === 'ready'
+      ? t('update.banner.install')
+      : phase === 'failed'
+        ? t('update.banner.retry')
+        : t('about.update');
+    renderProgressView({
+      progress: 'about-update-progress',
+      fill: 'about-update-progress-fill',
+      percent: 'about-update-percent',
+      sizes: 'about-update-sizes',
+    });
+  }
+
+  function setUpdatePhase(phase, patch = {}) {
+    updateState = { ...updateState, ...patch, phase };
+    renderUpdateBanner();
+    renderAboutUpdate();
+  }
+
+  async function nativeDownloadStateFor(asset) {
+    if (!isNative() || !asset) return 'none';
+    try {
+      const state = await GerehUpdater.getUpdateState();
+      if (state.version !== asset.version) return 'none';
+      if (state.downloadId) updateState.downloadId = state.downloadId;
+      if (state.state === 'ready') return 'ready';
+      if (state.state === 'failed') return 'failed';
+      if (state.state === 'downloading') {
+        try {
+          const status = await GerehUpdater.getDownloadStatus({ downloadId: state.downloadId });
+          updateState.progress = status;
+          if (status.status === 'successful') return 'verifying';
+          if (status.status === 'failed') return 'failed';
+          if (status.status === 'paused') return 'paused';
+          return 'downloading';
+        } catch {
+          return 'none';
+        }
+      }
+    } catch {
+      // Fall through to a fresh decision.
+    }
+    return 'none';
+  }
+
+  async function applyUpdateDecision(asset, notes, { automatic = false } = {}) {
+    const prefs = updatePrefs();
+    let metered = false;
+    if (isNative()) {
+      try {
+        metered = Boolean((await GerehUpdater.getNetworkStatus()).metered);
+      } catch {
+        metered = false;
+      }
+    } else if (navigator.connection?.saveData) {
+      metered = true;
+    }
+    const downloadState = await nativeDownloadStateFor(asset);
+    const decision = decideUpdateAction({
+      now: Date.now(),
+      currentVersion: VERSION,
+      latestVersion: asset.version,
+      autoDownload: prefs.autoDownload,
+      allowMetered: prefs.allowMetered,
+      metered,
+      snoozedVersion: store.getSetting('updateSnoozedVersion', null),
+      snoozedUntil: store.getSetting('updateSnoozedUntil', 0),
+      lastNotifiedVersion: store.getSetting('updateLastNotifiedVersion', null),
+      lastNotifiedAt: store.getSetting('updateLastNotifiedAt', 0),
+      downloadState,
+    });
+
+    if (decision.action === 'current') {
+      persistKnownUpdate(null);
+      setUpdatePhase('idle', { asset: null, notes: '', progress: null, downloadId: null });
+      return decision;
+    }
+    updateState.asset = asset;
+    updateState.notes = notes || '';
+    persistKnownUpdate(asset, notes);
+
+    if (decision.action === 'snoozed') {
+      setUpdatePhase('snoozed');
+      return decision;
+    }
+    if (decision.action === 'ready') {
+      setUpdatePhase('ready', { progress: null });
+      return decision;
+    }
+    if (decision.action === 'downloading') {
+      setUpdatePhase(updateState.progress?.status === 'paused' ? 'paused' : 'downloading');
+      if (updateState.downloadId) pollUpdateDownload(updateState.downloadId, asset);
+      return decision;
+    }
+    if (decision.action === 'failed') {
+      setUpdatePhase('failed', { progress: null });
+    } else if (decision.action === 'wait-metered') {
+      setUpdatePhase('wait-metered', { progress: null });
+    } else {
+      setUpdatePhase('available', { progress: null });
+    }
+
+    if (automatic && !prefs.autoCheck) {
+      // The user turned automatic checks off: keep the banner for the
+      // already-known update, but do not notify or download on our own.
+      if (['available', 'wait-metered'].includes(updateState.phase)) {
+        setUpdatePhase('available', { progress: null });
+      }
+      return decision;
+    }
+    if (decision.notify && isNative()) {
+      try {
+        await GerehUpdater.showUpdateNotification({
+          version: asset.version,
+          state: decision.download ? 'downloading' : 'available',
+        });
+        store.setSetting('updateLastNotifiedVersion', asset.version);
+        store.setSetting('updateLastNotifiedAt', Date.now());
+      } catch {
+        // Denied notification permission must never break the banner flow.
+      }
+    }
+    if (decision.download && isNative()) {
+      await startUpdateDownload(asset, { explicit: false });
+    } else if (decision.download) {
+      // Web/PWA has no DownloadManager: show the banner and let the user
+      // tap download instead of navigating away automatically.
+      setUpdatePhase('available', { progress: null });
+    }
+    return decision;
+  }
+
+  async function checkForUpdates({ force = false } = {}) {
+    if (updateCheckInFlight) return;
+    const prefs = updatePrefs();
+    if (!shouldCheckNow({
+      now: Date.now(),
+      lastCheckAt: store.getSetting('updateLastCheckAt', 0),
+      enabled: prefs.autoCheck,
+      force,
+    })) return;
+    updateCheckInFlight = true;
+    try {
+      const release = await fetchLatestAndroidRelease();
+      store.setSetting('updateLastCheckAt', Date.now());
+      const asset = findLatestAndroidAsset(release);
+      if (compareVersions(VERSION, asset.version) >= 0) {
+        persistKnownUpdate(null);
+        if (isNative()) {
+          try { await GerehUpdater.clearPendingDownload({ removeFile: false }); } catch { /* noop */ }
+          try { await GerehUpdater.clearUpdateNotifications(); } catch { /* noop */ }
+        }
+        setUpdatePhase('idle', { asset: null, notes: '', progress: null, downloadId: null });
+        return;
+      }
+      await applyUpdateDecision(asset, releaseNotesExcerpt(release));
+    } catch {
+      // Automatic checks are silent: offline or a GitHub hiccup must never
+      // interrupt the game. The next launch/resume/worker run retries.
+    } finally {
+      updateCheckInFlight = false;
+    }
+  }
+
+  async function startUpdateDownload(asset, { explicit = false } = {}) {
+    if (!asset) return;
+    if (!isNative()) {
+      window.location.assign(asset.url);
+      return;
+    }
+    try {
+      const started = await GerehUpdater.downloadApk({
+        url: asset.url,
+        fileName: asset.name,
+        checksumUrl: asset.checksumUrl,
+        allowMetered: explicit || updatePrefs().allowMetered,
+        explicitUserAction: explicit,
+      });
+      setUpdatePhase('downloading', { asset, downloadId: started.downloadId, progress: null, errorMessage: null });
+      return { downloadId: started.downloadId, poll: pollUpdateDownload(started.downloadId, asset) };
+    } catch {
+      setUpdatePhase('failed', { asset, progress: null });
+      return null;
+    }
+  }
+
+  function pollUpdateDownload(downloadId, asset) {
+    if (updatePollPromise && updatePollDownloadId === downloadId) return updatePollPromise;
+    updatePollDownloadId = downloadId;
+    updatePollPromise = pollUpdateDownloadLoop(downloadId, asset).finally(() => {
+      if (updatePollDownloadId === downloadId) {
+        updatePollPromise = null;
+        updatePollDownloadId = null;
+      }
+    });
+    return updatePollPromise;
+  }
+
+  async function pollUpdateDownloadLoop(downloadId, asset) {
+    const token = ++updatePollToken;
+    for (let attempt = 0; attempt < 1800; attempt++) {
+      if (token !== updatePollToken) return updateState.phase;
+      let progress;
+      try {
+        progress = await GerehUpdater.getDownloadStatus({ downloadId });
+      } catch {
+        if (token === updatePollToken) setUpdatePhase('failed', { asset, progress: null });
+        return 'failed';
+      }
+      if (token !== updatePollToken) return updateState.phase;
+      if (progress.status === 'failed') {
+        try { await GerehUpdater.clearPendingDownload({ removeFile: true }); } catch { /* noop */ }
+        setUpdatePhase('failed', { asset, progress: null, downloadId: null });
+        return 'failed';
+      }
+      if (progress.status === 'successful') {
+        setUpdatePhase('verifying', { asset, progress });
+        let valid = false;
+        try {
+          const verification = await GerehUpdater.verifyDownloadedSha256({
+            downloadId,
+            checksumUrl: asset.checksumUrl,
+            apkFileName: asset.name,
+          });
+          valid = Boolean(verification.valid);
+        } catch {
+          valid = false;
+        }
+        if (token !== updatePollToken) return updateState.phase;
+        if (!valid) {
+          setUpdatePhase('failed', {
+            asset, progress: null, downloadId: null,
+            errorMessage: t('about.updateIntegrityFailed'),
+          });
+          return 'failed';
+        }
+        setUpdatePhase('ready', { asset, progress: null, downloadId, errorMessage: null });
+        try {
+          await GerehUpdater.showUpdateNotification({ version: asset.version, state: 'ready' });
+        } catch { /* notification is optional */ }
+        return 'ready';
+      }
+      setUpdatePhase(progress.status === 'paused' ? 'paused' : 'downloading', {
+        asset,
+        progress,
+        downloadId,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    return updateState.phase;
+  }
+
+  async function installUpdate() {
+    const asset = updateState.asset || knownUpdate();
+    if (!asset) return;
+    if (!isNative()) {
+      window.location.assign(asset.url);
+      return;
+    }
+    try {
+      let downloadId = updateState.downloadId;
+      if (!downloadId) {
+        const pending = await GerehUpdater.getPendingDownload();
+        downloadId = pending.downloadId || null;
+      }
+      if (!downloadId) {
+        await startUpdateDownload(asset, { explicit: true });
+        return;
+      }
+      const permission = await GerehUpdater.canInstallPackages();
+      if (!permission.allowed) {
+        pendingUpdaterPermissionResume = { kind: 'banner' };
+        await GerehUpdater.openInstallSettings();
+        return;
+      }
+      const install = await GerehUpdater.installDownloaded({ downloadId });
+      if (install.permissionRequired) {
+        pendingUpdaterPermissionResume = { kind: 'banner' };
+        await GerehUpdater.openInstallSettings();
+      }
+    } catch {
+      setUpdatePhase('failed', { asset, progress: null });
+    }
+  }
+
+  function snoozeUpdate() {
+    const asset = updateState.asset;
+    if (!asset) return;
+    store.setSetting('updateSnoozedVersion', asset.version);
+    store.setSetting('updateSnoozedUntil', Date.now() + UPDATE_SNOOZE_MS);
+    setUpdatePhase('snoozed');
+    syncNativeUpdatePrefs();
+    if (isNative()) {
+      GerehUpdater.clearUpdateNotifications().catch(() => {});
+    }
+  }
+
+  async function handlePendingUpdateAction() {
+    if (!isNative()) return;
+    let pending;
+    try {
+      pending = await GerehUpdater.consumePendingUpdateAction();
+    } catch {
+      return;
+    }
+    if (!pending?.action) return;
+    setMenuTab('home');
+    renderMenu();
+    showScreen('menu');
+    // A notification tap is an explicit user action: it overrides snooze.
+    store.setSetting('updateSnoozedVersion', null);
+    store.setSetting('updateSnoozedUntil', 0);
+    syncNativeUpdatePrefs();
+    const asset = updateState.asset || knownUpdate();
+    if (pending.action === 'install' && asset) {
+      updateState.asset = asset;
+      const state = await nativeDownloadStateFor(asset);
+      if (state === 'ready') {
+        setUpdatePhase('ready', { asset });
+        await installUpdate();
+        return;
+      }
+    }
+    if (pending.action === 'download' && asset) {
+      updateState.asset = asset;
+      setUpdatePhase('available', { asset, notes: asset.notes || updateState.notes });
+      await startUpdateDownload(asset, { explicit: true });
+      return;
+    }
+    if (asset) {
+      await applyUpdateDecision(asset, asset.notes || updateState.notes);
+    } else {
+      await checkForUpdates({ force: true });
+    }
+  }
+
+  async function onAppResume() {
+    await refreshNotificationPermission();
+    await handlePendingUpdateAction();
+    if (pendingUpdaterPermissionResume && isNative()) {
+      try {
+        const permission = await GerehUpdater.canInstallPackages();
+        if (permission.allowed) {
+          const pending = pendingUpdaterPermissionResume;
+          pendingUpdaterPermissionResume = null;
+          if (pending.kind === 'banner') await installUpdate();
+          else await updateApplication(pending.button, pending.status);
+          return;
+        }
+      } catch { /* keep waiting for the permission */ }
+    }
+    const asset = updateState.asset || knownUpdate();
+    if (asset && updateState.phase === 'wait-metered' && updatePrefs().autoDownload) {
+      await applyUpdateDecision(asset, asset.notes || updateState.notes, { automatic: true });
+    } else if (asset && ['downloading', 'paused'].includes(updateState.phase) && updateState.downloadId) {
+      pollUpdateDownload(updateState.downloadId, asset);
+    }
+    renderUpdateBanner();
+    checkForUpdates();
+  }
+
+  async function initUpdates() {
+    await syncNativeUpdatePrefs();
+    await refreshNotificationPermission();
+    const known = knownUpdate();
+    if (known) {
+      updateState.asset = known;
+      updateState.notes = known.notes || '';
+      await applyUpdateDecision(known, known.notes || '', { automatic: true });
+    }
+    await handlePendingUpdateAction();
+    checkForUpdates();
+  }
+
+  function openWhatsNew() {
+    openModal(`
+      <div class="modal__about-mark" aria-hidden="true">✺</div>
+      <h3>${t('whatsnew.title')}</h3>
+      <p>${t('whatsnew.version', { version: i18n.num(VERSION) })}</p>
+      <ul class="whatsnew-list">
+        <li>${t('whatsnew.item1')}</li>
+        <li>${t('whatsnew.item2')}</li>
+        <li>${t('whatsnew.item3')}</li>
+      </ul>
+      <div class="modal__actions">
+        <button class="btn btn--primary" type="button" data-close>${t('whatsnew.close')}</button>
+      </div>
+    `);
+  }
+
+  function maybeShowWhatsNew() {
+    const totals = store.totals(LEVELS.length);
+    const hasExistingData = store.getSetting('tutorialDone', false) || totals.done > 0;
+    const lastSeenVersion = store.getSetting('lastSeenVersion', null);
+    if (!hasExistingData && !lastSeenVersion) {
+      // Fresh install: the tutorial owns the first run.
+      store.setSetting('lastSeenVersion', VERSION);
+      return;
+    }
+    const menuActive = document.querySelector('[data-screen="menu"]')?.classList.contains('is-active');
+    if (!menuActive) return;
+    if (shouldShowWhatsNew({ lastSeenVersion, currentVersion: VERSION, hasExistingData })) {
+      store.setSetting('lastSeenVersion', VERSION);
+      openWhatsNew();
+    } else if (lastSeenVersion !== VERSION) {
+      store.setSetting('lastSeenVersion', VERSION);
+    }
+  }
+
   /* ── settings & help ─────────────────────────────── */
   function openHelp() {
     openModal(`
@@ -2550,20 +3119,38 @@ export function createApp() {
   }
 
   async function updateApplication(button, status) {
+    // Attach to an in-flight or finished download instead of starting over:
+    // the About progress bar and the Home banner share one state machine.
+    if (['downloading', 'paused', 'verifying'].includes(updateState.phase)
+        && updateState.asset && updateState.downloadId) {
+      renderAboutUpdate();
+      const phase = await pollUpdateDownload(updateState.downloadId, updateState.asset);
+      if (phase === 'ready') await installUpdate();
+      renderAboutUpdate();
+      return;
+    }
+    if (updateState.phase === 'ready' && updateState.asset) {
+      await installUpdate();
+      renderAboutUpdate();
+      return;
+    }
     if (button.disabled) return;
-    button.disabled = true;
-    status.textContent = t('about.updateChecking');
+    setUpdatePhase('checking', { errorMessage: null });
     try {
       const release = await fetchLatestAndroidRelease();
       const asset = findLatestAndroidAsset(release);
       if (compareVersions(VERSION, asset.version) >= 0) {
+        persistKnownUpdate(null);
         if (isNative()) await GerehUpdater.clearPendingDownload({ removeFile: false });
         pendingUpdaterPermissionResume = null;
-        status.textContent = t('about.updateCurrent');
+        setUpdatePhase('current', { asset: null, notes: '', progress: null, downloadId: null });
         return;
       }
-      status.textContent = t('about.updateFound', { version: asset.version });
+      persistKnownUpdate(asset, releaseNotesExcerpt(release));
+      updateState.asset = asset;
+      updateState.notes = releaseNotesExcerpt(release);
       if (!isNative()) {
+        setUpdatePhase('available', { asset, progress: null });
         window.location.assign(asset.url);
         return;
       }
@@ -2571,62 +3158,43 @@ export function createApp() {
       const permission = await GerehUpdater.canInstallPackages();
       if (!permission.allowed) {
         pendingUpdaterPermissionResume = { button, status };
+        setUpdatePhase('available', { asset, progress: null });
         await GerehUpdater.openInstallSettings();
         status.textContent = t('about.updatePermission');
         return;
       }
       pendingUpdaterPermissionResume = null;
 
-      let downloadId = null;
-      const pending = await GerehUpdater.getPendingDownload();
-      if (pending.downloadId && pending.fileName === asset.name) {
-        downloadId = pending.downloadId;
-        try {
-          await GerehUpdater.getDownloadStatus({ downloadId });
-        } catch {
-          await GerehUpdater.clearPendingDownload({ removeFile: true });
-          downloadId = null;
-        }
-      } else if (pending.downloadId) {
-        await GerehUpdater.clearPendingDownload({ removeFile: true });
+      // Reuse a pending download for this exact version when one exists
+      // (auto-download or an earlier tap); start a fresh one otherwise.
+      const downloadState = await nativeDownloadStateFor(asset);
+      if (downloadState === 'ready') {
+        setUpdatePhase('ready', { asset, progress: null });
+        await installUpdate();
+        return;
       }
-      if (!downloadId) {
-        const started = await GerehUpdater.downloadApk({ url: asset.url, fileName: asset.name });
-        downloadId = started.downloadId;
+      let handle = null;
+      if (['downloading', 'paused', 'verifying'].includes(downloadState) && updateState.downloadId) {
+        setUpdatePhase(downloadState === 'paused' ? 'paused' : 'downloading', { asset });
+        handle = { poll: pollUpdateDownload(updateState.downloadId, asset) };
+      } else {
+        handle = await startUpdateDownload(asset, { explicit: true });
       }
-
-      for (let attempt = 0; attempt < 600; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const progress = await GerehUpdater.getDownloadStatus({ downloadId });
-        status.textContent = formatDownloadProgress(progress, t, (value) => i18n.num(Number(value)));
-        if (progress.status === 'failed') {
-          await GerehUpdater.clearPendingDownload({ removeFile: true });
-          throw new Error(t('about.updateDownloadFailed', { reason: progress.reason ?? '' }));
-        }
-        if (progress.status === 'successful') {
-          status.textContent = t('about.updateVerifying');
-          const verification = await GerehUpdater.verifyDownloadedSha256({
-            downloadId,
-            checksumUrl: asset.checksumUrl,
-            apkFileName: asset.name,
-          });
-          if (!verification.valid) throw new Error(t('about.updateIntegrityFailed'));
-          status.textContent = t('about.updateInstalling');
-          const install = await GerehUpdater.installDownloaded({ downloadId });
-          if (install.permissionRequired) {
-            pendingUpdaterPermissionResume = { button, status };
-            await GerehUpdater.openInstallSettings();
-            status.textContent = t('about.updatePermission');
-          }
-          return;
-        }
-        status.textContent = formatDownloadProgress(progress, t, (value) => i18n.num(Number(value)));
+      if (!handle) return;
+      const phase = await handle.poll;
+      if (phase === 'ready') {
+        setUpdatePhase('installing', { asset, progress: null });
+        await installUpdate();
+        if (updateState.phase === 'installing') setUpdatePhase('ready', { asset, progress: null });
       }
-      throw new Error(t('about.updateTimeout'));
     } catch (error) {
-      status.textContent = error?.message || t('about.updateFailed');
+      setUpdatePhase('failed', {
+        asset: updateState.asset,
+        progress: null,
+        errorMessage: error?.message || t('about.updateFailed'),
+      });
     } finally {
-      button.disabled = false;
+      renderAboutUpdate();
     }
   }
   function openAbout() {
@@ -2645,6 +3213,13 @@ export function createApp() {
       <span class="modal__about-version">${t('about.version', { version: VERSION })}</span>
       <div class="about-update">
         <button class="btn btn--primary" id="about-update" type="button">${t('about.update')}</button>
+        <div class="about-update__progress-row">
+          <div class="update-banner__progress about-update__progress" id="about-update-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden>
+            <span class="update-banner__progress-fill" id="about-update-progress-fill"></span>
+          </div>
+          <span class="update-banner__percent" id="about-update-percent" aria-hidden="true"></span>
+        </div>
+        <p class="update-banner__sizes" id="about-update-sizes" hidden></p>
         <p id="about-update-status" class="about-update__status" role="status" aria-live="polite"></p>
       </div>
       <div class="modal__actions"><button class="btn" data-close>${t('settings.close')}</button></div>
@@ -2652,6 +3227,11 @@ export function createApp() {
     const updateButton = el('about-update');
     const updateStatus = el('about-update-status');
     updateButton.addEventListener('click', () => updateApplication(updateButton, updateStatus));
+    renderAboutUpdate();
+    if (isNative() && updateState.asset && updateState.downloadId
+        && ['downloading', 'paused', 'verifying'].includes(updateState.phase)) {
+      pollUpdateDownload(updateState.downloadId, updateState.asset);
+    }
     if (isNative() && !updaterPermissionListenerRegistered) {
       updaterPermissionListenerRegistered = true;
       App.addListener('appStateChange', async ({ isActive }) => {
@@ -2675,6 +3255,15 @@ export function createApp() {
     const symbols = store.getSetting('symbols', true);
     const colorblind = store.getSetting('colorblind', false);
     const reducedMotionPref = effectiveReducedMotion();
+    const updateCheckPref = store.getSetting('autoUpdateCheck', true);
+    const updateDownloadPref = store.getSetting('autoDownloadUpdate', true);
+    const updateMeteredPref = store.getSetting('updateOnMetered', false);
+    const restorePoint = store.restorePointInfo();
+    const restorePointDate = restorePoint
+      ? new Intl.DateTimeFormat(i18n.lang === 'fa' ? 'fa-IR' : 'en-US', {
+          dateStyle: 'medium', timeStyle: 'short',
+        }).format(new Date(restorePoint.savedAt))
+      : '';
     openModal(`
       <h3>${t('settings.title')}</h3>
       <div class="settings-row">
@@ -2742,6 +3331,32 @@ export function createApp() {
         </div>
       </div>
       <div class="settings-row">
+        <span>${t('settings.updateCheck')}</span>
+        <div class="segmented" data-seg="updateCheck">
+          <button data-val="on" class="${updateCheckPref ? 'is-active' : ''}">${t('settings.on')}</button>
+          <button data-val="off" class="${updateCheckPref ? '' : 'is-active'}">${t('settings.off')}</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span>${t('settings.updateDownload')}</span>
+        <div class="segmented" data-seg="updateDownload">
+          <button data-val="on" class="${updateDownloadPref ? 'is-active' : ''}">${t('settings.on')}</button>
+          <button data-val="off" class="${updateDownloadPref ? '' : 'is-active'}">${t('settings.off')}</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <span>${t('settings.updateMetered')}</span>
+        <div class="segmented" data-seg="updateMetered">
+          <button data-val="on" class="${updateMeteredPref ? 'is-active' : ''}">${t('settings.on')}</button>
+          <button data-val="off" class="${updateMeteredPref ? '' : 'is-active'}">${t('settings.off')}</button>
+        </div>
+      </div>
+      ${isNative() ? `
+      <div class="settings-row">
+        <span>${t('settings.updateNotifications')}</span>
+        <button class="btn btn--ghost" data-act="update-notifications" style="flex:0;min-width:0;padding:8px 14px">${notificationPermission.granted ? t('settings.updateNotificationsOn') : t('settings.updateNotificationsOff')}</button>
+      </div>` : ''}
+      <div class="settings-row">
         <span>${t('settings.tutorial')}</span>
         <button class="btn btn--ghost" data-act="replay-tutorial" style="flex:0;min-width:0;padding:8px 14px">${t('settings.tutorialReplay')}</button>
       </div>
@@ -2750,6 +3365,14 @@ export function createApp() {
         <div class="settings-row__actions">
           <button class="btn btn--ghost" data-act="export-backup">${t('settings.export')}</button>
           <button class="btn btn--ghost" data-act="import-backup">${t('settings.import')}</button>
+        </div>
+      </div>
+      <div class="settings-row settings-row--backup">
+        <span>${t('settings.restorePoint')}
+          <span class="settings-row__hint">${restorePoint ? t('settings.restorePointSaved', { date: restorePointDate }) : t('settings.restorePointNone')}</span>
+        </span>
+        <div class="settings-row__actions">
+          <button class="btn btn--ghost" data-act="restore-point" ${restorePoint ? '' : 'disabled'}>${t('settings.restorePointRestore')}</button>
         </div>
       </div>
       <div class="settings-row">
@@ -2804,6 +3427,24 @@ export function createApp() {
           } else if (kind === 'colorblind') {
             store.setSetting('colorblind', value === 'on');
             updateHud();
+          } else if (kind === 'updateCheck') {
+            store.setSetting('autoUpdateCheck', value === 'on');
+            syncNativeUpdatePrefs();
+            if (value === 'on') checkForUpdates({ force: true });
+          } else if (kind === 'updateDownload') {
+            store.setSetting('autoDownloadUpdate', value === 'on');
+            syncNativeUpdatePrefs();
+            const known = updateState.asset || knownUpdate();
+            if (value === 'on' && known && ['available', 'wait-metered'].includes(updateState.phase)) {
+              applyUpdateDecision(known, known.notes || updateState.notes);
+            }
+          } else if (kind === 'updateMetered') {
+            store.setSetting('updateOnMetered', value === 'on');
+            syncNativeUpdatePrefs();
+            const known = updateState.asset || knownUpdate();
+            if (value === 'on' && known && updateState.phase === 'wait-metered') {
+              applyUpdateDecision(known, known.notes || updateState.notes);
+            }
           } else if (kind === 'reducedMotion') {
             store.setSetting('reducedMotion', value === 'on');
             shamsaStudio?.setReducedMotion(value === 'on');
@@ -2821,6 +3462,40 @@ export function createApp() {
       startTutorial(0);
     });
 
+    modalBody.querySelector('[data-act="update-notifications"]')?.addEventListener('click', async (event) => {
+      try {
+        notificationPermission = await GerehUpdater.requestNotificationPermission();
+      } catch {
+        await refreshNotificationPermission();
+      }
+      event.currentTarget.textContent = notificationPermission.granted
+        ? t('settings.updateNotificationsOn')
+        : t('settings.updateNotificationsOff');
+      renderUpdateBanner();
+    });
+    modalBody.querySelector('[data-act="restore-point"]')?.addEventListener('click', (event) => {
+      const button = event.currentTarget;
+      if (button.dataset.confirming !== 'true') {
+        button.dataset.confirming = 'true';
+        button.textContent = t('settings.restorePointYes');
+        button.title = t('settings.restorePointConfirm');
+        return;
+      }
+      if (store.restoreRestorePoint()) {
+        i18n.setLang(store.getSetting('lang', 'fa'));
+        applyTheme();
+        updateSoundIcon();
+        shamsaStudio?.setReducedMotion(effectiveReducedMotion());
+        renderMenu();
+        renderLevels(currentChapter);
+        renderMirrorLevels(currentMirrorVariant);
+        syncNativeUpdatePrefs();
+        toastMessage('toast.restorePointRestored');
+        closeModal();
+      } else {
+        toastMessage('toast.restorePointFailed');
+      }
+    });
     modalBody.querySelector('[data-act="export-backup"]').addEventListener('click', async () => {
       try {
         await exportBackupFile(store.exportData(), {
@@ -2934,7 +3609,11 @@ export function createApp() {
     }
     try {
       const backup = parseBackupJson(await file.text(), MAX_BACKUP_BYTES);
-      if (!backup || !store.importData(backup)) throw new Error('invalid backup');
+      if (!backup) throw new Error('invalid backup');
+      // Safety snapshot: importing must never be able to lose the progress
+      // that was on the device before the import.
+      store.saveRestorePoint();
+      if (!store.importData(backup)) throw new Error('invalid backup');
       i18n.setLang(store.getSetting('lang', 'fa'));
       applyTheme();
       updateSoundIcon();
@@ -3143,6 +3822,7 @@ export function createApp() {
   window.addEventListener('blur', cancelActiveDrags);
 
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) onAppResume();
     if (!document.hidden && activeKnowledgeQuestion) updateKnowledgeTimer();
     const gameActive = document.querySelector('[data-screen="game"]').classList.contains('is-active');
     if (document.hidden) {
@@ -3156,6 +3836,36 @@ export function createApp() {
       startedAt = performance.now() - elapsed;
     }
   });
+
+  el('update-banner-primary')?.addEventListener('click', () => {
+    const asset = updateState.asset || knownUpdate();
+    if (!asset) return;
+    if (updateState.phase === 'ready') installUpdate();
+    else startUpdateDownload(asset, { explicit: true });
+  });
+  el('update-banner-later')?.addEventListener('click', snoozeUpdate);
+  el('update-banner-notifications')?.addEventListener('click', async () => {
+    try {
+      notificationPermission = await GerehUpdater.requestNotificationPermission();
+    } catch {
+      await refreshNotificationPermission();
+    }
+    renderUpdateBanner();
+    if (notificationPermission.granted && updateState.asset) {
+      try {
+        await GerehUpdater.showUpdateNotification({
+          version: updateState.asset.version,
+          state: updateState.phase === 'ready' ? 'ready' : 'available',
+        });
+      } catch { /* notification is optional */ }
+    }
+  });
+  if (isNative() && !updaterPermissionListenerRegistered) {
+    updaterPermissionListenerRegistered = true;
+    App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) onAppResume();
+    });
+  }
 
   /* ── boot ────────────────────────────────────────── */
   applyTheme();
@@ -3171,6 +3881,8 @@ export function createApp() {
   } else {
     showScreen('menu');
   }
+  maybeShowWhatsNew();
+  initUpdates();
 
   return {
     store,

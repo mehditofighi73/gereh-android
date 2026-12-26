@@ -394,3 +394,121 @@ test('main menu tabs group every feature and preserve the selected tab after ret
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
 });
+
+test('update banner stays hidden by default and settings update toggles persist', async ({ page }) => {
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ tag_name: `v${VERSION}`, draft: false, prerelease: false, assets: [] }),
+  }));
+  await page.goto('/');
+  await page.locator('#tutorial-skip').click();
+  await expect(page.locator('#update-banner')).toBeHidden();
+
+  await page.locator('#btn-settings').click();
+  await page.locator('[data-seg="updateDownload"] [data-val="off"]').click();
+  await page.locator('[data-seg="updateMetered"] [data-val="on"]').click();
+  await page.locator('[data-seg="updateCheck"] [data-val="off"]').click();
+  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).settings);
+  expect(settings.autoDownloadUpdate).toBe(false);
+  expect(settings.updateOnMetered).toBe(true);
+  expect(settings.autoUpdateCheck).toBe(false);
+  await expect(page.locator('[data-act="restore-point"]')).toBeDisabled();
+});
+
+test('automatic check shows the update banner with progress affordances and snooze', async ({ page }) => {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const releaseTag = `v${major}.${minor}.${patch + 1}`;
+  const apkName = `gereh-${releaseTag}-android.apk`;
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      tag_name: releaseTag,
+      draft: false,
+      prerelease: false,
+      body: '## تازه‌ها\n\n- بروزرسانی خودکار',
+      assets: [
+        { name: apkName, browser_download_url: `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/${apkName}` },
+        {
+          name: `gereh-${releaseTag}-android-apk.sha256`,
+          browser_download_url: `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/gereh-${releaseTag}-android-apk.sha256`,
+        },
+      ],
+    }),
+  }));
+  await page.goto('/');
+  await page.locator('#tutorial-skip').click();
+  const banner = page.locator('#update-banner');
+  await expect(banner).toBeVisible();
+  await expect(page.locator('#update-banner-text')).toContainText('منتشر شده');
+  await expect(page.locator('#update-banner-notes')).toContainText('بروزرسانی خودکار');
+  await expect(page.locator('#update-banner-primary')).toHaveText('دانلود کن');
+  await expect(page.locator('#update-banner-progress')).toBeHidden();
+
+  await page.locator('#update-banner-later').click();
+  await expect(banner).toBeHidden();
+  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).settings);
+  expect(settings.updateSnoozedVersion).toBe(`${major}.${minor}.${patch + 1}`);
+  expect(settings.updateSnoozedUntil).toBeGreaterThan(Date.now());
+});
+
+test("what's-new sheet shows once after an upgrade and never on fresh install", async ({ page }) => {
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.abort());
+  await page.addInitScript(() => {
+    if (localStorage.getItem('gereh.v1')) return;
+    localStorage.setItem('gereh.v1', JSON.stringify({
+      settings: { lang: 'fa', tutorialDone: true, lastSeenVersion: '2.3.0' },
+      progress: { levels: {}, daily: {} },
+    }));
+  });
+  await page.goto('/');
+  await expect(page.locator('#modal-body h3')).toHaveText('چه‌خبر؟');
+  await expect(page.locator('#modal-body')).toContainText('اعلان می‌گیری');
+  await page.locator('#modal-body [data-close]').click();
+  await expect(page.locator('#modal')).toBeHidden();
+
+  await page.reload();
+  await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);
+  await expect(page.locator('#modal')).toBeHidden();
+  const lastSeen = await page.evaluate(() => JSON.parse(localStorage.getItem('gereh.v1')).settings.lastSeenVersion);
+  expect(lastSeen).toBe(VERSION);
+});
+
+test('about modal mirrors update state with its own progress bar', async ({ page }) => {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const releaseTag = `v${major}.${minor}.${patch + 1}`;
+  const apkName = `gereh-${releaseTag}-android.apk`;
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      tag_name: releaseTag,
+      draft: false,
+      prerelease: false,
+      body: 'تازه‌ها',
+      assets: [
+        { name: apkName, browser_download_url: `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/${apkName}` },
+        {
+          name: `gereh-${releaseTag}-android-apk.sha256`,
+          browser_download_url: `https://github.com/mehditofighi73/gereh-android/releases/download/${releaseTag}/gereh-${releaseTag}-android-apk.sha256`,
+        },
+      ],
+    }),
+  }));
+  await page.goto('/');
+  await page.locator('#tutorial-skip').click();
+  await expect(page.locator('#update-banner')).toBeVisible();
+
+  await page.locator('#btn-about').click();
+  const progress = page.locator('#about-update-progress');
+  await expect(progress).toHaveAttribute('role', 'progressbar');
+  await expect(progress).toBeHidden();
+  await expect(page.locator('#about-update-status')).toContainText('پیدا شد');
+  await expect(page.locator('#about-update')).toBeEnabled();
+  // Closing and reopening keeps the same shared update state.
+  await page.locator('.modal__close').click();
+  await page.locator('#btn-about').click();
+  await expect(page.locator('#about-update-status')).toContainText('پیدا شد');
+  await expect(page.locator('#update-banner')).toBeVisible();
+});

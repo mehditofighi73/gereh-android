@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { VERSION } from '../src/version.js';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -60,4 +61,12 @@ test('PKCS12 keystore extensions are ignored by git', async () => {
   assert.match(ignore, /^\*\.p12$/m);
   assert.match(ignore, /^\*\.pfx$/m);
   assert.match(ignore, /^\*\.pkcs12$/m);
+});
+
+test('package metadata and lockfile stay in sync with the app release version', async () => {
+  const pkg = JSON.parse(await read('package.json'));
+  const lock = JSON.parse(await read('package-lock.json'));
+  assert.equal(pkg.version, VERSION);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
 });

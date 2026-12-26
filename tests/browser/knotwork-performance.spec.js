@@ -10,6 +10,8 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
   await page.addInitScript(() => {
     const nativeRequestAnimationFrame = window.requestAnimationFrame.bind(window);
     window.__knotworkFrameDurations = [];
+    window.__knotworkFrameIntervals = [];
+    window.__lastKnotworkFrameTimestamp = null;
     window.__measureKnotworkFrames = false;
     window.requestAnimationFrame = (callback) => nativeRequestAnimationFrame((timestamp) => {
       const startedAt = performance.now();
@@ -17,6 +19,10 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
         return callback(timestamp);
       } finally {
         if (window.__measureKnotworkFrames) {
+          if (window.__lastKnotworkFrameTimestamp !== null) {
+            window.__knotworkFrameIntervals.push(timestamp - window.__lastKnotworkFrameTimestamp);
+          }
+          window.__lastKnotworkFrameTimestamp = timestamp;
           window.__knotworkFrameDurations.push(performance.now() - startedAt);
         }
       }
@@ -86,6 +92,8 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
 
   await page.evaluate(() => {
     window.__knotworkFrameDurations.length = 0;
+    window.__knotworkFrameIntervals.length = 0;
+    window.__lastKnotworkFrameTimestamp = null;
     window.__measureKnotworkFrames = true;
   });
 
@@ -124,19 +132,21 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
   });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-  await page.waitForFunction(() => window.__knotworkFrameDurations.length >= 120, {
+  await page.waitForFunction(() => window.__knotworkFrameDurations.length >= 120, undefined, {
     timeout: 45_000,
   });
 
   const metrics = await page.evaluate(() => {
     const samples = window.__knotworkFrameDurations.slice(20);
     const sorted = [...samples].sort((a, b) => a - b);
-    const percentile = (p) => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)];
+    const intervals = window.__knotworkFrameIntervals.slice(20).sort((a, b) => a - b);
+    const percentile = (values, p) => values[Math.min(values.length - 1, Math.ceil(values.length * p) - 1)];
     const camera = window.__knotworkPerformanceView.camera;
     return {
       samples: sorted.length,
-      p50Ms: percentile(0.50),
-      p95Ms: percentile(0.95),
+      p50RenderMs: percentile(sorted, 0.50),
+      p95RenderMs: percentile(sorted, 0.95),
+      p95FrameIntervalMs: percentile(intervals, 0.95),
       maxMs: sorted[sorted.length - 1],
       zoom: camera.zoom,
     };
@@ -155,5 +165,5 @@ test('60-tile Knotwork pan and pinch stay within the mobile frame budget', async
   expect(metrics.samples).toBeGreaterThanOrEqual(100);
   expect(metrics.zoom).toBeGreaterThan(0.35);
   expect(metrics.zoom).toBeLessThanOrEqual(3.2);
-  expect(metrics.p95Ms).toBeLessThan(16);
+  expect(metrics.p95RenderMs).toBeLessThan(16);
 });

@@ -162,6 +162,7 @@ export function createApp() {
   let activeLiveDifficulty = 'balanced';
   let activeLivePattern = 'auto';
   let activeAchTab = 'classic';
+  let activeMenuTab = 'home';
 
   /* ── helpers ─────────────────────────────────────── */
   const t = (key, vars) => i18n.t(key, vars);
@@ -273,6 +274,47 @@ export function createApp() {
   modal.querySelector('.modal__close').addEventListener('click', closeModal);
 
   /* ── menu ────────────────────────────────────────── */
+  const MENU_TABS = ['home', 'games', 'create', 'me'];
+
+  function setMenuTab(tab, { focus = false } = {}) {
+    if (!MENU_TABS.includes(tab)) return;
+    activeMenuTab = tab;
+    document.querySelectorAll('[data-menu-tab]').forEach((button) => {
+      const selected = button.dataset.menuTab === tab;
+      button.classList.toggle('is-active', selected);
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      if (selected && focus) button.focus({ preventScroll: true });
+    });
+    document.querySelectorAll('[data-menu-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.menuPanel !== tab;
+    });
+  }
+
+  function initMenuTabs() {
+    const tabs = [...document.querySelectorAll('[data-menu-tab]')];
+    tabs.forEach((button, index) => {
+      button.addEventListener('click', () => {
+        if (button.dataset.menuTab !== activeMenuTab) audio.select();
+        setMenuTab(button.dataset.menuTab);
+      });
+      button.addEventListener('keydown', (event) => {
+        const rtl = document.documentElement.dir === 'rtl';
+        let nextIndex = null;
+        if (event.key === 'ArrowRight') nextIndex = index + (rtl ? -1 : 1);
+        else if (event.key === 'ArrowLeft') nextIndex = index + (rtl ? 1 : -1);
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
+        if (nextIndex === null) return;
+        event.preventDefault();
+        const wrapped = (nextIndex + tabs.length) % tabs.length;
+        audio.select();
+        setMenuTab(tabs[wrapped].dataset.menuTab, { focus: true });
+      });
+    });
+    setMenuTab(activeMenuTab);
+  }
+
   function renderMenu() {
     const totals = store.totals(LEVELS.length);
     const streak = store.dailyStreak();
@@ -295,10 +337,43 @@ export function createApp() {
       const mirrorDone = MIRROR_LEVELS.filter((def) => store.isMirrorDone(def.id)).length;
       mirrorBadge.textContent = `${i18n.num(mirrorDone)}/${i18n.num(MIRROR_LEVELS.length)}`;
     }
+    const kw = store.knotworkUnlocks();
+    const knotworkCount = `${i18n.num(kw.unlockedCount)}/${i18n.num(kw.totalTiles)}`;
     const knotworkBadge = el('menu-knotwork');
-    if (knotworkBadge) {
-      const kw = store.knotworkUnlocks();
-      knotworkBadge.textContent = `${i18n.num(kw.unlockedCount)}/${i18n.num(kw.totalTiles)}`;
+    if (knotworkBadge) knotworkBadge.textContent = knotworkCount;
+    const homeKnotworkBadge = el('menu-home-knotwork');
+    if (homeKnotworkBadge) homeKnotworkBadge.textContent = knotworkCount;
+
+    const dailyDone = Boolean(store.dailyResult(localDateKey())?.done);
+    const dailyStatus = dailyDone ? t('daily.done') : t('menu.daily.ready');
+    const homeDailyStatus = el('menu-home-daily-status');
+    if (homeDailyStatus) homeDailyStatus.textContent = dailyStatus;
+    const gamesDailyStatus = el('menu-games-daily-status');
+    if (gamesDailyStatus) {
+      gamesDailyStatus.textContent = streak
+        ? t('menu.streak', { days: i18n.num(streak) })
+        : t('menu.daily.startStreak');
+    }
+    const homeDailyStreak = el('menu-home-daily-streak');
+    if (homeDailyStreak) {
+      homeDailyStreak.textContent = streak
+        ? t('menu.streak', { days: i18n.num(streak) })
+        : t('menu.daily.startStreak');
+    }
+
+    const dailyMissions = store.missions().daily;
+    const mission = dailyMissions.find((item) => !item.done) || dailyMissions[dailyMissions.length - 1];
+    const missionTitle = el('menu-mission-title');
+    const missionStatus = el('menu-mission-status');
+    if (missionTitle) {
+      missionTitle.textContent = mission && !mission.done
+        ? (i18n.lang === 'fa' ? mission.titleFa : mission.titleEn)
+        : t('menu.mission.allDone');
+    }
+    if (missionStatus && mission) {
+      missionStatus.textContent = mission.done
+        ? t('missions.done')
+        : `${i18n.num(mission.current)}/${i18n.num(mission.target)}`;
     }
 
     const nextIdx = nextLevelIndex();
@@ -312,9 +387,16 @@ export function createApp() {
       nextMeta.textContent = `${chName} · ${i18n.num(nextDef.w)}×${i18n.num(nextDef.h)} · ${t('game.colours', { n: i18n.num(nextDef.colors) })}`;
     }
 
-    const menuBar = el('menu-progress-fill');
     const pct = totals.total ? Math.round((totals.done / totals.total) * 100) : 0;
-    if (menuBar) menuBar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+    const progressTransform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+    const menuBar = el('menu-progress-fill');
+    if (menuBar) menuBar.style.transform = progressTransform;
+    const meMenuBar = el('menu-me-progress-fill');
+    if (meMenuBar) meMenuBar.style.transform = progressTransform;
+    const homeProgress = el('menu-home-progress');
+    if (homeProgress) {
+      homeProgress.textContent = `${t('menu.progress', { done: i18n.num(totals.done), total: i18n.num(totals.total) })} · ${t('menu.stars', { stars: i18n.num(totals.stars) })}`;
+    }
 
     const items = [
       `<span><b>${i18n.num(totals.done)}</b>/${i18n.num(totals.total)}</span>`,
@@ -2793,6 +2875,7 @@ export function createApp() {
   }
 
   el('btn-home').addEventListener('click', () => {
+    setMenuTab('home');
     renderMenu();
     showScreen('menu');
   });
@@ -2892,7 +2975,9 @@ export function createApp() {
     } else if (action === 'sandbox') {
       startSandbox();
     } else if (action === 'achievements') {
-      openAchievements();
+      openAchievements(trigger.dataset.achievementsTab || activeAchTab);
+    } else if (action === 'settings') {
+      openSettings();
     } else if (action === 'gallery') {
       openGallery();
     } else if (action === 'shamsa') {
@@ -2918,6 +3003,7 @@ export function createApp() {
   function exitGameScreen() {
     return navigateBackFromGame(mode, {
       openProfile: () => {
+        setMenuTab('me');
         renderMenu();
         showScreen('menu');
         openProfile();
@@ -3076,6 +3162,7 @@ export function createApp() {
   updateSoundIcon();
   el('app-version').textContent = 'v' + VERSION;
   i18n.apply();
+  initMenuTabs();
   renderMenu();
   renderLevels(1);
   renderMirrorLevels('full');

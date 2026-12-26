@@ -343,3 +343,54 @@ test('first launch opens interactive tutorial, replay works from settings, and c
   await expect(page.locator('#tutorial-step-label')).toContainText('۱');
 });
 
+test('main menu tabs group every feature and preserve the selected tab after returning', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.goto('/');
+  await page.locator('#tutorial-skip').click();
+
+  await expect(page.locator('#menu-panel-home')).toBeVisible();
+  await expect(page.locator('#menu-tab-home')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#menu-panel-home [data-action="play"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-home [data-action="daily"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-home [data-action="knotwork"]')).toBeVisible();
+
+  await page.locator('#menu-tab-games').click();
+  await expect(page.locator('#menu-panel-games')).toBeVisible();
+  await expect(page.locator('#menu-panel-home')).toBeHidden();
+  await expect(page.locator('#menu-panel-games [data-action="levels"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-games [data-action="mirror"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-games [data-action="live"]')).toBeVisible();
+
+  // In RTL, ArrowLeft moves to the next tab visually and in tab order.
+  await page.locator('#menu-tab-games').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#menu-panel-create')).toBeVisible();
+  await expect(page.locator('#menu-tab-create')).toBeFocused();
+  await expect(page.locator('#menu-panel-create [data-action="workshop"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-create [data-action="shamsa"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-create [data-action="sandbox"]')).toBeVisible();
+
+  await page.keyboard.press('End');
+  await expect(page.locator('#menu-panel-me')).toBeVisible();
+  await expect(page.locator('#menu-panel-me [data-action="profile"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-me [data-action="gallery"]')).toBeVisible();
+  await expect(page.locator('#menu-panel-me [data-action="settings"]')).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(page.locator('#menu-panel-home')).toBeVisible();
+
+  await page.locator('#menu-panel-home [data-achievements-tab="missions"]').click();
+  await expect(page.locator('[data-ach-tab="missions"]')).toHaveClass(/is-active/);
+  await page.locator('.modal__close').click();
+
+  await page.locator('#menu-tab-games').click();
+  await page.locator('#menu-panel-games [data-action="levels"]').click();
+  await expect(page.locator('[data-screen="levels"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.menu-tabbar')).toBeHidden();
+  await page.locator('[data-screen="levels"] [data-action="back-to-menu"]').click();
+  await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);
+  await expect(page.locator('#menu-panel-games')).toBeVisible();
+  await expect(page.locator('#menu-tab-games')).toHaveAttribute('aria-selected', 'true');
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+});

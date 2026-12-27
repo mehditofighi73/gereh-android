@@ -15,6 +15,7 @@ const DEFAULTS = {
   progress: {
     levels: {},
     mirror: {},
+    bridge: {},
     daily: {},
     bonus: { done: false, bestTime: null, bestMoves: null, stars: 0 },
     adaptiveHistory: [],
@@ -150,22 +151,29 @@ function normalizeBackup(backup) {
     };
   }
 
-  const mirror = {};
-  if (backup.progress.mirror !== undefined) {
-    if (!isRecord(backup.progress.mirror)) return null;
-    for (const [id, entry] of Object.entries(backup.progress.mirror)) {
-      if (!isSafeObjectKey(id) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
-      if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
-      if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;
-      if (entry.stars !== undefined && (!Number.isInteger(entry.stars) || entry.stars < 0 || entry.stars > 3)) return null;
-      mirror[id] = {
-        done: entry.done,
-        bestTime: entry.bestTime ?? null,
-        bestMoves: entry.bestMoves ?? null,
-        stars: entry.stars ?? 0,
-      };
+  const normalizePack = (raw) => {
+    const pack = {};
+    if (raw !== undefined) {
+      if (!isRecord(raw)) return null;
+      for (const [id, entry] of Object.entries(raw)) {
+        if (!isSafeObjectKey(id) || !isRecord(entry) || typeof entry.done !== 'boolean') return null;
+        if (entry.bestTime != null && (!Number.isFinite(entry.bestTime) || entry.bestTime < 0)) return null;
+        if (entry.bestMoves != null && (!Number.isInteger(entry.bestMoves) || entry.bestMoves < 0)) return null;
+        if (entry.stars !== undefined && (!Number.isInteger(entry.stars) || entry.stars < 0 || entry.stars > 3)) return null;
+        pack[id] = {
+          done: entry.done,
+          bestTime: entry.bestTime ?? null,
+          bestMoves: entry.bestMoves ?? null,
+          stars: entry.stars ?? 0,
+        };
+      }
     }
-  }
+    return pack;
+  };
+  const mirror = normalizePack(backup.progress.mirror);
+  if (!mirror) return null;
+  const bridge = normalizePack(backup.progress.bridge);
+  if (!bridge) return null;
 
   const daily = {};
   for (const [date, entry] of Object.entries(backup.progress.daily)) {
@@ -195,7 +203,7 @@ function normalizeBackup(backup) {
   if (!live) return null;
   const stats = normalizeStatsState(backup.progress.stats, true);
   if (!stats) return null;
-  const progress = { levels, mirror, daily, bonus, adaptiveHistory, knowledgeQuiz, knotwork, workshop, live, stats };
+  const progress = { levels, mirror, bridge, daily, bonus, adaptiveHistory, knowledgeQuiz, knotwork, workshop, live, stats };
   return {
     settings: {
       lang: settings.lang ?? DEFAULTS.settings.lang,
@@ -295,10 +303,12 @@ export function createStore(storage) {
       const rawProgress = isRecord(parsed?.progress) ? parsed.progress : {};
       const safeLevels = isRecord(rawProgress.levels) ? rawProgress.levels : {};
       const safeMirror = isRecord(rawProgress.mirror) ? rawProgress.mirror : {};
+      const safeBridge = isRecord(rawProgress.bridge) ? rawProgress.bridge : {};
       const safeDaily = isRecord(rawProgress.daily) ? rawProgress.daily : {};
       const progress = {
         levels: safeLevels,
         mirror: safeMirror,
+        bridge: safeBridge,
         daily: safeDaily,
         bonus: normalizeBonusProgress(rawProgress.bonus),
         adaptiveHistory: normalizeAdaptiveHistory(rawProgress.adaptiveHistory),
@@ -445,6 +455,25 @@ export function createStore(storage) {
         stars: Math.max(prev.stars || 0, result.stars),
       };
       data.progress.mirror[id] = next;
+      save();
+      return {
+        record: next,
+        newBest: prev.bestTime == null || result.time < prev.bestTime,
+        firstCompletion,
+      };
+    },
+    bridgeResult(id) { return data.progress.bridge[id] || null; },
+    isBridgeDone(id) { return Boolean(data.progress.bridge[id]?.done); },
+    recordBridge(id, result) {
+      const prev = data.progress.bridge[id] || { done: false, bestTime: null, bestMoves: null, stars: 0 };
+      const firstCompletion = !prev.done;
+      const next = {
+        done: true,
+        bestTime: prev.bestTime == null ? result.time : Math.min(prev.bestTime, result.time),
+        bestMoves: prev.bestMoves == null ? result.moves : Math.min(prev.bestMoves, result.moves),
+        stars: Math.max(prev.stars || 0, result.stars),
+      };
+      data.progress.bridge[id] = next;
       save();
       return {
         record: next,

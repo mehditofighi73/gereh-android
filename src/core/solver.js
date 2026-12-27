@@ -20,11 +20,14 @@ export const DEFAULT_NODE_CAP = 400_000;
 export function searchCompletions(state, options = {}) {
   const { limit = 1, nodeCap = DEFAULT_NODE_CAP, strands = state.strands } = options;
   const { w, h, colors: K, walls, dots, dotCells } = state;
+  const bridges = state.bridges || new Uint8Array(w * h);
   const N = w * h;
 
   const occ = new Int16Array(N).fill(-1);
+  // Second crossing strand on bridge cells (occ holds the first).
+  const occ2 = new Int16Array(N).fill(-1);
   for (let i = 0; i < N; i++) if (walls[i]) occ[i] = -2;
-  const onPath = new Uint8Array(N);
+  const onPath = new Uint8Array(N); // count of strands through the cell (2 on bridges)
   const paths = [];
   const initTip = new Int32Array(K).fill(-1);
   const need = new Int16Array(K);
@@ -41,7 +44,8 @@ export function searchCompletions(state, options = {}) {
       dotIndex[d] = i;
     });
     for (const cell of strand) {
-      occ[cell] = c;
+      if (occ[cell] === -1 || occ[cell] === c) occ[cell] = c;
+      else if (bridges[cell]) occ2[cell] = c;
       onPath[cell] = 1;
     }
     visitedAtStart[c] = dotCells[c].filter((d) => onPath[d]).length;
@@ -52,7 +56,10 @@ export function searchCompletions(state, options = {}) {
 
   const nb = Array.from({ length: N }, (_, i) => neighborsOf(w, h, i, walls));
   let freeLeft = 0;
-  for (let i = 0; i < N; i++) if (occ[i] === -1) freeLeft++;
+  for (let i = 0; i < N; i++) {
+    if (occ[i] === -1) freeLeft++;
+    if (bridges[i] && occ2[i] === -1 && occ[i] !== -2) freeLeft++;
+  }
 
   const solutions = [];
   const seen = new Set(); // completions that colour the board identically count once
@@ -68,6 +75,7 @@ export function searchCompletions(state, options = {}) {
       for (const j of nb[i]) {
         const o = occ[j];
         if (o === -1) usable++;
+        else if (bridges[j] && occ2[j] === -1) usable++;
         else if (o >= from && ((dots[j] >= 0 && !onPath[j]) || j === initTip[o])) usable++;
       }
       if (usable < 2) return true;
@@ -78,7 +86,7 @@ export function searchCompletions(state, options = {}) {
   function finishColor(c) {
     if (c + 1 === K) {
       if (freeLeft === 0) {
-        const key = occ.join(',');
+        const key = occ.join(',') + '|' + occ2.join(',');
         if (!seen.has(key)) {
           seen.add(key);
           solutions.push(paths.map((p) => p.slice()));
@@ -97,14 +105,14 @@ export function searchCompletions(state, options = {}) {
       return;
     }
     for (const d of dotCells[c]) {
-      onPath[d] = 1;
+      onPath[d]++;
       paths[c].push(d);
       startIdx[c] = dotIndex[d];
       if (need[c] <= 1) finishColor(c);
       else walk(c, d, 1);
       startIdx[c] = -1;
       paths[c].pop();
-      onPath[d] = 0;
+      onPath[d]--;
       if (done()) return;
     }
   }
@@ -115,27 +123,52 @@ export function searchCompletions(state, options = {}) {
       aborted = true;
       return;
     }
+    // Leaving a bridge cell must go straight through.
+    const prevCell = paths[c][paths[c].length - 2];
+    const bridgeExitAxis = bridges[pos] && prevCell !== undefined
+      ? (prevCell % w === pos % w ? 'v' : 'h') : null;
     for (const j of nb[pos]) {
-      if (onPath[j]) continue;
+      if (paths[c].includes(j)) continue;
+      if (bridgeExitAxis && (pos % w === j % w ? 'v' : 'h') !== bridgeExitAxis) continue;
       if (occ[j] === -1) {
         occ[j] = c;
-        onPath[j] = 1;
+        onPath[j]++;
         freeLeft--;
         paths[c].push(j);
         walk(c, j, visited);
         paths[c].pop();
         freeLeft++;
-        onPath[j] = 0;
+        onPath[j]--;
         occ[j] = -1;
+      } else if (bridges[j] && occ2[j] === -1 && occ[j] !== c && dots[j] < 0) {
+        // Cross over a strand that already passes straight through
+        // perpendicular to our entry axis.
+        const other = occ[j];
+        const otherPath = paths[other];
+        const oi = otherPath.indexOf(j);
+        if (oi <= 0 || oi >= otherPath.length - 1) continue;
+        const otherAxis = otherPath[oi - 1] % w === j % w ? 'v' : 'h';
+        const otherAxisOut = otherPath[oi + 1] % w === j % w ? 'v' : 'h';
+        const entryAxis = pos % w === j % w ? 'v' : 'h';
+        if (otherAxis !== otherAxisOut || otherAxis === entryAxis) continue;
+        occ2[j] = c;
+        onPath[j]++;
+        freeLeft--;
+        paths[c].push(j);
+        walk(c, j, visited);
+        paths[c].pop();
+        freeLeft++;
+        onPath[j]--;
+        occ2[j] = -1;
       } else if (occ[j] === c && dots[j] >= 0) {
         // A path that ends on a lower-numbered dot than it started on is the reverse of one already counted.
         if (visited + 1 === need[c] && startIdx[c] >= 0 && dotIndex[j] < startIdx[c]) continue;
-        onPath[j] = 1;
+        onPath[j]++;
         paths[c].push(j);
         if (visited + 1 === need[c]) finishColor(c);
         else walk(c, j, visited + 1);
         paths[c].pop();
-        onPath[j] = 0;
+        onPath[j]--;
       }
       if (done()) return;
     }

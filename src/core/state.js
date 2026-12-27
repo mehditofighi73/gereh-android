@@ -19,9 +19,13 @@ export function createState(level) {
     dots: level.dots,
     dotCells: level.dotCells,
     prefill: level.prefill,
+    bridges: level.bridges || new Uint8Array(level.w * level.h),
+    bridgeCells: level.bridgeCells || [],
     symmetry: level.symmetry || null,
     strands: level.prefill.map((p) => p.slice()),
     occupancy: new Int16Array(level.w * level.h).fill(-1),
+    // Second strand crossing a bridge cell (occupancy holds the first).
+    bridgeSecond: new Int16Array(level.w * level.h).fill(-1),
     history: [],
     future: [],
     moves: 0,
@@ -36,9 +40,45 @@ export function createState(level) {
 
 export function rebuildOccupancy(state) {
   state.occupancy.fill(-1);
+  if (state.bridgeSecond) state.bridgeSecond.fill(-1);
   for (let c = 0; c < state.colors; c++) {
-    for (const cell of state.strands[c]) state.occupancy[cell] = c;
+    for (const cell of state.strands[c]) {
+      if (state.occupancy[cell] === -1 || state.occupancy[cell] === c) {
+        state.occupancy[cell] = c;
+      } else if (state.bridges?.[cell] && state.bridgeSecond) {
+        state.bridgeSecond[cell] = c;
+      }
+    }
   }
+}
+
+/** Owners of a cell: one colour normally, two on a crossed bridge. */
+export function cellOwners(state, cell) {
+  const owners = [];
+  if (state.occupancy[cell] >= 0) owners.push(state.occupancy[cell]);
+  if (state.bridgeSecond && state.bridgeSecond[cell] >= 0) {
+    owners.push(state.bridgeSecond[cell]);
+  }
+  return owners;
+}
+
+function axisBetween(state, a, b) {
+  return a % state.w === b % state.w ? 'v' : 'h';
+}
+
+/**
+ * How a strand passes a cell: 'h'/'v' when straight through, 'turn',
+ * 'tip' when the cell is the strand end, null when not on the strand.
+ */
+export function strandPassageAxis(state, color, cell) {
+  const strand = state.strands[color];
+  const i = strand.indexOf(cell);
+  if (i < 0) return null;
+  if (i === strand.length - 1) return 'tip';
+  if (i === 0) return 'tip';
+  const axisIn = axisBetween(state, strand[i - 1], cell);
+  const axisOut = axisBetween(state, cell, strand[i + 1]);
+  return axisIn === axisOut ? axisIn : 'turn';
 }
 
 export function cloneStrands(strands) {
@@ -116,7 +156,9 @@ export function applyStrandCompletion(state, color, cells) {
     const dotOwner = state.dots[cell];
     if (dotOwner >= 0 && dotOwner !== color) return false;
     const owner = state.occupancy[cell];
-    if (owner >= 0 && owner !== color) return false;
+    if (owner >= 0 && owner !== color && !state.bridges?.[cell]) return false;
+    if (state.bridges?.[cell] && state.bridgeSecond?.[cell] >= 0
+        && state.bridgeSecond[cell] !== color) return false;
     for (let other = 0; other < state.colors; other++) {
       if (other !== color && state.prefill[other]?.includes(cell)) return false;
     }
@@ -149,8 +191,18 @@ export function isColorComplete(state, color) {
 
 export function colorAtCell(state, cell) {
   if (state.dots[cell] >= 0) return state.dots[cell];
-  const owner = state.occupancy[cell];
-  return owner >= 0 ? owner : -1;
+  const owners = cellOwners(state, cell);
+  if (owners.length <= 1) return owners[0] ?? -1;
+  // Crossed bridge: prefer the strand that can still move (its tip is
+  // here, or it is incomplete), so a press grabs the playable strand.
+  for (const owner of owners) {
+    const strand = state.strands[owner];
+    if (strand[strand.length - 1] === cell) return owner;
+  }
+  for (const owner of owners) {
+    if (!isColorComplete(state, owner)) return owner;
+  }
+  return owners[0];
 }
 
 /**
@@ -293,7 +345,7 @@ export function reopenStroke(state, cell) {
     }
   } else {
     const owner = state.occupancy[cell];
-    if (owner >= 0 && owner !== color) return false;
+    if (owner >= 0 && owner !== color && !state.bridges?.[cell]) return false;
     const partner = fullMirrorPartner(state, color);
     if (partner >= 0) {
       const mCell = reflectCell(state.w, state.h, cell, state.symmetry);
@@ -352,6 +404,16 @@ export function dragTo(state, cell) {
 
   const strand = state.strands[color];
   const tip = strand[strand.length - 1];
+
+  // A strand on a bridge must leave straight through (or retrace back):
+  // turning on the bridge would collide with the crossing strand.
+  if (state.bridges?.[tip] && strand.length >= 2
+      && cell !== strand[strand.length - 2]
+      && areAdjacent(state.w, tip, cell)
+      && axisBetween(state, strand[strand.length - 2], tip)
+        !== axisBetween(state, tip, cell)) {
+    return { ok: false, reason: 'bridge-turn' };
+  }
 
   // Pointer interpolation may pass back over the blocked tip before reaching
   // a legal alternate neighbour; that sample must not keep the stroke locked.
@@ -424,11 +486,25 @@ export function dragTo(state, cell) {
   }
 
   const owner = state.occupancy[cell];
-  if (owner >= 0) {
-    const other = state.strands[owner];
-    const k = other.indexOf(cell);
-    if (k <= 0) return { ok: false, reason: 'foreign-dot' };
-    state.strands[owner] = other.slice(0, k);
+  if (owner >= 0 && owner !== color) {
+    if (state.bridges?.[cell]) {
+      // Crossing: allowed only over a strand that already passes
+      // straight through perpendicular to our entry axis, and only
+      // while the second slot is free.
+      const passage = strandPassageAxis(state, owner, cell);
+      const entryAxis = axisBetween(state, tip, cell);
+      if (state.bridgeSecond[cell] >= 0) return { ok: false, reason: 'bridge-full' };
+      if (passage === 'tip' || passage === 'turn' || passage === null) {
+        return { ok: false, reason: 'bridge-blocked' };
+      }
+      if (passage === entryAxis) return { ok: false, reason: 'bridge-axis' };
+      // fall through: cross without truncating the other strand
+    } else {
+      const other = state.strands[owner];
+      const k = other.indexOf(cell);
+      if (k <= 0) return { ok: false, reason: 'foreign-dot' };
+      state.strands[owner] = other.slice(0, k);
+    }
   }
 
   state.strands[color] = strand.concat(cell);

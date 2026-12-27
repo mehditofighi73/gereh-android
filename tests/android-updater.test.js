@@ -75,8 +75,10 @@ test('background worker and receiver strictly validate release data', () => {
   assert.match(source, /Result\.retry\(\)/);
   // Metered gate for automatic downloads.
   assert.match(source, /isActiveNetworkMetered\(\)/);
-  assert.match(source, /setAllowedOverMetered\(allowMetered\)/);
-  assert.match(source, /VISIBILITY_VISIBLE_NOTIFY_COMPLETED/);
+  // Metered rule is the download work's network constraint (parallel
+  // downloader), and progress shows in a foreground notification.
+  assert.match(source, /scheduleDownloadWork\(context, allowMetered\)/);
+  assert.match(source, /downloadProgressNotification/);
   // Download-complete receiver verifies off the main thread before notifying.
   assert.match(source, /class GerehDownloadReceiver extends BroadcastReceiver/);
   assert.match(source, /ACTION_DOWNLOAD_COMPLETE/);
@@ -154,4 +156,50 @@ test('a Wi-Fi-queued download is recognised so an explicit tap can override it',
   const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
   assert.match(app, /isQueuedForWifi\(updateState\.progress\)/);
   assert.match(app, /startUpdateDownload\(updateState\.asset, \{ explicit: true \}\)/);
+});
+
+test('parallel ranged downloader replaces single-connection DownloadManager', () => {
+  // Four ranged connections with persisted segment progress = resume.
+  assert.match(source, /class GerehDownloadWorker extends Worker/);
+  assert.match(source, /private static final int SEGMENTS = 4/);
+  assert.match(source, /setRequestProperty\("Range", range\)/);
+  assert.match(source, /"bytes=" \+ offset \+ "-" \+ end/);
+  assert.match(source, /download_segments/);
+  assert.match(source, /partFile\(context, fileName\)/);
+  // Single-stream fallback when the server ignores Range.
+  assert.match(source, /probeOrSingleStream/);
+  assert.match(source, /if \(code == 200\)/);
+  // Foreground progress notification + dataSync service declaration.
+  assert.match(source, /setForegroundAsync/);
+  assert.match(source, /FOREGROUND_SERVICE_TYPE_DATA_SYNC/);
+  assert.match(source, /android\.permission\.FOREGROUND_SERVICE_DATA_SYNC/);
+  assert.match(source, /SystemForegroundService/);
+  // Metered rule encoded as the work constraint; explicit override resumes.
+  assert.match(source, /allowMetered\s*\n?\s*\? NetworkType\.CONNECTED : NetworkType\.UNMETERED/);
+  assert.match(source, /Resume the same partial download on mobile data/);
+  // Generation guard prevents a cancelled worker overwriting its successor.
+  assert.match(source, /download_generation/);
+  assert.match(source, /generationCurrent\(\)/);
+  // Network loss pauses and retries instead of failing permanently.
+  assert.match(source, /PAUSED_WAITING_FOR_NETWORK/);
+  // Install + verify read the parallel file through a FileProvider.
+  assert.match(source, /class GerehFileProvider extends FileProvider/);
+  assert.match(source, /gerehfileprovider/);
+  assert.match(source, /new FileInputStream\(apk\)/);
+  // No new DownloadManager enqueue path remains for updates.
+  assert.doesNotMatch(source, /new DownloadManager\.Request/);
+});
+
+test('download speed tracker smooths samples and resets on restart', async () => {
+  const { createSpeedTracker, formatDownloadSpeed } = await import('../src/core/download-progress.js');
+  const tracker = createSpeedTracker();
+  assert.equal(tracker.sample(0, 0), null);
+  assert.equal(tracker.sample(1024 * 1024, 1000), 1024 * 1024);
+  assert.ok(tracker.sample(3 * 1024 * 1024, 2000) > 1024 * 1024);
+  assert.equal(tracker.sample(10, 3000), null); // restart resets
+  const t = (key, values) => `${key}:${values.speed}`;
+  assert.equal(formatDownloadSpeed(2.5 * 1024 * 1024, t), 'update.speedMb:2.5');
+  assert.equal(formatDownloadSpeed(50 * 1024, t), 'update.speedKb:50');
+  assert.equal(formatDownloadSpeed(null, t), '');
+  assert.equal(formatDownloadSpeed(0, t), '');
 });

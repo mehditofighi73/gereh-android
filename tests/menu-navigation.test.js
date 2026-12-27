@@ -47,7 +47,7 @@ test('menu panels preserve every feature action in its intended section', async 
   const html = await read('index.html');
 
   assert.deepEqual(actionsIn(panelHtml(html, 'home')), ['play', 'daily', 'knotwork', 'achievements']);
-  assert.deepEqual(actionsIn(panelHtml(html, 'games')), ['levels', 'mirror', 'live', 'daily']);
+  assert.deepEqual(actionsIn(panelHtml(html, 'games')), ['levels', 'mirror', 'bridge', 'live', 'daily']);
   assert.deepEqual(actionsIn(panelHtml(html, 'create')), ['knotwork', 'workshop', 'shamsa', 'sandbox']);
   assert.deepEqual(actionsIn(panelHtml(html, 'me')), ['profile', 'achievements', 'gallery', 'settings']);
   assert.match(panelHtml(html, 'home'), /data-action="achievements" data-achievements-tab="missions"/);

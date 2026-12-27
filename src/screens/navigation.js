@@ -5,6 +5,7 @@
 export function resolveBackDestination(mode) {
   if (mode === 'bonus') return 'profile';
   if (mode === 'mirror') return 'mirror';
+  if (mode === 'bridge') return 'bridge';
   if (mode === 'daily') return 'daily-hub';
   if (mode === 'live' || mode === 'sandbox') return 'menu';
   return 'levels';
@@ -13,6 +14,7 @@ export function resolveBackDestination(mode) {
 export function navigateBackFromGame(mode, {
   openProfile,
   openMirror,
+  openBridge,
   openDailyHub,
   openMenu,
   openLevels,
@@ -20,6 +22,7 @@ export function navigateBackFromGame(mode, {
   const dest = resolveBackDestination(mode);
   if (dest === 'profile') openProfile();
   else if (dest === 'mirror') openMirror();
+  else if (dest === 'bridge') (openBridge || openMenu)();
   else if (dest === 'daily-hub') openDailyHub();
   else if (dest === 'menu') openMenu();
   else openLevels();

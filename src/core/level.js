@@ -86,6 +86,27 @@ export function validateRawLevel(def) {
     }
   }
 
+  if (def.bridges !== undefined) {
+    if (!Array.isArray(def.bridges)) {
+      problems.push('bridges must be an array');
+    } else {
+      const seenBridges = new Set();
+      for (const pair of def.bridges) {
+        if (!isValidCoordPair(pair, w, h)) {
+          problems.push(`bridge out of bounds: ${JSON.stringify(pair)}`);
+          continue;
+        }
+        const key = `${pair[0]},${pair[1]}`;
+        if (seenBridges.has(key)) problems.push(`duplicate bridge at ${key}`);
+        seenBridges.add(key);
+        // A bridge on the border can never be crossed straight through.
+        if (pair[0] === 0 || pair[1] === 0 || pair[0] === w - 1 || pair[1] === h - 1) {
+          problems.push(`bridge on border at ${key}`);
+        }
+      }
+    }
+  }
+
   if (def.solution !== undefined) {
     if (!Array.isArray(def.solution)) {
       problems.push('solution must be an array');
@@ -132,6 +153,14 @@ export function normalizeLevel(def) {
     prefill[Number(c)] = cells.map(([x, y]) => cellIndex(w, x, y));
   }
 
+  const bridges = new Uint8Array(w * h);
+  const bridgeCells = [];
+  for (const [x, y] of def.bridges || []) {
+    const idx = cellIndex(w, x, y);
+    bridges[idx] = 1;
+    bridgeCells.push(idx);
+  }
+
   const solution = (def.solution || []).map((seg) => seg.map(([x, y]) => cellIndex(w, x, y)));
 
   return {
@@ -145,6 +174,8 @@ export function normalizeLevel(def) {
     dots,
     dotCells,
     prefill,
+    bridges,
+    bridgeCells,
     solution,
     difficulty: def.difficulty || 1,
     tutorial: def.tutorial || null,
@@ -159,9 +190,11 @@ export function validateLevel(level) {
   if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > MAX_BOARD_DIM || h > MAX_BOARD_DIM) {
     return [`invalid board dimensions: ${String(w)}x${String(h)}`];
   }
+  const bridges = level.bridges || new Uint8Array(w * h);
   const size = w * h;
   const problems = [];
   const seen = new Set();
+  const bridgeUse = new Map(); // cell -> [{color, axis}]
 
   for (let c = 0; c < solution.length; c++) {
     const seg = solution[c];
@@ -175,7 +208,20 @@ export function validateLevel(level) {
         problems.push(`colour ${c}: cell ${String(cell)} out of bounds`);
         continue;
       }
-      if (seen.has(cell)) problems.push(`colour ${c}: cell ${cell} used twice`);
+      if (seen.has(cell) && !bridges[cell]) problems.push(`colour ${c}: cell ${cell} used twice`);
+      if (bridges[cell]) {
+        const prev = seg[i - 1];
+        const next = seg[i + 1];
+        if (prev === undefined || next === undefined) {
+          problems.push(`colour ${c}: strand ends on bridge cell ${cell}`);
+        } else {
+          const axisIn = prev % w === cell % w ? 'v' : 'h';
+          const axisOut = next % w === cell % w ? 'v' : 'h';
+          if (axisIn !== axisOut) problems.push(`colour ${c}: strand turns on bridge cell ${cell}`);
+          if (!bridgeUse.has(cell)) bridgeUse.set(cell, []);
+          bridgeUse.get(cell).push({ color: c, axis: axisIn });
+        }
+      }
       seen.add(cell);
       if (walls[cell]) problems.push(`colour ${c}: cell ${cell} is a wall`);
       if (i > 0 && Number.isInteger(seg[i - 1]) && seg[i - 1] >= 0 && seg[i - 1] < size && !areAdjacent(w, seg[i - 1], cell)) {
@@ -201,8 +247,22 @@ export function validateLevel(level) {
     if (!seen.has(i)) problems.push(`cell ${i} is never covered`);
   }
 
-  // dots must not sit on walls
+  // dots must not sit on walls or bridges
   for (let i = 0; i < size; i++) if (dots[i] >= 0 && walls[i]) problems.push(`dot on wall at ${i}`);
+  for (let i = 0; i < size; i++) if (dots[i] >= 0 && bridges[i]) problems.push(`dot on bridge at ${i}`);
+  for (let i = 0; i < size; i++) if (walls[i] && bridges[i]) problems.push(`wall on bridge at ${i}`);
+  // every bridge must be crossed by exactly two strands, perpendicular
+  for (let i = 0; i < size; i++) {
+    if (!bridges[i]) continue;
+    const uses = bridgeUse.get(i) || [];
+    if (uses.length !== 2) {
+      problems.push(`bridge cell ${i} crossed ${uses.length} times, expected 2`);
+    } else if (uses[0].axis === uses[1].axis) {
+      problems.push(`bridge cell ${i} crossed on the same axis twice`);
+    } else if (uses[0].color === uses[1].color) {
+      problems.push(`bridge cell ${i} crossed twice by colour ${uses[0].color}`);
+    }
+  }
 
   return problems;
 }

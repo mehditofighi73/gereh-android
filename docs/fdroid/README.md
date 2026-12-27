@@ -19,11 +19,16 @@ Gradle assemble the release APK.
 The recipe builds with `GEREH_FDROID=1` for both the web build and
 `scripts/patch-android-updater.mjs`. That variant:
 
-- hides the in-app updater UI in the JavaScript bundle;
+- hides the in-app updater UI, and resolves the updater JavaScript
+  modules (`release-update`, `update-policy`, `download-progress` and the
+  native-plugin bridge) to inert stubs in `src/core/fdroid-stubs/` and
+  `src/fdroid-stubs/`, so no release-check/download code or update URL is
+  present in the bundle at all («چه‌خبر؟» lives in `src/core/whats-new.js`
+  and is not stubbed);
 - omits the native updater code, its permissions and its WorkManager job;
 - removes the `INTERNET` permission;
 - writes `versionName`/`versionCode` into the generated
-  `android/app/build.gradle` (2.8.0 / 2080099 for the first submission;
+  `android/app/build.gradle` (2.8.1 / 2080199 for the first submission;
   the version code formula adds a suffix of 99 for stable releases).
 
 This matters for policy: an app distributed by F-Droid must not update
@@ -31,21 +36,23 @@ itself outside F-Droid, and with no network permission, no ads and no
 tracking there should be **no anti-features** to declare for this build
 (no `Ads`, `Tracking`, `NonFreeDep`, `NonFreeNet`, `UpstreamNonFree`, …).
 If a reviewer asks about the updater in the GitHub build, the answer is
-that it is compiled out of the F-Droid variant, not merely disabled at
-runtime. Be ready to point at the `GEREH_FDROID` switch in the tagged
+that its modules are compiled out of the F-Droid variant (stubbed at
+resolve time in `vite.config.js`), not merely disabled at runtime: the
+bundle contains no update URL and registers no updater plugin. Be ready
+to point at the `GEREH_FDROID` switch and the stub modules in the tagged
 source.
 
 ## Before submitting
 
-1. **Tag the release.** The recipe builds version 2.8.0, so the `v2.8.0`
+1. **Tag the release.** The recipe builds version 2.8.1, so the `v2.8.1`
    tag must exist on GitHub and point at the exact commit to be built,
-   with `version` in `package.json` already at 2.8.0.
+   with `version` in `package.json` already at 2.8.1.
 2. **Fill in the commit placeholder.** The recipe intentionally contains
-   `commit: REPLACE_WITH_V2.8.0_TAG_COMMIT`. Replace it with the full
+   `commit: REPLACE_WITH_V2.8.1_TAG_COMMIT`. Replace it with the full
    40-character hash the tag points at:
 
    ```sh
-   git rev-parse v2.8.0^{}
+   git rev-parse v2.8.1^{}
    ```
 
    Use the hash, not the tag name. **Until this is done the file is not
@@ -59,13 +66,13 @@ source.
    `fastlane/metadata/android/<locale>/` with `title.txt`,
    `short_description.txt`, `full_description.txt`, `images/icon.png`,
    `images/phoneScreenshots/…` and
-   `changelogs/2080099.txt` (named by version code). This must be present
+   `changelogs/2080199.txt` (named by version code). This must be present
    in the tagged tree; if a locale or the changelog is missing, add it
    before tagging rather than after. Do not put `Name`/`Summary`/
    `Description` in the yml instead — those fields override the in-repo
    metadata and reviewers will ask for them to be removed.
 4. **Confirm the version code matches.** The APK produced by the recipe
-   must report `versionCode 2080099` / `versionName 2.8.0`, exactly as in
+   must report `versionCode 2080199` / `versionName 2.8.1`, exactly as in
    the `Builds` entry and `CurrentVersionCode`. F-Droid checks the built
    APK against the metadata and fails the build on a mismatch.
 
@@ -163,7 +170,7 @@ container build above is where they will show up.
   extracts version name and code from committed files; or fall back to
   manual updates (`UpdateCheckMode: Static`, `AutoUpdateMode: None`)
   and open a small fdroiddata MR per release. Do not claim auto-updates
-  work until `checkupdates` has been seen to find 2.8.0.
+  work until `checkupdates` has been seen to find 2.8.1.
 - **Downloading Node in `sudo`.** The recipe downloads the official
   Node v22.23.1 linux-x64 tarball and verifies it against a pinned
   SHA-256 before extracting to `/usr/local`. Reviewers may ask why the

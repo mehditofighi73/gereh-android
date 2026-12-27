@@ -1,4 +1,6 @@
-import { compareVersions } from './release-update.js';
+import { compareVersions, isValidVersion } from './version-compare.js';
+
+export { isValidVersion };
 
 /**
  * Pure decision logic for the automatic update system.
@@ -13,12 +15,6 @@ export const UPDATE_REMIND_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
 export const UPDATE_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
 export const UPDATE_CHECK_FAILURE_BACKOFF_MS = 30 * 60 * 1000;
 export const UPDATE_DOWNLOAD_MAX_AUTO_RETRIES = 3;
-
-const VERSION_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/;
-
-export function isValidVersion(value) {
-  return typeof value === 'string' && VERSION_PATTERN.test(value);
-}
 
 /**
  * Decide whether an automatic (non-user-initiated) update check may run.
@@ -240,98 +236,4 @@ export function canReuseDownload({
   return ['pending', 'running', 'paused', 'successful'].includes(status);
 }
 
-/**
- * Per-version «چه‌خبر؟» notes. The newest applicable unseen entry wins, so
- * upgrading straight from an old version to the current one shows the
- * current notes rather than stale bullets from an intermediate release.
- */
-export const WHATS_NEW_ENTRIES = Object.freeze([
-  Object.freeze({
-    version: '2.8.0',
-    itemKeys: Object.freeze([
-      'whatsnew280.item1',
-      'whatsnew280.item2',
-    ]),
-  }),
-  Object.freeze({
-    version: '2.7.0',
-    itemKeys: Object.freeze([
-      'whatsnew270.item1',
-      'whatsnew270.item2',
-      'whatsnew270.item3',
-      'whatsnew270.item4',
-    ]),
-  }),
-  Object.freeze({
-    version: '2.6.0',
-    itemKeys: Object.freeze([
-      'whatsnew260.item1',
-      'whatsnew260.item2',
-      'whatsnew260.item3',
-      'whatsnew260.item4',
-    ]),
-  }),
-  Object.freeze({
-    version: '2.5.0',
-    itemKeys: Object.freeze([
-      'whatsnew250.item1',
-      'whatsnew250.item2',
-      'whatsnew250.item3',
-      'whatsnew250.item4',
-    ]),
-  }),
-  Object.freeze({
-    version: '2.4.2',
-    itemKeys: Object.freeze([
-      'whatsnew242.item1',
-      'whatsnew242.item2',
-    ]),
-  }),
-  Object.freeze({
-    version: '2.4.1',
-    itemKeys: Object.freeze([
-      'whatsnew241.item1',
-      'whatsnew241.item2',
-      'whatsnew241.item3',
-    ]),
-  }),
-  Object.freeze({
-    version: '2.4.0',
-    itemKeys: Object.freeze([
-      'whatsnew.item1',
-      'whatsnew.item2',
-      'whatsnew.item3',
-    ]),
-  }),
-]);
-
-export function selectWhatsNew({
-  lastSeenVersion = null,
-  currentVersion,
-  hasExistingData = false,
-  entries = WHATS_NEW_ENTRIES,
-} = {}) {
-  if (!isValidVersion(currentVersion)) return null;
-  if (!isValidVersion(lastSeenVersion) && !hasExistingData) return null;
-  const applicable = entries
-    .filter((entry) => isValidVersion(entry?.version)
-      && compareVersions(entry.version, currentVersion) <= 0
-      && (!isValidVersion(lastSeenVersion)
-        || compareVersions(lastSeenVersion, entry.version) < 0))
-    .sort((a, b) => compareVersions(b.version, a.version));
-  return applicable[0] || null;
-}
-
-/**
- * Whether the «چه‌خبر؟» sheet should be shown once for `currentVersion`.
- *
- * - Fresh install (no last-seen version, no existing player data): never;
- *   the tutorial owns the first run.
- * - Upgrade from a build that predates last-seen tracking (no last-seen
- *   version but existing player data): show the newest applicable notes.
- * - Recorded last-seen version older than an applicable entry: show it.
- * - Same or newer last-seen version: never again.
- */
-export function shouldShowWhatsNew(options = {}) {
-  return selectWhatsNew(options) !== null;
-}
+export { WHATS_NEW_ENTRIES, selectWhatsNew, shouldShowWhatsNew } from './whats-new.js';

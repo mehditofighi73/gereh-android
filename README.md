@@ -6,7 +6,7 @@
 
 Gereh is an offline-first, bilingual (Persian RTL / English LTR) puzzle game built with HTML Canvas and packaged as a native Android app with Capacitor. Connect matching knots and fill every tile. No account, no server, no ads, no tracking — progress stays on the device.
 
-Current release: **v2.8.0** — [download the signed Android APK](https://github.com/mehditofighi73/gereh-android/releases/latest)
+Current release: **v2.8.1** — [download the signed Android APK](https://github.com/mehditofighi73/gereh-android/releases/latest)
 
 ## Game
 

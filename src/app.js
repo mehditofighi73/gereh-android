@@ -45,17 +45,18 @@ import { VERSION } from './version.js';
 import { UPDATER_ENABLED } from './core/build-variant.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt, isTransientReleaseCheckError } from './core/release-update.js';
 import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes, isQueuedForWifi, createSpeedTracker, formatDownloadSpeed } from './core/download-progress.js';
+import { selectWhatsNew } from './core/whats-new.js';
 import {
   shouldCheckNow,
   decideUpdateAction,
-  selectWhatsNew,
   classifyDownloadFailure,
   decideDownloadRetry,
   normalizeVerificationOutcome,
   pausedReasonKind,
   UPDATE_SNOOZE_MS,
 } from './core/update-policy.js';
-import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText, GerehUpdater } from './native.js';
+import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText } from './native.js';
+import { GerehUpdater } from './native-updater.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { navigateBackFromGame } from './screens/navigation.js';
 import { renderMirrorLevelsScreen } from './screens/mirror.js';

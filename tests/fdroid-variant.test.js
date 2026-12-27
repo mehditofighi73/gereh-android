@@ -15,7 +15,7 @@ test('default build keeps the updater enabled', () => {
 
 test('vite config and patch script share the GEREH_FDROID switch', async () => {
   const vite = await read('vite.config.js');
-  assert.match(vite, /__GEREH_FDROID__.*GEREH_FDROID === '1'/s);
+  assert.match(vite, /GEREH_FDROID === '1'/);
   const patch = await read('scripts/patch-android-updater.mjs');
   assert.match(patch, /process\.env\.GEREH_FDROID === '1'/);
   assert.match(patch, /android\\.permission\\.INTERNET/);
@@ -39,4 +39,34 @@ test('fastlane metadata respects F-Droid limits for both locales', async () => {
     const icon = await stat(new URL('../' + base + 'images/icon.png', import.meta.url));
     assert.ok(icon.size > 0, `${locale} icon`);
   }
+});
+
+test('F-Droid bundle contains no updater code or update URL', async () => {
+  const { execFile } = await import('node:child_process');
+  const { mkdtemp, readdir, readFile: read } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { promisify } = await import('node:util');
+  const run = promisify(execFile);
+  const viteBin = new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname;
+  const buildBundle = async (env) => {
+    const outDir = await mkdtemp(join(tmpdir(), 'gereh-build-'));
+    await run(process.execPath, [viteBin, 'build', '--outDir', outDir], {
+      cwd: new URL('..', import.meta.url).pathname,
+      env: { ...process.env, ...env },
+    });
+    const assets = await readdir(join(outDir, 'assets'));
+    let bundle = '';
+    for (const name of assets.filter((n) => n.endsWith('.js'))) {
+      bundle += await read(join(outDir, 'assets', name), 'utf8');
+    }
+    return bundle;
+  };
+  const fdroid = await buildBundle({ GEREH_FDROID: '1' });
+  for (const needle of ['api.github.com', 'releases/latest', 'GerehUpdater', 'browser_download_url']) {
+    assert.ok(!fdroid.includes(needle), `F-Droid bundle must not contain ${needle}`);
+  }
+  const github = await buildBundle({});
+  assert.ok(github.includes('api.github.com'), 'GitHub bundle keeps the updater');
+  assert.ok(github.includes('GerehUpdater'), 'GitHub bundle keeps the updater plugin');
 });

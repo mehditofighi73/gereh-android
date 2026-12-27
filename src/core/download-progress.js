@@ -1,3 +1,8 @@
+/** DownloadManager PAUSED_QUEUED_FOR_WIFI: queued, waiting for unmetered. */
+export function isQueuedForWifi(progress) {
+  return progress?.status === 'paused' && Number(progress?.reason) === 3;
+}
+
 export function formatDownloadProgress(progress, t, formatNumber = (value) => String(value)) {
   const downloadedBytes = Math.max(0, Number(progress?.downloadedBytes) || 0);
   const totalBytes = Number(progress?.totalBytes);

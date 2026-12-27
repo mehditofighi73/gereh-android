@@ -144,3 +144,14 @@ test('release check and download failures retry only when transient, bounded and
   // Paused reasons reach the UI; paused is never treated as failure.
   assert.match(source, /STATUS_PAUSED\) \{\s*\/\/ Paused reasons/);
 });
+
+test('a Wi-Fi-queued download is recognised so an explicit tap can override it', async () => {
+  const { isQueuedForWifi } = await import('../src/core/download-progress.js');
+  assert.equal(isQueuedForWifi({ status: 'paused', reason: 3 }), true);
+  assert.equal(isQueuedForWifi({ status: 'paused', reason: 2 }), false);
+  assert.equal(isQueuedForWifi({ status: 'running', reason: 3 }), false);
+  assert.equal(isQueuedForWifi(null), false);
+  const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /isQueuedForWifi\(updateState\.progress\)/);
+  assert.match(app, /startUpdateDownload\(updateState\.asset, \{ explicit: true \}\)/);
+});

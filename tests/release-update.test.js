@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, findLatestAndroidAsset, fetchLatestAndroidRelease, GITHUB_RELEASES_API } from '../src/core/release-update.js';
+import { compareVersions, findLatestAndroidAsset, fetchLatestAndroidRelease, isTransientReleaseCheckError, GITHUB_RELEASES_API } from '../src/core/release-update.js';
 
 test('semantic versions order prereleases below stable releases', () => {
   assert.equal(compareVersions('1.6.0-rc.1', '1.6.0'), -1);
@@ -63,3 +63,25 @@ test('latest release request uses GitHub API and no-store caching', async () => 
   assert.equal(result, expected);
 });
 
+
+
+test('release check failures distinguish transient network/rate-limit from unusable data', async () => {
+  for (const status of [403, 408, 429, 500, 503]) {
+    await assert.rejects(
+      fetchLatestAndroidRelease(async () => ({ ok: false, status })),
+      (error) => error.status === status && isTransientReleaseCheckError(error),
+    );
+  }
+  await assert.rejects(
+    fetchLatestAndroidRelease(async () => ({ ok: false, status: 404 })),
+    (error) => error.status === 404 && !isTransientReleaseCheckError(error),
+  );
+  await assert.rejects(
+    fetchLatestAndroidRelease(async () => { throw new TypeError('offline'); }),
+    (error) => error.kind === 'network' && isTransientReleaseCheckError(error),
+  );
+  assert.throws(
+    () => findLatestAndroidAsset({ tag_name: 'v1.6.0', draft: true, prerelease: false, assets: [] }),
+    (error) => error.kind === 'unusable' && !isTransientReleaseCheckError(error),
+  );
+});

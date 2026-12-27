@@ -10,7 +10,7 @@ test('native updater accepts integer JSON values for DownloadManager IDs', () =>
   assert.match(source, /rawId instanceof Number/);
   assert.match(source, /number[.]longValue[(][)]/);
   assert.doesNotMatch(source, /call[.]getLong[(]"downloadId"[)]/);
-  assert.equal((source.match(/readDownloadId[(]call[)]/g) || []).length, 3);
+  assert.equal((source.match(/readDownloadId[(]call[)]/g) || []).length, 4);
 });
 
 test('unknown content length never reports a misleading zero-percent download', () => {
@@ -32,7 +32,7 @@ test('native updater persists download state and verifies the exact published ch
   assert.match(source, /clearPendingDownload\(PluginCall call\)/);
   assert.match(source, /verifyDownloadedSha256\(PluginCall call\)/);
   assert.match(source, /MessageDigest\.getInstance\("SHA-256"\)/);
-  assert.match(source, /checksumUrl\.startsWith\(prefix\)/);
+  assert.match(source, /expectedChecksumUrl\.equals\(checksumUrl\)/);
   assert.match(source, /downloadManager\(context\)\.remove\(downloadId\)/);
 });
 
@@ -95,8 +95,52 @@ test('patch script is idempotent for manifest and gradle edits', () => {
     'GerehUpdaterPlugin.java',
     'GerehUpdateManager.java',
     'GerehUpdateWorker.java',
+    'GerehUpdateRetryWorker.java',
     'GerehDownloadReceiver.java',
   ]) {
     assert.match(source, new RegExp(file.replace('.', '[.]')));
   }
+});
+
+
+test('checksum verification is tri-state and transient errors keep the APK', () => {
+  assert.match(source, /enum VerificationResult/);
+  assert.match(source, /TRANSIENT_ERROR/);
+  assert.match(source, /recordVerificationTransient/);
+  assert.match(source, /"verify-pending"/);
+  assert.match(source, /scheduleVerifyRetry\(context\)/);
+  assert.match(source, /result\.put\("outcome"/);
+  assert.match(source, /result\.put\("valid"/);
+  // In-call checksum fetch retries, then background WorkManager retry.
+  assert.match(source, /fetchExpectedChecksum/);
+  assert.match(source, /for \(int attempt = 0; attempt < 3; attempt\+\+\)/);
+  assert.match(source, /VERIFY_RETRY_WORK_NAME/);
+  assert.match(source, /ExistingWorkPolicy\.KEEP/);
+  // Mismatch (including a checksum naming another file) deletes the APK.
+  assert.match(source, /Published checksum names a different APK/);
+  assert.match(source, /recordVerificationMismatch/);
+});
+
+test('release check and download failures retry only when transient, bounded and deduped', () => {
+  assert.match(source, /isTransientHttpStatus/);
+  assert.match(source, /status == 403/);
+  assert.match(source, /status == 429/);
+  assert.match(source, /throw new IOException\(\s*"Transient GitHub release check failure/);
+  assert.match(source, /getRunAttemptCount\(\) < 3 \? Result\.retry\(\)/);
+  assert.match(source, /isTransientDownloadFailure/);
+  assert.match(source, /ERROR_HTTP_DATA_ERROR/);
+  assert.match(source, /ERROR_CANNOT_RESUME/);
+  assert.match(source, /ERROR_INSUFFICIENT_SPACE/);
+  assert.match(source, /MAX_AUTO_DOWNLOAD_RETRIES = 3/);
+  assert.match(source, /handleDownloadFailure/);
+  assert.match(source, /scheduleDownloadRetry\(context, nextAttempt\)/);
+  assert.match(source, /NetworkType\.UNMETERED/);
+  assert.match(source, /class GerehUpdateRetryWorker extends Worker/);
+  assert.match(source, /RETRY_MODE_VERIFY/);
+  assert.match(source, /RETRY_MODE_DOWNLOAD/);
+  // Notification dedupe per version/kind/reason and per ready version.
+  assert.match(source, /last_failure_notified_key/);
+  assert.match(source, /last_ready_notified_version/);
+  // Paused reasons reach the UI; paused is never treated as failure.
+  assert.match(source, /STATUS_PAUSED\) \{\s*\/\/ Paused reasons/);
 });

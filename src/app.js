@@ -41,9 +41,18 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
-import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt } from './core/release-update.js';
+import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt, isTransientReleaseCheckError } from './core/release-update.js';
 import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes } from './core/download-progress.js';
-import { shouldCheckNow, decideUpdateAction, shouldShowWhatsNew, UPDATE_SNOOZE_MS } from './core/update-policy.js';
+import {
+  shouldCheckNow,
+  decideUpdateAction,
+  selectWhatsNew,
+  classifyDownloadFailure,
+  decideDownloadRetry,
+  normalizeVerificationOutcome,
+  pausedReasonKind,
+  UPDATE_SNOOZE_MS,
+} from './core/update-policy.js';
 import { triggerHaptic, isNative, shareTextFile, shareImageFile, shareText as shareNativeText, GerehUpdater } from './native.js';
 import { exportBackupFile, downloadTextFile, isShareCancelled } from './backup-export.js';
 import { navigateBackFromGame } from './screens/navigation.js';
@@ -160,7 +169,7 @@ export function createApp() {
 
   let dailyCalYear = new Date().getFullYear();
   let dailyCalMonth = new Date().getMonth() + 1;
-  let updateState = { phase: 'idle', asset: null, notes: '', progress: null, downloadId: null };
+  let updateState = { phase: 'idle', asset: null, notes: '', progress: null, downloadId: null, errorMessage: null, errorKind: null, failureReason: null };
   let updatePollToken = 0;
   let updatePollPromise = null;
   let updatePollDownloadId = null;
@@ -2592,7 +2601,7 @@ export function createApp() {
     const banner = el('update-banner');
     if (!banner) return;
     const { phase, asset, notes, progress } = updateState;
-    const visible = Boolean(asset) && ['available', 'wait-metered', 'downloading', 'paused', 'verifying', 'ready', 'failed'].includes(phase);
+    const visible = Boolean(asset) && ['available', 'wait-metered', 'downloading', 'paused', 'verifying', 'verify-pending', 'retry-waiting', 'ready', 'failed'].includes(phase);
     banner.hidden = !visible;
     if (!visible) return;
 
@@ -2603,10 +2612,17 @@ export function createApp() {
       downloading: 'update.banner.downloading',
       paused: 'update.banner.paused',
       verifying: 'update.banner.verifying',
+      'verify-pending': 'update.banner.verifyPending',
+      'retry-waiting': 'update.banner.retryWaiting',
       ready: 'update.banner.ready',
       failed: 'update.banner.failed',
     };
-    el('update-banner-text').textContent = t(textKeys[phase] || 'update.banner.available', { version });
+    const bannerTextKey = phase === 'paused' && pausedReasonKind(progress?.reason) === 'waiting-network'
+      ? 'update.banner.waitingNetwork'
+      : textKeys[phase] || 'update.banner.available';
+    el('update-banner-text').textContent = phase === 'failed' && updateState.errorMessage
+      ? updateState.errorMessage
+      : t(bannerTextKey, { version });
 
     const notesEl = el('update-banner-notes');
     notesEl.hidden = !notes;
@@ -2627,6 +2643,9 @@ export function createApp() {
     const primaryLabels = {
       available: 'update.banner.download',
       'wait-metered': 'update.banner.download',
+      paused: 'update.banner.resume',
+      'verify-pending': 'update.banner.retry',
+      'retry-waiting': 'update.banner.retry',
       failed: 'update.banner.retry',
       ready: 'update.banner.install',
     };
@@ -2640,8 +2659,8 @@ export function createApp() {
     if (!progressEl) return;
     const { phase, asset, progress } = updateState;
     const details = downloadProgressDetails(progress);
-    const showProgress = ['downloading', 'paused', 'verifying'].includes(phase);
-    const percentage = phase === 'verifying' ? 100 : details.percentage;
+    const showProgress = ['downloading', 'paused', 'verifying', 'verify-pending'].includes(phase);
+    const percentage = ['verifying', 'verify-pending'].includes(phase) ? 100 : details.percentage;
     progressEl.hidden = !showProgress;
     progressEl.classList.toggle('is-indeterminate', showProgress && percentage === null);
     if (percentage === null) progressEl.removeAttribute('aria-valuenow');
@@ -2678,26 +2697,89 @@ export function createApp() {
       snoozed: t('about.updateFound', { version }),
       'wait-metered': t('update.banner.waitMetered', { version }),
       downloading: formatDownloadProgress(progress, t, (value) => i18n.num(Number(value))),
-      paused: t('about.updatePaused'),
+      paused: formatDownloadProgress(
+        { ...progress, status: 'paused' }, t, (value) => i18n.num(Number(value))),
       verifying: t('about.updateVerifying'),
+      'verify-pending': errorMessage || t('about.updateChecksumNetworkFailed'),
+      'retry-waiting': t('about.updateRetryWaiting'),
       ready: t('update.banner.ready', { version }),
       installing: t('about.updateInstalling'),
       failed: errorMessage || t('about.updateFailed'),
     };
     if (statusByPhase[phase]) status.textContent = statusByPhase[phase];
-    const busy = ['checking', 'downloading', 'paused', 'verifying', 'installing'].includes(phase);
+    const busy = ['checking', 'downloading', 'verifying', 'installing'].includes(phase);
     button.disabled = busy;
     button.textContent = phase === 'ready'
       ? t('update.banner.install')
-      : phase === 'failed'
+      : ['failed', 'verify-pending', 'retry-waiting'].includes(phase)
         ? t('update.banner.retry')
-        : t('about.update');
+        : phase === 'paused'
+          ? t('update.banner.resume')
+          : t('about.update');
     renderProgressView({
       progress: 'about-update-progress',
       fill: 'about-update-progress-fill',
       percent: 'about-update-percent',
       sizes: 'about-update-sizes',
     });
+    renderUpdateDiagnostics();
+  }
+
+  function updateDiagnosticsStateKey(phase) {
+    return {
+      idle: 'update.state.idle',
+      checking: 'update.state.checking',
+      current: 'update.state.current',
+      available: 'update.state.available',
+      'wait-metered': 'update.state.waitMetered',
+      downloading: 'update.state.downloading',
+      paused: 'update.state.paused',
+      verifying: 'update.state.verifying',
+      'verify-pending': 'update.state.verifyPending',
+      'retry-waiting': 'update.state.retryWaiting',
+      ready: 'update.state.ready',
+      installing: 'update.state.installing',
+      failed: 'update.state.failed',
+      snoozed: 'update.state.snoozed',
+    }[phase] || 'update.state.idle';
+  }
+
+  // Compact support diagnostics from already-persisted state only: when the
+  // last successful check ran and where the update state machine stands.
+  function renderUpdateDiagnostics() {
+    const diagnostics = el('about-update-diagnostics');
+    if (!diagnostics) return;
+    const lastCheckAt = Number(store.getSetting('updateLastCheckAt', 0));
+    let time = t('about.updateDiagnosticsNever');
+    if (Number.isFinite(lastCheckAt) && lastCheckAt > 0) {
+      try {
+        time = new Intl.DateTimeFormat(i18n.lang === 'fa' ? 'fa-IR' : 'en-GB', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(new Date(lastCheckAt));
+      } catch {
+        time = new Date(lastCheckAt).toLocaleString();
+      }
+      time = i18n.num(time);
+    }
+    diagnostics.textContent = t('about.updateDiagnostics', {
+      time,
+      state: t(updateDiagnosticsStateKey(updateState.phase)),
+    });
+  }
+
+  async function refreshNativeUpdateDiagnostics() {
+    if (!isNative()) return;
+    try {
+      const state = await GerehUpdater.getUpdateState();
+      const nativeLastCheckAt = Number(state?.lastCheckAt || 0);
+      if (nativeLastCheckAt > Number(store.getSetting('updateLastCheckAt', 0))) {
+        store.setSetting('updateLastCheckAt', nativeLastCheckAt);
+      }
+    } catch {
+      // Diagnostics are best-effort and must never block About.
+    }
+    renderUpdateDiagnostics();
   }
 
   function setUpdatePhase(phase, patch = {}) {
@@ -2706,26 +2788,66 @@ export function createApp() {
     renderAboutUpdate();
   }
 
+  function downloadFailureMessage(reason, errorKind = null) {
+    const kind = errorKind || classifyDownloadFailure(reason).kind;
+    if (kind === 'insufficient-space') return t('about.updateDownloadSpaceFailed');
+    if (kind === 'mismatch') return t('about.updateIntegrityFailed');
+    if (kind === 'verify-transient') return t('about.updateChecksumNetworkFailed');
+    return t('about.updateDownloadPermanentFailed');
+  }
+
   async function nativeDownloadStateFor(asset) {
     if (!isNative() || !asset) return 'none';
     try {
       const state = await GerehUpdater.getUpdateState();
+      const nativeLastCheckAt = Number(state?.lastCheckAt || 0);
+      if (nativeLastCheckAt > Number(store.getSetting('updateLastCheckAt', 0))) {
+        store.setSetting('updateLastCheckAt', nativeLastCheckAt);
+      }
       if (state.version !== asset.version) return 'none';
       if (state.downloadId) updateState.downloadId = state.downloadId;
       if (state.state === 'ready') return 'ready';
-      if (state.state === 'failed') return 'failed';
-      if (state.state === 'downloading') {
+      if (state.state === 'retry-waiting') return 'retry-waiting';
+      if (state.state === 'failed') {
+        updateState.errorKind = state.failureKind || null;
+        updateState.failureReason = state.failureReason ?? null;
+        updateState.errorMessage = downloadFailureMessage(
+          state.failureReason, state.failureKind);
+        return 'failed';
+      }
+      if (['downloading', 'verify-pending'].includes(state.state) && state.downloadId) {
         try {
           const status = await GerehUpdater.getDownloadStatus({ downloadId: state.downloadId });
           updateState.progress = status;
-          if (status.status === 'successful') return 'verifying';
-          if (status.status === 'failed') return 'failed';
+          if (status.status === 'successful') {
+            return state.state === 'verify-pending' ? 'verify-pending' : 'verifying';
+          }
+          if (status.status === 'failed') {
+            // The completion receiver may have been missed while the app
+            // was closed: classify/schedule the bounded retry now instead
+            // of settling straight into a manual-only failure.
+            updateState.failureReason = status.reason ?? null;
+            try {
+              const outcome = await GerehUpdater.handleDownloadFailure({
+                downloadId: state.downloadId,
+                reason: status.reason ?? null,
+              });
+              updateState.errorKind = outcome?.kind || null;
+              if (outcome?.retryScheduled) return 'retry-waiting';
+              updateState.errorMessage = downloadFailureMessage(
+                status.reason, outcome?.kind);
+            } catch {
+              updateState.errorMessage = downloadFailureMessage(status.reason);
+            }
+            return 'failed';
+          }
           if (status.status === 'paused') return 'paused';
           return 'downloading';
         } catch {
           return 'none';
         }
       }
+      if (state.state === 'verify-pending') return 'verify-pending';
     } catch {
       // Fall through to a fresh decision.
     }
@@ -2781,8 +2903,26 @@ export function createApp() {
       if (updateState.downloadId) pollUpdateDownload(updateState.downloadId, asset);
       return decision;
     }
+    if (decision.action === 'verify-pending') {
+      setUpdatePhase('verify-pending', {
+        errorKind: 'verify-transient',
+        errorMessage: t('about.updateChecksumNetworkFailed'),
+      });
+      // Re-verify the kept file; never download it again for a checksum
+      // network error. The native layer also schedules a background retry.
+      if (updateState.downloadId) pollUpdateDownload(updateState.downloadId, asset);
+      return decision;
+    }
+    if (decision.action === 'retry-waiting') {
+      setUpdatePhase('retry-waiting', { progress: null });
+      return decision;
+    }
     if (decision.action === 'failed') {
-      setUpdatePhase('failed', { progress: null });
+      setUpdatePhase('failed', {
+        progress: null,
+        errorMessage: updateState.errorMessage
+          || downloadFailureMessage(updateState.failureReason, updateState.errorKind),
+      });
     } else if (decision.action === 'wait-metered') {
       setUpdatePhase('wait-metered', { progress: null });
     } else {
@@ -2825,14 +2965,19 @@ export function createApp() {
     if (!shouldCheckNow({
       now: Date.now(),
       lastCheckAt: store.getSetting('updateLastCheckAt', 0),
+      lastFailureAt: store.getSetting('updateLastCheckFailureAt', 0),
       enabled: prefs.autoCheck,
       force,
     })) return;
     updateCheckInFlight = true;
     try {
       const release = await fetchLatestAndroidRelease();
-      store.setSetting('updateLastCheckAt', Date.now());
       const asset = findLatestAndroidAsset(release);
+      // Only a completed check earns the six-hour throttle; failures use
+      // their own short backoff below.
+      store.setSetting('updateLastCheckAt', Date.now());
+      store.setSetting('updateLastCheckFailureAt', 0);
+      renderUpdateDiagnostics();
       if (compareVersions(VERSION, asset.version) >= 0) {
         persistKnownUpdate(null);
         if (isNative()) {
@@ -2845,7 +2990,9 @@ export function createApp() {
       await applyUpdateDecision(asset, releaseNotesExcerpt(release));
     } catch {
       // Automatic checks are silent: offline or a GitHub hiccup must never
-      // interrupt the game. The next launch/resume/worker run retries.
+      // interrupt the game. Record only the failure time so a retry is
+      // allowed after the short failure backoff, not six hours later.
+      store.setSetting('updateLastCheckFailureAt', Date.now());
     } finally {
       updateCheckInFlight = false;
     }
@@ -2865,10 +3012,17 @@ export function createApp() {
         allowMetered: explicit || updatePrefs().allowMetered,
         explicitUserAction: explicit,
       });
-      setUpdatePhase('downloading', { asset, downloadId: started.downloadId, progress: null, errorMessage: null });
+      setUpdatePhase('downloading', {
+        asset, downloadId: started.downloadId, progress: null,
+        errorMessage: null, errorKind: null, failureReason: null,
+      });
       return { downloadId: started.downloadId, poll: pollUpdateDownload(started.downloadId, asset) };
     } catch {
-      setUpdatePhase('failed', { asset, progress: null });
+      setUpdatePhase('failed', {
+        asset, progress: null,
+        errorKind: 'download-start',
+        errorMessage: t('about.updateDownloadPermanentFailed'),
+      });
       return null;
     }
   }
@@ -2885,45 +3039,113 @@ export function createApp() {
     return updatePollPromise;
   }
 
+  async function handlePolledDownloadFailure(downloadId, asset, progress) {
+    const reason = progress?.reason ?? null;
+    let outcome = null;
+    try {
+      outcome = await GerehUpdater.handleDownloadFailure({ downloadId, reason });
+    } catch {
+      // Older native builds / stubs: classify locally with the same policy.
+      const decision = decideDownloadRetry({ reason, attempt: 0 });
+      outcome = {
+        retryScheduled: false,
+        transient: decision.transient,
+        exhausted: decision.exhausted,
+        kind: decision.kind,
+      };
+    }
+    if (outcome?.retryScheduled) {
+      setUpdatePhase('retry-waiting', {
+        asset,
+        progress: null,
+        downloadId: null,
+        errorKind: outcome.kind || classifyDownloadFailure(reason).kind,
+        failureReason: reason,
+        errorMessage: t('about.updateRetryWaiting'),
+      });
+      return 'retry-waiting';
+    }
+    const kind = outcome?.kind || classifyDownloadFailure(reason).kind;
+    setUpdatePhase('failed', {
+      asset,
+      progress: null,
+      downloadId: null,
+      errorKind: kind,
+      failureReason: reason,
+      errorMessage: downloadFailureMessage(reason, kind),
+    });
+    return 'failed';
+  }
+
   async function pollUpdateDownloadLoop(downloadId, asset) {
     const token = ++updatePollToken;
-    for (let attempt = 0; attempt < 1800; attempt++) {
+    let statusErrors = 0;
+    // 30 minutes of one-second polls. DownloadManager itself pauses and
+    // resumes across network cuts, so a paused/waiting status is never a
+    // failure; at the cap we re-check once and leave an accurate state
+    // that reopening About/banner or resuming the app re-attaches to.
+    for (let attempt = 0; attempt <= 1800; attempt++) {
       if (token !== updatePollToken) return updateState.phase;
       let progress;
       try {
         progress = await GerehUpdater.getDownloadStatus({ downloadId });
+        statusErrors = 0;
       } catch {
-        if (token === updatePollToken) setUpdatePhase('failed', { asset, progress: null });
+        statusErrors += 1;
+        if (statusErrors < 3 && attempt < 1800) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          continue;
+        }
+        if (token === updatePollToken) {
+          setUpdatePhase('failed', {
+            asset,
+            progress: null,
+            errorKind: 'status-unavailable',
+            errorMessage: t('about.updateNetworkFailed'),
+          });
+        }
         return 'failed';
       }
       if (token !== updatePollToken) return updateState.phase;
       if (progress.status === 'failed') {
-        try { await GerehUpdater.clearPendingDownload({ removeFile: true }); } catch { /* noop */ }
-        setUpdatePhase('failed', { asset, progress: null, downloadId: null });
-        return 'failed';
+        return handlePolledDownloadFailure(downloadId, asset, progress);
       }
       if (progress.status === 'successful') {
-        setUpdatePhase('verifying', { asset, progress });
-        let valid = false;
+        setUpdatePhase('verifying', { asset, progress, downloadId });
+        let outcome = 'transient';
         try {
           const verification = await GerehUpdater.verifyDownloadedSha256({
             downloadId,
             checksumUrl: asset.checksumUrl,
             apkFileName: asset.name,
           });
-          valid = Boolean(verification.valid);
+          outcome = normalizeVerificationOutcome(verification);
         } catch {
-          valid = false;
+          // A plugin/network error while fetching the checksum is not a
+          // checksum mismatch: keep the file and offer re-verification.
+          outcome = 'transient';
         }
         if (token !== updatePollToken) return updateState.phase;
-        if (!valid) {
+        if (outcome === 'mismatch') {
           setUpdatePhase('failed', {
             asset, progress: null, downloadId: null,
+            errorKind: 'mismatch',
             errorMessage: t('about.updateIntegrityFailed'),
           });
           return 'failed';
         }
-        setUpdatePhase('ready', { asset, progress: null, downloadId, errorMessage: null });
+        if (outcome === 'transient') {
+          setUpdatePhase('verify-pending', {
+            asset, progress, downloadId,
+            errorKind: 'verify-transient',
+            errorMessage: t('about.updateChecksumNetworkFailed'),
+          });
+          return 'verify-pending';
+        }
+        setUpdatePhase('ready', {
+          asset, progress: null, downloadId,
+          errorMessage: null, errorKind: null, failureReason: null,
+        });
         try {
           await GerehUpdater.showUpdateNotification({ version: asset.version, state: 'ready' });
         } catch { /* notification is optional */ }
@@ -2934,6 +3156,12 @@ export function createApp() {
         progress,
         downloadId,
       });
+      if (attempt === 1800) {
+        // Cap reached with the download still pending/running/paused:
+        // the phase above already reflects the final re-check, and
+        // reopening About or resuming the app resumes polling.
+        return updateState.phase;
+      }
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     return updateState.phase;
@@ -2968,7 +3196,11 @@ export function createApp() {
         await GerehUpdater.openInstallSettings();
       }
     } catch {
-      setUpdatePhase('failed', { asset, progress: null });
+      setUpdatePhase('failed', {
+        asset, progress: null,
+        errorKind: 'install',
+        errorMessage: t('about.updateFailed'),
+      });
     }
   }
 
@@ -3012,6 +3244,23 @@ export function createApp() {
     }
     if (pending.action === 'download' && asset) {
       updateState.asset = asset;
+      const state = await nativeDownloadStateFor(asset);
+      if (state === 'verify-pending' && updateState.downloadId) {
+        // The APK is already on disk; only re-verify it.
+        setUpdatePhase('verify-pending', {
+          asset,
+          errorKind: 'verify-transient',
+          errorMessage: t('about.updateChecksumNetworkFailed'),
+        });
+        const phase = await pollUpdateDownload(updateState.downloadId, asset);
+        if (phase === 'ready') await installUpdate();
+        return;
+      }
+      if (state === 'ready') {
+        setUpdatePhase('ready', { asset });
+        await installUpdate();
+        return;
+      }
       setUpdatePhase('available', { asset, notes: asset.notes || updateState.notes });
       await startUpdateDownload(asset, { explicit: true });
       return;
@@ -3041,9 +3290,14 @@ export function createApp() {
     const asset = updateState.asset || knownUpdate();
     if (asset && updateState.phase === 'wait-metered' && updatePrefs().autoDownload) {
       await applyUpdateDecision(asset, asset.notes || updateState.notes, { automatic: true });
-    } else if (asset && ['downloading', 'paused'].includes(updateState.phase) && updateState.downloadId) {
+    } else if (asset && ['downloading', 'paused', 'verify-pending'].includes(updateState.phase)
+        && updateState.downloadId) {
       pollUpdateDownload(updateState.downloadId, asset);
+    } else if (asset && updateState.phase === 'retry-waiting') {
+      // A scheduled automatic retry may have produced a new download.
+      await applyUpdateDecision(asset, asset.notes || updateState.notes, { automatic: true });
     }
+    refreshNativeUpdateDiagnostics();
     renderUpdateBanner();
     checkForUpdates();
   }
@@ -3051,6 +3305,7 @@ export function createApp() {
   async function initUpdates() {
     await syncNativeUpdatePrefs();
     await refreshNotificationPermission();
+    await refreshNativeUpdateDiagnostics();
     const known = knownUpdate();
     if (known) {
       updateState.asset = known;
@@ -3061,16 +3316,13 @@ export function createApp() {
     checkForUpdates();
   }
 
-  function openWhatsNew() {
+  function openWhatsNew(entry) {
+    const items = entry.itemKeys.map((key) => `<li>${t(key)}</li>`).join('');
     openModal(`
       <div class="modal__about-mark" aria-hidden="true">✺</div>
       <h3>${t('whatsnew.title')}</h3>
-      <p>${t('whatsnew.version', { version: i18n.num(VERSION) })}</p>
-      <ul class="whatsnew-list">
-        <li>${t('whatsnew.item1')}</li>
-        <li>${t('whatsnew.item2')}</li>
-        <li>${t('whatsnew.item3')}</li>
-      </ul>
+      <p>${t('whatsnew.version', { version: i18n.num(entry.version) })}</p>
+      <ul class="whatsnew-list">${items}</ul>
       <div class="modal__actions">
         <button class="btn btn--primary" type="button" data-close>${t('whatsnew.close')}</button>
       </div>
@@ -3088,9 +3340,10 @@ export function createApp() {
     }
     const menuActive = document.querySelector('[data-screen="menu"]')?.classList.contains('is-active');
     if (!menuActive) return;
-    if (shouldShowWhatsNew({ lastSeenVersion, currentVersion: VERSION, hasExistingData })) {
+    const entry = selectWhatsNew({ lastSeenVersion, currentVersion: VERSION, hasExistingData });
+    if (entry) {
       store.setSetting('lastSeenVersion', VERSION);
-      openWhatsNew();
+      openWhatsNew(entry);
     } else if (lastSeenVersion !== VERSION) {
       store.setSetting('lastSeenVersion', VERSION);
     }
@@ -3121,7 +3374,7 @@ export function createApp() {
   async function updateApplication(button, status) {
     // Attach to an in-flight or finished download instead of starting over:
     // the About progress bar and the Home banner share one state machine.
-    if (['downloading', 'paused', 'verifying'].includes(updateState.phase)
+    if (['downloading', 'paused', 'verifying', 'verify-pending'].includes(updateState.phase)
         && updateState.asset && updateState.downloadId) {
       renderAboutUpdate();
       const phase = await pollUpdateDownload(updateState.downloadId, updateState.asset);
@@ -3135,10 +3388,12 @@ export function createApp() {
       return;
     }
     if (button.disabled) return;
-    setUpdatePhase('checking', { errorMessage: null });
+    setUpdatePhase('checking', { errorMessage: null, errorKind: null });
     try {
       const release = await fetchLatestAndroidRelease();
       const asset = findLatestAndroidAsset(release);
+      store.setSetting('updateLastCheckAt', Date.now());
+      store.setSetting('updateLastCheckFailureAt', 0);
       if (compareVersions(VERSION, asset.version) >= 0) {
         persistKnownUpdate(null);
         if (isNative()) await GerehUpdater.clearPendingDownload({ removeFile: false });
@@ -3174,8 +3429,14 @@ export function createApp() {
         return;
       }
       let handle = null;
-      if (['downloading', 'paused', 'verifying'].includes(downloadState) && updateState.downloadId) {
-        setUpdatePhase(downloadState === 'paused' ? 'paused' : 'downloading', { asset });
+      if (['downloading', 'paused', 'verifying', 'verify-pending'].includes(downloadState)
+          && updateState.downloadId) {
+        // Includes verify-pending: re-verify the kept file, never
+        // download it again for a checksum network error.
+        setUpdatePhase(
+          downloadState === 'paused' ? 'paused'
+            : downloadState === 'verify-pending' ? 'verify-pending' : 'downloading',
+          { asset });
         handle = { poll: pollUpdateDownload(updateState.downloadId, asset) };
       } else {
         handle = await startUpdateDownload(asset, { explicit: true });
@@ -3188,10 +3449,14 @@ export function createApp() {
         if (updateState.phase === 'installing') setUpdatePhase('ready', { asset, progress: null });
       }
     } catch (error) {
+      store.setSetting('updateLastCheckFailureAt', Date.now());
       setUpdatePhase('failed', {
         asset: updateState.asset,
         progress: null,
-        errorMessage: error?.message || t('about.updateFailed'),
+        errorKind: isTransientReleaseCheckError(error) ? 'check-network' : 'check',
+        errorMessage: isTransientReleaseCheckError(error)
+          ? t('about.updateNetworkFailed')
+          : t('about.updateFailed'),
       });
     } finally {
       renderAboutUpdate();
@@ -3221,6 +3486,7 @@ export function createApp() {
         </div>
         <p class="update-banner__sizes" id="about-update-sizes" hidden></p>
         <p id="about-update-status" class="about-update__status" role="status" aria-live="polite"></p>
+        <p id="about-update-diagnostics" class="about-update__diagnostics"></p>
       </div>
       <div class="modal__actions"><button class="btn" data-close>${t('settings.close')}</button></div>
     `);
@@ -3228,8 +3494,9 @@ export function createApp() {
     const updateStatus = el('about-update-status');
     updateButton.addEventListener('click', () => updateApplication(updateButton, updateStatus));
     renderAboutUpdate();
+    refreshNativeUpdateDiagnostics();
     if (isNative() && updateState.asset && updateState.downloadId
-        && ['downloading', 'paused', 'verifying'].includes(updateState.phase)) {
+        && ['downloading', 'paused', 'verifying', 'verify-pending'].includes(updateState.phase)) {
       pollUpdateDownload(updateState.downloadId, updateState.asset);
     }
     if (isNative() && !updaterPermissionListenerRegistered) {
@@ -3837,11 +4104,20 @@ export function createApp() {
     }
   });
 
-  el('update-banner-primary')?.addEventListener('click', () => {
+  el('update-banner-primary')?.addEventListener('click', async () => {
     const asset = updateState.asset || knownUpdate();
     if (!asset) return;
-    if (updateState.phase === 'ready') installUpdate();
-    else startUpdateDownload(asset, { explicit: true });
+    if (updateState.phase === 'ready') {
+      installUpdate();
+    } else if (['paused', 'verify-pending'].includes(updateState.phase)
+        && updateState.downloadId) {
+      // Resume polling / re-verify the kept file instead of downloading
+      // the same APK again.
+      const phase = await pollUpdateDownload(updateState.downloadId, asset);
+      if (phase === 'ready') installUpdate();
+    } else {
+      startUpdateDownload(asset, { explicit: true });
+    }
   });
   el('update-banner-later')?.addEventListener('click', snoozeUpdate);
   el('update-banner-notifications')?.addEventListener('click', async () => {

@@ -1561,6 +1561,13 @@ button:focus-visible,
   font-size: .78rem;
   line-height: 1.7;
 }
+.about-update__diagnostics {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: .72rem;
+  line-height: 1.7;
+  opacity: .85;
+}
 
 /* ── Automatic update banner (Home tab) ────────────── */
 .update-banner {

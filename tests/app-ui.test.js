@@ -57,7 +57,7 @@ test('about modal and home banner share one update progress state', async () => 
   assert.match(app, /progress: 'update-banner-progress'/);
   assert.match(app, /progress: 'about-update-progress'/);
   assert.match(app, /function renderAboutUpdate\(\)/);
-  assert.match(app, /renderAboutUpdate\(\);\s*\n\s*if \(isNative\(\) && updateState\.asset/);
+  assert.match(app, /renderAboutUpdate\(\);\s*\n\s*refreshNativeUpdateDiagnostics\(\);\s*\n\s*if \(isNative\(\) && updateState\.asset/);
   // Polling is single-flight per download, so reopening About or the banner
   // attaches to the existing download instead of duplicating it.
   assert.match(app, /if \(updatePollPromise && updatePollDownloadId === downloadId\) return updatePollPromise;/);
@@ -65,4 +65,16 @@ test('about modal and home banner share one update progress state', async () => 
   assert.match(app, /id="about-update-progress" role="progressbar"/);
   assert.match(app, /id="about-update-percent"/);
   assert.match(app, /id="about-update-sizes"/);
+});
+
+
+test('about diagnostics and verify-pending retry are wired into the shared state', async () => {
+  const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /id="about-update-diagnostics"/);
+  assert.match(app, /function renderUpdateDiagnostics\(\)/);
+  assert.match(app, /Intl\.DateTimeFormat\(i18n\.lang === 'fa' \? 'fa-IR' : 'en-GB'/);
+  assert.match(app, /'verify-pending'/);
+  assert.match(app, /normalizeVerificationOutcome\(verification\)/);
+  assert.match(app, /about\.updateChecksumNetworkFailed/);
+  assert.match(app, /updateLastCheckFailureAt/);
 });

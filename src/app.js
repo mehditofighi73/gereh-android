@@ -42,7 +42,7 @@ import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt, isTransientReleaseCheckError } from './core/release-update.js';
-import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes } from './core/download-progress.js';
+import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes, isQueuedForWifi } from './core/download-progress.js';
 import {
   shouldCheckNow,
   decideUpdateAction,
@@ -3377,6 +3377,15 @@ export function createApp() {
     if (['downloading', 'paused', 'verifying', 'verify-pending'].includes(updateState.phase)
         && updateState.asset && updateState.downloadId) {
       renderAboutUpdate();
+      // An explicit tap must win over a download queued for Wi-Fi while
+      // the user is on mobile data: re-enqueue allowing metered instead
+      // of polling a queue entry that will not move until Wi-Fi returns.
+      if (updateState.phase === 'paused' && isQueuedForWifi(updateState.progress)) {
+        const handle = await startUpdateDownload(updateState.asset, { explicit: true });
+        if (handle && await handle.poll === 'ready') await installUpdate();
+        renderAboutUpdate();
+        return;
+      }
       const phase = await pollUpdateDownload(updateState.downloadId, updateState.asset);
       if (phase === 'ready') await installUpdate();
       renderAboutUpdate();
@@ -3429,7 +3438,10 @@ export function createApp() {
         return;
       }
       let handle = null;
-      if (['downloading', 'paused', 'verifying', 'verify-pending'].includes(downloadState)
+      if (downloadState === 'paused' && isQueuedForWifi(updateState.progress)) {
+        // Same explicit-tap override as above for a Wi-Fi-queued download.
+        handle = await startUpdateDownload(asset, { explicit: true });
+      } else if (['downloading', 'paused', 'verifying', 'verify-pending'].includes(downloadState)
           && updateState.downloadId) {
         // Includes verify-pending: re-verify the kept file, never
         // download it again for a checksum network error.

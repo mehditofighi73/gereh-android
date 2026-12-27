@@ -46,3 +46,33 @@ test('action labels, titles and accessible names update with the selected langua
     else globalThis.document = originalDocument;
   }
 });
+
+test('every translation key used in the app exists in both languages', async () => {
+  const { readFile, readdir } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const used = new Set();
+  async function scan(dir) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) await scan(path);
+      else if (entry.name.endsWith('.js') && entry.name !== 'i18n.js') {
+        const source = await readFile(path, 'utf8');
+        for (const match of source.matchAll(/\bt\(\s*'([a-zA-Z0-9_.]+)'/g)) used.add(match[1]);
+        for (const match of source.matchAll(/'(whatsnew\d*\.item\d)'/g)) used.add(match[1]);
+      }
+    }
+  }
+  await scan(new URL('../src', import.meta.url).pathname);
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const match of html.matchAll(/data-i18n(?:-[a-z-]+)?="([a-zA-Z0-9_.]+)"/g)) used.add(match[1]);
+
+  const strings = await readFile(new URL('../src/i18n.js', import.meta.url), 'utf8');
+  const [fa, en] = strings.split('\n  en: {');
+  const keysOf = (part) => new Set([...part.matchAll(/'([a-zA-Z0-9_.]+)':/g)].map((m) => m[1]));
+  const faKeys = keysOf(fa);
+  const enKeys = keysOf(en);
+  // Keys ending in a dot are dynamic prefixes (e.g. adaptive.tier.<n>).
+  const concrete = [...used].filter((key) => !key.endsWith('.'));
+  assert.deepEqual(concrete.filter((key) => !faKeys.has(key)), []);
+  assert.deepEqual(concrete.filter((key) => !enKeys.has(key)), []);
+});

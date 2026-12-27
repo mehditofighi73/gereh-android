@@ -122,3 +122,8 @@ export function resolveHint(state, solutions, hintCount = 1) {
   if (!fallback) return null;
   return { kind: fallback.incompatible ? 'conflict' : 'next', color: fallback.color, cells: fallback.cells };
 }
+
+/** Stars after the hint fairness cap: any hint in an attempt caps at 2. */
+export function capStarsForHints(stars, hintsUsed) {
+  return hintsUsed > 0 ? Math.min(stars, 2) : stars;
+}

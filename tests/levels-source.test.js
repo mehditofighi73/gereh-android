@@ -142,3 +142,19 @@ test('late maze chapters scale board size while keeping visible knots sparse and
     assert.ok(totalPairsWithin2 / levels.length <= (expected.maxAvgWithin2 ?? 16), `chapter ${chapter}: knots are too crowded on average`);
   }
 });
+
+test('no campaign level exactly duplicates another (board, dots, walls, prefill)', () => {
+  const signature = (level) => JSON.stringify({
+    w: level.w,
+    h: level.h,
+    dots: [...level.dots].sort(),
+    walls: [...level.walls].sort(),
+    prefill: level.prefill || {},
+  });
+  const seen = new Map();
+  for (const level of LEVELS) {
+    const key = signature(level);
+    assert.equal(seen.has(key), false, `${level.id} duplicates ${seen.get(key)}`);
+    seen.set(key, level.id);
+  }
+});

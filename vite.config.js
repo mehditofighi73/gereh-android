@@ -18,6 +18,10 @@ const injectServiceWorkerVersion = {
 };
 
 export default defineConfig({
+  define: {
+    // F-Droid build variant: GEREH_FDROID=1 disables the in-app updater.
+    __GEREH_FDROID__: JSON.stringify(process.env.GEREH_FDROID === '1'),
+  },
   plugins: [injectServiceWorkerVersion],
   base: './',
   publicDir: 'public',

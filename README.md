@@ -6,7 +6,7 @@
 
 Gereh is an offline-first, bilingual (Persian RTL / English LTR) puzzle game built with HTML Canvas and packaged as a native Android app with Capacitor. Connect matching knots and fill every tile. No account, no server, no ads, no tracking — progress stays on the device.
 
-Current release: **v2.7.0** — [download the signed Android APK](https://github.com/mehditofighi73/gereh-android/releases/latest)
+Current release: **v2.8.0** — [download the signed Android APK](https://github.com/mehditofighi73/gereh-android/releases/latest)
 
 ## Game
 
@@ -24,6 +24,10 @@ Current release: **v2.7.0** — [download the signed Android APK](https://github
 - **Accessibility**: colour-blind mode with strand patterns and symbols, reduced-motion setting, synthesized Oud/Santur/Chime voices, optional haptics.
 - **Backup**: local-only progress with validated JSON backup/restore and an automatic restore point before importing.
 - **Automatic updates (Android)**: background release checks, new-version notification, parallel ranged download with resume and live speed/percentage in the notification, Home banner and About screen, SHA-256 verification, one-tap install. Auto-download on Wi-Fi; tapping Update starts immediately on mobile data too. A per-version "What's new" sheet appears after upgrading.
+
+## F-Droid
+
+Gereh is prepared for inclusion in the [F-Droid](https://f-droid.org) open-source store (submission in progress; listing not guaranteed until their review passes). Store metadata lives in `fastlane/metadata/android/` (English and Persian) and the draft build recipe in `docs/fdroid/`. The F-Droid build is compiled from source by F-Droid with `GEREH_FDROID=1`: it contains no in-app updater, no install/notification permissions and no INTERNET permission — updates come from F-Droid itself. The GitHub build keeps the full automatic updater described above.
 
 ## Run locally
 

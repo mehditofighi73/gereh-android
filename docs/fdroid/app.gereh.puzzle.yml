@@ -1,0 +1,41 @@
+Categories:
+  - Games
+License: MIT
+AuthorName: مهدی توفیقی نعیم (Mehdi Tofighi Naeem)
+SourceCode: https://github.com/mehditofighi73/gereh-android
+IssueTracker: https://github.com/mehditofighi73/gereh-android/issues
+Changelog: https://github.com/mehditofighi73/gereh-android/releases
+
+RepoType: git
+Repo: https://github.com/mehditofighi73/gereh-android
+
+Builds:
+  - versionName: 2.8.0
+    versionCode: 2080099
+    commit: REPLACE_WITH_V2.8.0_TAG_COMMIT
+    subdir: android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y curl python3-cairosvg python3-pil
+      - curl -fsSLo /tmp/node.tar.gz
+        https://nodejs.org/dist/v22.23.1/node-v22.23.1-linux-x64.tar.gz
+      - echo 7a8cb04b4a1df4eaf432125324b81b29a088e73570a23259a8de1c65d07fc129
+        /tmp/node.tar.gz | sha256sum -c -
+      - tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1
+    prebuild:
+      - cd ../..
+      - npm ci
+      - GEREH_FDROID=1 npm run build
+      - npx cap add android
+      - GEREH_FDROID=1 node scripts/patch-android-updater.mjs
+      - npx cap sync android
+      - python3 scripts/generate-android-icons.py
+    scandelete:
+      - node_modules
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 2.8.0
+CurrentVersionCode: 2080099

@@ -247,6 +247,13 @@ export function canReuseDownload({
  */
 export const WHATS_NEW_ENTRIES = Object.freeze([
   Object.freeze({
+    version: '2.8.0',
+    itemKeys: Object.freeze([
+      'whatsnew280.item1',
+      'whatsnew280.item2',
+    ]),
+  }),
+  Object.freeze({
     version: '2.7.0',
     itemKeys: Object.freeze([
       'whatsnew270.item1',

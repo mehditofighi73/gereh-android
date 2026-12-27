@@ -1,0 +1,1 @@
+Version 2.8.0 prepares Gereh for F-Droid: the F-Droid build no longer updates itself (updates come through F-Droid), and store listing metadata, icon and screenshots were added in English and Persian. The game itself is unchanged: fully offline, no ads, no tracking.

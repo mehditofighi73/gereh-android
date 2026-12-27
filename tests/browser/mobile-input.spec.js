@@ -578,7 +578,7 @@ test("what's-new sheet shows once after an upgrade and never on fresh install", 
   });
   await page.goto('/');
   await expect(page.locator('#modal-body h3')).toHaveText('چه‌خبر؟');
-  await expect(page.locator('#modal-body')).toContainText('مرحله‌های تکراری');
+  await expect(page.locator('#modal-body')).toContainText('F-Droid');
   await expect(page.locator('#modal-body')).not.toContainText('اعلان می‌گیری');
   await page.locator('#modal-body [data-close]').click();
   await expect(page.locator('#modal')).toBeHidden();

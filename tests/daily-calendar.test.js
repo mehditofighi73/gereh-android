@@ -8,6 +8,7 @@ import {
   daysInLocalMonth,
   buildMonthCalendar,
   recentArchiveKeys,
+  formatCalendarMonthLabel,
 } from '../src/core/daily-calendar.js';
 
 test('localDateKey, parseDateKey and leap years stay strictly local and valid', () => {
@@ -51,4 +52,13 @@ test('buildMonthCalendar computes Saturday-first offset, solved states, and play
   const recent = recentArchiveKeys(now, 7);
   assert.equal(recent.length, 7);
   assert.equal(recent[0], '2026-12-24');
+});
+
+test('formatCalendarMonthLabel shows Jalali month/year in Persian, Gregorian in English', () => {
+  // Mid-December 2026 falls in Azar 1405.
+  const fa = formatCalendarMonthLabel(2026, 12, 'fa');
+  assert.match(fa, /آذر/);
+  assert.match(fa, /۱۴۰۵/);
+  assert.equal(formatCalendarMonthLabel(2026, 12, 'en'), 'December 2026');
+  assert.equal(formatCalendarMonthLabel(2026, 1, 'en'), 'January 2026');
 });

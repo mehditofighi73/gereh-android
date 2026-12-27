@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeLevel } from '../src/core/level.js';
 import { createState, rebuildOccupancy } from '../src/core/state.js';
-import { selectHintTarget } from '../src/core/hint.js';
+import { selectHintTarget, capStarsForHints } from '../src/core/hint.js';
 
 function hintState() {
   const level = normalizeLevel({
@@ -102,4 +102,12 @@ test('resolveHint has nothing to suggest on a solved board', () => {
   state.strands[1] = [3, 4, 5];
   rebuildOccupancy(state);
   assert.equal(resolveHint(state, level.solution, 1), null);
+});
+
+test('capStarsForHints caps a hinted attempt at two stars only', () => {
+  assert.equal(capStarsForHints(3, 0), 3);
+  assert.equal(capStarsForHints(3, 1), 2);
+  assert.equal(capStarsForHints(3, 5), 2);
+  assert.equal(capStarsForHints(2, 1), 2);
+  assert.equal(capStarsForHints(1, 1), 1);
 });

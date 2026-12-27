@@ -5,7 +5,7 @@ import { partnerColorOf } from './core/symmetry.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
 import { createBonusLevel } from './core/bonus.js';
-import { resolveHint } from './core/hint.js';
+import { resolveHint, capStarsForHints } from './core/hint.js';
 import { launchBonusGame } from './core/bonus-launch.js';
 import { getDailyDifficultyProfile } from './core/adaptive.js';
 import { hashString } from './core/rng.js';
@@ -78,7 +78,7 @@ import {
   renderWorkshopCanvas,
 } from './core/workshop.js';
 import { LIVE_DIFFICULTIES, LIVE_PATTERNS, generateValidatedLivePuzzle } from './core/live-puzzles.js';
-import { localDateKey, buildMonthCalendar, recentArchiveKeys } from './core/daily-calendar.js';
+import { localDateKey, buildMonthCalendar, recentArchiveKeys, formatCalendarMonthLabel } from './core/daily-calendar.js';
 import { buildProgressionMap } from './core/missions.js';
 
 let pendingUpdaterPermissionResume = null;
@@ -145,6 +145,7 @@ export function createApp() {
   let symmetryViolations = [];
   let won = false;
   let knowledgeHintUsed = false;
+  let hintsUsedThisAttempt = 0;
   let activeKnowledgeQuestion = null;
   let activeKnowledgeCategory = null;
   let knowledgeDeadline = 0;
@@ -576,6 +577,7 @@ export function createApp() {
     hint = null;
     symmetryViolations = [];
     knowledgeHintUsed = false;
+    hintsUsedThisAttempt = 0;
     updateKnowledgeButton();
     elapsed = 0;
     startedAt = 0;
@@ -898,7 +900,7 @@ export function createApp() {
     const classicBefore = new Set(store.achievementSummary().unlocked.map((a) => a.id));
     const extBefore = new Set(store.extendedAchievements().filter((a) => a.unlocked).map((a) => a.id));
     const kwBefore = store.knotworkUnlocks();
-    const stars = starsFor(state.moves);
+    const stars = capStarsForHints(starsFor(state.moves), hintsUsedThisAttempt);
     const def = mode === 'mirror'
       ? MIRROR_LEVELS[mirrorLevelIndex]
       : (activeCustomDef || LEVELS[levelIndex]);
@@ -1165,6 +1167,7 @@ export function createApp() {
     if (!state) return;
     resetStrands(state);
     hint = null;
+    hintsUsedThisAttempt = 0;
     symmetryViolations = [];
     startedAt = 0;
     elapsed = 0;
@@ -1183,7 +1186,8 @@ export function createApp() {
       return;
     }
     hint = { cells: best.cells, kind: best.kind, until: performance.now() + policy.hintDurationMs };
-    toastMessage(best.kind === 'conflict' ? 'toast.hintConflict' : 'toast.hint');
+    hintsUsedThisAttempt++;
+    toastMessage(best.kind === 'conflict' ? 'toast.hintConflictCapped' : 'toast.hintCapped');
   }
 
   function updateKnowledgeButton() {
@@ -1437,7 +1441,7 @@ export function createApp() {
 
     const cal = buildMonthCalendar(dailyCalYear, dailyCalMonth, store.exportData().progress.daily || {}, new Date(), 60);
     const calLabel = el('daily-cal-label');
-    if (calLabel) calLabel.textContent = `${i18n.num(dailyCalYear)}-${i18n.num(String(dailyCalMonth).padStart(2, '0'))}`;
+    if (calLabel) calLabel.textContent = formatCalendarMonthLabel(dailyCalYear, dailyCalMonth, i18n.lang);
     const calSummary = el('daily-cal-summary');
     if (calSummary) calSummary.textContent = t('dailyHub.monthSolved', { done: i18n.num(cal.solvedCount) });
 
@@ -2540,8 +2544,12 @@ export function createApp() {
   function startTutorial(index = 0) {
     if (!tutorialCanvas || !tutorialRenderer) return;
     initTutorialBindings();
-    showScreen('tutorial');
+    // Load the step before showing the screen: showScreen starts the
+    // render loop, which bails out while tutorialState is still null,
+    // leaving a blank canvas for first-time users.
     loadTutorialStep(index);
+    showScreen('tutorial');
+    startTutorialLoop();
   }
 
   /* ── automatic updates ───────────────────────────── */

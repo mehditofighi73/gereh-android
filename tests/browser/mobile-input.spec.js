@@ -564,7 +564,7 @@ test("what's-new sheet shows once after an upgrade and never on fresh install", 
   });
   await page.goto('/');
   await expect(page.locator('#modal-body h3')).toHaveText('چه‌خبر؟');
-  await expect(page.locator('#modal-body')).toContainText('منتظر وای‌فای');
+  await expect(page.locator('#modal-body')).toContainText('آموزش آغازین');
   await expect(page.locator('#modal-body')).not.toContainText('اعلان می‌گیری');
   await page.locator('#modal-body [data-close]').click();
   await expect(page.locator('#modal')).toBeHidden();
@@ -738,4 +738,42 @@ test('manual update check shows network error and diagnostics without consuming 
     () => JSON.parse(localStorage.getItem('gereh.v1')).settings);
   expect(settings.updateLastCheckAt).toBe(lastCheckAt);
   expect(settings.updateLastCheckFailureAt).toBeGreaterThan(lastCheckAt);
+});
+
+test('fresh install tutorial screen is active and its canvas is actually painted', async ({ page }) => {
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('[data-screen="tutorial"]')).toHaveClass(/is-active/);
+  await expect(page.locator('#tutorial-step-title')).not.toHaveText('—');
+  await expect(page.locator('#tutorial-step-title')).not.toBeEmpty();
+
+  const paintedPixels = () => page.evaluate(() => {
+    const canvas = document.getElementById('tutorial-canvas');
+    const ctx = canvas.getContext('2d');
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let painted = 0;
+    const colors = new Set();
+    for (let i = 0; i < data.length; i += 16) {
+      if (data[i + 3] > 0) {
+        painted++;
+        colors.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
+      }
+    }
+    return { painted, distinct: colors.size, width: canvas.width, height: canvas.height };
+  });
+
+  // The render loop runs on requestAnimationFrame; poll until painted.
+  await expect.poll(async () => (await paintedPixels()).painted, { timeout: 5_000 })
+    .toBeGreaterThan(500);
+  const first = await paintedPixels();
+  expect(first.width).toBeGreaterThan(0);
+  expect(first.distinct).toBeGreaterThan(3);
+
+  // Replay path (from help/settings) must paint too, not just first run.
+  await page.locator('#tutorial-skip').click();
+  await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);
+  await page.evaluate(() => window.__gereh.startTutorial(0));
+  await expect(page.locator('[data-screen="tutorial"]')).toHaveClass(/is-active/);
+  await expect.poll(async () => (await paintedPixels()).painted, { timeout: 5_000 })
+    .toBeGreaterThan(500);
 });

@@ -100,3 +100,21 @@ export function recentArchiveKeys(now = new Date(), count = 14) {
   }
   return keys;
 }
+
+/**
+ * Human month label for the daily calendar. Persian shows the Jalali
+ * month/year for the (Gregorian-keyed) month being browsed; English shows
+ * the Gregorian month name and year. A mid-month anchor keeps the label
+ * inside the intended month regardless of timezone.
+ */
+export function formatCalendarMonthLabel(year, month1Based, lang = 'fa') {
+  const anchor = new Date(year, month1Based - 1, 15, 12, 0, 0, 0);
+  if (lang === 'fa') {
+    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      month: 'long', year: 'numeric',
+    }).format(anchor);
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'long', year: 'numeric',
+  }).format(anchor);
+}

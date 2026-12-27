@@ -1,0 +1,1 @@
+Version 2.8.1: the F-Droid build now excludes the in-app updater code entirely (no update checks, downloads or install prompts in that build; updates come through F-Droid). The game is unchanged: fully offline, no ads, no tracking.

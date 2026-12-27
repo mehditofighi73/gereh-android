@@ -12,7 +12,7 @@ Repo: https://github.com/mehditofighi73/gereh-android
 Builds:
   - versionName: 2.8.1
     versionCode: 2080199
-    commit: REPLACE_WITH_V2.8.1_TAG_COMMIT
+    commit: 1c86ee06396a3566f2819fca33fc90ba30bebc33
     subdir: android/app
     sudo:
       - apt-get update

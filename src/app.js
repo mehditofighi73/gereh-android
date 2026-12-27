@@ -3480,6 +3480,8 @@ export function createApp() {
         <button class="btn btn--primary" data-close>${t('settings.close')}</button>
       </div>
     `);
+    modalBody.querySelector('[data-act="open-help"]')?.addEventListener('click', openHelp);
+    modalBody.querySelector('[data-act="open-about"]')?.addEventListener('click', openAbout);
     modalBody.querySelector('[data-act="replay-tutorial"]')?.addEventListener('click', () => {
       closeModal();
       startTutorial(0);
@@ -3770,6 +3772,14 @@ export function createApp() {
         </div>
       </div>
       <div class="settings-row">
+        <span>${t('action.help')}</span>
+        <button class="btn btn--ghost" data-act="open-help" style="flex:0;min-width:0;padding:8px 14px">${t('action.help')}</button>
+      </div>
+      <div class="settings-row">
+        <span>${t('action.about')}</span>
+        <button class="btn btn--ghost" data-act="open-about" style="flex:0;min-width:0;padding:8px 14px">${t('action.about')}</button>
+      </div>
+      <div class="settings-row">
         <span>${t('settings.reset')}</span>
         <button class="btn btn--ghost" data-act="reset-progress" style="flex:0;min-width:0;padding:8px 14px">${t('settings.reset')}</button>
       </div>
@@ -3851,6 +3861,8 @@ export function createApp() {
       });
     });
 
+    modalBody.querySelector('[data-act="open-help"]')?.addEventListener('click', openHelp);
+    modalBody.querySelector('[data-act="open-about"]')?.addEventListener('click', openAbout);
     modalBody.querySelector('[data-act="replay-tutorial"]')?.addEventListener('click', () => {
       closeModal();
       startTutorial(0);
@@ -3934,13 +3946,11 @@ export function createApp() {
         midnight ? '#050914' : lapis ? '#08172b' : observatory ? '#10051f' : theme === 'dark' ? '#0b1120' : '#f3ead9'
       );
     }
-    el('theme-icon').textContent = theme === 'dark' ? '☾' : '☀';
   }
 
   function updateSoundIcon() {
-    const on = store.getSetting('sound', true);
-    el('sound-icon').textContent = on ? '♪' : '✕';
-    el('btn-sound').classList.toggle('is-off', !on);
+    // Sound lives in Settings now; kept as a no-op hook for callers that
+    // refresh chrome after language/backup changes.
   }
 
   el('btn-home').addEventListener('click', () => {
@@ -3979,20 +3989,6 @@ export function createApp() {
     }
     updateSoundIcon();
   });
-  el('btn-theme').addEventListener('click', () => {
-    store.setSetting('theme', store.getSetting('theme', 'dark') === 'dark' ? 'light' : 'dark');
-    applyTheme();
-  });
-  el('btn-sound').addEventListener('click', () => {
-    store.setSetting('sound', !store.getSetting('sound', true));
-    updateSoundIcon();
-    if (store.getSetting('sound', true)) {
-      audio.resume();
-      audio.place(0);
-    }
-  });
-  el('btn-help').addEventListener('click', openHelp);
-  el('btn-about').addEventListener('click', openAbout);
   el('backup-file').addEventListener('change', async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';

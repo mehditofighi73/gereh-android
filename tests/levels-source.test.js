@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { CHAPTERS, LEVELS } from '../src/data/levels.js';
+import { MIRROR_LEVELS } from '../src/data/mirror-levels.js';
+import { BRIDGE_LEVELS } from '../src/data/bridge-levels.js';
+import { canonicalLevelSignature } from '../src/core/canonical-level.js';
 
 test('canonical level source exactly matches the generated runtime catalogue', async () => {
   const source = JSON.parse(await readFile(new URL('../src/data/levels.source.json', import.meta.url), 'utf8'));
@@ -143,18 +146,43 @@ test('late maze chapters scale board size while keeping visible knots sparse and
   }
 });
 
-test('no campaign level exactly duplicates another (board, dots, walls, prefill)', () => {
-  const signature = (level) => JSON.stringify({
-    w: level.w,
-    h: level.h,
-    dots: [...level.dots].sort(),
-    walls: [...level.walls].sort(),
-    prefill: level.prefill || {},
-  });
-  const seen = new Map();
-  for (const level of LEVELS) {
-    const key = signature(level);
-    assert.equal(seen.has(key), false, `${level.id} duplicates ${seen.get(key)}`);
-    seen.set(key, level.id);
+test('no level duplicates another up to rotation, reflection, or colour permutation', () => {
+  // Canonical signature: all 8 dihedral transforms, colour labels erased,
+  // walls/bridges/prefill transformed too. This catches rotated, mirrored
+  // and re-coloured copies, not just exact duplicates (the v2.6.0 test
+  // only caught exact copies and missed 26 canonical duplicates in
+  // chapters 6-7).
+  for (const [pack, levels] of [
+    ['campaign', LEVELS],
+    ['mirror', MIRROR_LEVELS],
+    ['bridge', BRIDGE_LEVELS],
+  ]) {
+    const seen = new Map();
+    for (const level of levels) {
+      const key = canonicalLevelSignature(level);
+      assert.equal(seen.has(key), false,
+        `${pack} ${level.id} duplicates ${seen.get(key)} up to symmetry/colour permutation`);
+      seen.set(key, level.id);
+    }
   }
+});
+
+test('canonical signature recognises a rotated, re-coloured copy as a duplicate', () => {
+  const level = LEVELS.find((l) => l.id === 'c6-10'); // has prefill
+  const rotate = ([x, y]) => [level.h - 1 - y, x];
+  const copy = {
+    ...level,
+    id: 'copy',
+    w: level.h,
+    h: level.w,
+    walls: level.walls.map(rotate),
+    dots: level.dots.map(([x, y, c]) => [...rotate([x, y]), (c + 1) % level.colors]),
+    prefill: Object.fromEntries(
+      Object.entries(level.prefill).map(([c, cells]) => [
+        (Number(c) + 1) % level.colors,
+        cells.map(rotate),
+      ]),
+    ),
+  };
+  assert.equal(canonicalLevelSignature(copy), canonicalLevelSignature(level));
 });

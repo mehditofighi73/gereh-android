@@ -2,6 +2,13 @@ import { test, expect } from '@playwright/test';
 import { VERSION } from '../../src/version.js';
 import { BRIDGE_LEVELS } from '../../src/data/bridge-levels.js';
 
+// About/Help/theme/sound live in Settings since v2.7.0 (header keeps
+// only language + settings); reach About in two taps.
+async function openAbout(page) {
+  await page.locator('#btn-settings').click();
+  await page.locator('[data-act="open-about"]').click();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.__audioStarts = [];
@@ -185,12 +192,19 @@ test('action buttons show localized labels and the about dialog follows the sele
   await expect(page.locator('[data-screen="menu"]')).toHaveClass(/is-active/);
 
   await expect(page.locator('#btn-lang .icon-btn__label')).toHaveText('زبان');
-  await expect(page.locator('#btn-theme .icon-btn__label')).toHaveText('پوسته');
-  await expect(page.locator('#btn-sound .icon-btn__label')).toHaveText('صدا');
   await expect(page.locator('#btn-settings .icon-btn__label')).toHaveText('تنظیمات');
-  await expect(page.locator('#btn-about .icon-btn__label')).toHaveText('درباره');
+  // Header is consolidated: theme/sound/help/about moved into Settings.
+  await expect(page.locator('.topbar__actions .icon-btn')).toHaveCount(2);
+  await page.locator('#btn-settings').click();
+  await expect(page.locator('[data-seg="theme"]')).toBeVisible();
+  await expect(page.locator('[data-seg="sound"]')).toBeVisible();
+  await expect(page.locator('[data-act="open-help"]')).toHaveText('راهنما');
+  await expect(page.locator('[data-act="open-about"]')).toHaveText('درباره');
+  await page.locator('[data-act="open-help"]').click();
+  await expect(page.locator('#modal-body')).toContainText('راهنما');
+  await page.locator('.modal__close').click();
 
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   await expect(page.locator('#modal-body h3')).toHaveText('دربارهٔ گره');
   await expect(page.locator('#modal-body')).toContainText(`نسخهٔ ${VERSION}`);
   await expect(page.locator('#modal-body')).toContainText('مهدی توفیقی نعیم');
@@ -200,9 +214,8 @@ test('action buttons show localized labels and the about dialog follows the sele
   await page.locator('.modal__close').click();
 
   await page.locator('#btn-lang').click();
-  await expect(page.locator('#btn-about .icon-btn__label')).toHaveText('About');
   await expect(page.locator('#btn-settings .icon-btn__label')).toHaveText('Settings');
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   await expect(page.locator('#modal-body h3')).toHaveText('About Gereh');
   await page.locator('.modal__actions [data-close]').click();
 
@@ -419,7 +432,7 @@ test('about updater checks GitHub and navigates to the exact latest stable APK a
   await page.route(apkUrl, (route) => route.abort());
   await page.goto('/');
   await page.locator('#tutorial-skip').click();
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   const downloadRequest = page.waitForRequest((request) => request.url() === apkUrl);
   await page.locator('#about-update').click();
   await downloadRequest;
@@ -565,7 +578,7 @@ test("what's-new sheet shows once after an upgrade and never on fresh install", 
   });
   await page.goto('/');
   await expect(page.locator('#modal-body h3')).toHaveText('چه‌خبر؟');
-  await expect(page.locator('#modal-body')).toContainText('پل زیر و رو');
+  await expect(page.locator('#modal-body')).toContainText('مرحله‌های تکراری');
   await expect(page.locator('#modal-body')).not.toContainText('اعلان می‌گیری');
   await page.locator('#modal-body [data-close]').click();
   await expect(page.locator('#modal')).toBeHidden();
@@ -602,7 +615,7 @@ test('about modal mirrors update state with its own progress bar', async ({ page
   await page.locator('#tutorial-skip').click();
   await expect(page.locator('#update-banner')).toBeVisible();
 
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   const progress = page.locator('#about-update-progress');
   await expect(progress).toHaveAttribute('role', 'progressbar');
   await expect(progress).toBeHidden();
@@ -610,7 +623,7 @@ test('about modal mirrors update state with its own progress bar', async ({ page
   await expect(page.locator('#about-update')).toBeEnabled();
   // Closing and reopening keeps the same shared update state.
   await page.locator('.modal__close').click();
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   await expect(page.locator('#about-update-status')).toContainText('پیدا شد');
   await expect(page.locator('#update-banner')).toBeVisible();
 });
@@ -646,7 +659,7 @@ test('checksum network error keeps the APK and retry re-verifies without re-down
   expect(calls.verify).toBe(2);
   expect(calls.downloadApk).toBe(0);
 
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   await expect(page.locator('#about-update-diagnostics')).toContainText('آخرین بررسی');
   await expect(page.locator('#about-update-diagnostics')).toContainText('آمادهٔ نصب');
 });
@@ -730,7 +743,7 @@ test('manual update check shows network error and diagnostics without consuming 
     }));
   }, { currentVersion: VERSION, lastCheckAt });
   await page.goto('/');
-  await page.locator('#btn-about').click();
+  await openAbout(page);
   await expect(page.locator('#about-update-diagnostics')).toContainText('آخرین بررسی');
   await page.locator('#about-update').click();
   await expect(page.locator('#about-update-status')).toContainText('ارتباط با شبکه برقرار نشد');

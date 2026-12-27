@@ -31,6 +31,19 @@ test('every bridge level: stored solution solves and solver finds a completion',
   }
 });
 
+test('every bridge level has a solver-proven unique solution', () => {
+  for (const def of BRIDGE_LEVELS) {
+    const level = normalizeLevel(def);
+    const { solutions, exhausted, nodes } = searchCompletions(
+      createState(level), { limit: 3, nodeCap: 400000 },
+    );
+    assert.equal(solutions.length, 1,
+      `${def.id}: expected 1 solution, got ${solutions.length} (nodes=${nodes})`);
+    assert.equal(exhausted, true,
+      `${def.id}: search not exhausted, uniqueness unproven (nodes=${nodes})`);
+  }
+});
+
 test('crossing rules: straight through allowed, turning and same-axis blocked', () => {
   const def = BRIDGE_LEVELS[0];
   const level = normalizeLevel(def);

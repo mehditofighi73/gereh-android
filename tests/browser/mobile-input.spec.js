@@ -77,6 +77,106 @@ async function touchSequence(page, cells) {
   await cdp.detach();
 }
 
+
+async function installNativeUpdaterStub(page, { state, statuses, verifyOutcomes = [], handleOutcome = {} }) {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const version = `${major}.${minor}.${patch + 1}`;
+  const tag = `v${version}`;
+  const asset = {
+    tag,
+    version,
+    name: `gereh-${tag}-android.apk`,
+    url: `https://github.com/mehditofighi73/gereh-android/releases/download/${tag}/gereh-${tag}-android.apk`,
+    checksumName: `gereh-${tag}-android-apk.sha256`,
+    checksumUrl: `https://github.com/mehditofighi73/gereh-android/releases/download/${tag}/gereh-${tag}-android-apk.sha256`,
+    notes: '',
+  };
+  await page.route(
+    'https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest',
+    (route) => route.abort(),
+  );
+  await page.addInitScript(({ asset, state, statuses, verifyOutcomes, handleOutcome, currentVersion }) => {
+    localStorage.setItem('gereh.v1', JSON.stringify({
+      settings: {
+        lang: 'fa',
+        tutorialDone: true,
+        lastSeenVersion: currentVersion,
+        updateKnown: asset,
+        updateLastCheckAt: Date.now(),
+      },
+      progress: { levels: {}, daily: {} },
+    }));
+    window.__updaterCalls = { downloadApk: 0, verify: 0, handleFailure: 0, install: 0 };
+    let statusIndex = 0;
+    let verifyIndex = 0;
+    const promiseMethods = [
+      'syncUpdatePreferences', 'scheduleUpdateChecks', 'cancelUpdateChecks',
+      'getNotificationPermission', 'requestNotificationPermission',
+      'getNetworkStatus', 'showUpdateNotification', 'clearUpdateNotifications',
+      'consumePendingUpdateAction', 'getUpdateState', 'downloadApk',
+      'getPendingDownload', 'clearPendingDownload', 'getDownloadStatus',
+      'verifyDownloadedSha256', 'handleDownloadFailure', 'canInstallPackages',
+      'openInstallSettings', 'installDownloaded',
+    ].map((name) => ({ name, rtype: 'promise' }));
+    window.androidBridge = {};
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: 'GerehUpdater', methods: promiseMethods },
+        { name: 'App', methods: [{ name: 'addListener', rtype: 'callback' }] },
+        { name: 'StatusBar', methods: [{ name: 'setStyle', rtype: 'promise' }] },
+        { name: 'SplashScreen', methods: [{ name: 'hide', rtype: 'promise' }] },
+      ],
+      nativeCallback: () => 'listener-id',
+      nativePromise: async (plugin, method) => {
+        if (plugin !== 'GerehUpdater') return {};
+        switch (method) {
+          case 'getNotificationPermission': return { required: true, granted: true };
+          case 'requestNotificationPermission': return { granted: true };
+          case 'getNetworkStatus': return { connected: true, metered: false };
+          case 'consumePendingUpdateAction': return {};
+          case 'getUpdateState': return state;
+          case 'getDownloadStatus':
+            return statuses[Math.min(statusIndex++, statuses.length - 1)];
+          case 'verifyDownloadedSha256':
+            window.__updaterCalls.verify += 1;
+            return verifyOutcomes[Math.min(verifyIndex++, verifyOutcomes.length - 1)];
+          case 'downloadApk':
+            window.__updaterCalls.downloadApk += 1;
+            return { downloadId: 42 };
+          case 'handleDownloadFailure':
+            window.__updaterCalls.handleFailure += 1;
+            return handleOutcome;
+          case 'canInstallPackages': return { allowed: true };
+          case 'getPendingDownload':
+            return {
+              downloadId: 42,
+              fileName: asset.name,
+              version: asset.version,
+              checksumUrl: asset.checksumUrl,
+              state: state.state,
+            };
+          case 'installDownloaded':
+            window.__updaterCalls.install += 1;
+            return { openedInstaller: true };
+          default: return {};
+        }
+      },
+    };
+  }, { asset, state, statuses, verifyOutcomes, handleOutcome, currentVersion: VERSION });
+  return asset;
+}
+
+function nativeUpdateState(asset, state) {
+  return {
+    downloadId: 42,
+    fileName: asset.name,
+    version: asset.version,
+    checksumUrl: asset.checksumUrl,
+    state,
+    lastCheckAt: Date.now(),
+  };
+}
+
 test('action buttons show localized labels and the about dialog follows the selected language', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
@@ -464,7 +564,8 @@ test("what's-new sheet shows once after an upgrade and never on fresh install", 
   });
   await page.goto('/');
   await expect(page.locator('#modal-body h3')).toHaveText('چه‌خبر؟');
-  await expect(page.locator('#modal-body')).toContainText('اعلان می‌گیری');
+  await expect(page.locator('#modal-body')).toContainText('مقاوم‌تر');
+  await expect(page.locator('#modal-body')).not.toContainText('اعلان می‌گیری');
   await page.locator('#modal-body [data-close]').click();
   await expect(page.locator('#modal')).toBeHidden();
 
@@ -511,4 +612,130 @@ test('about modal mirrors update state with its own progress bar', async ({ page
   await page.locator('#btn-about').click();
   await expect(page.locator('#about-update-status')).toContainText('پیدا شد');
   await expect(page.locator('#update-banner')).toBeVisible();
+});
+
+
+test('checksum network error keeps the APK and retry re-verifies without re-downloading', async ({ page }) => {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const version = `${major}.${minor}.${patch + 1}`;
+  const asset = {
+    name: `gereh-v${version}-android.apk`,
+    version,
+    checksumUrl: `https://github.com/mehditofighi73/gereh-android/releases/download/v${version}/gereh-v${version}-android-apk.sha256`,
+  };
+  await installNativeUpdaterStub(page, {
+    state: nativeUpdateState(asset, 'verify-pending'),
+    statuses: [{ status: 'successful', downloadedBytes: 4_000_000, totalBytes: 4_000_000 }],
+    verifyOutcomes: [
+      { outcome: 'transient', valid: false, state: 'verify-pending' },
+      { outcome: 'valid', valid: true, state: 'ready' },
+    ],
+  });
+  await page.goto('/');
+  await expect(page.locator('#update-banner')).toBeVisible();
+  await expect(page.locator('#update-banner-text')).toContainText('بررسی سلامت فایل به‌خاطر شبکه کامل نشد');
+  await expect(page.locator('#update-banner-primary')).toHaveText('تلاش دوباره');
+  let calls = await page.evaluate(() => window.__updaterCalls);
+  expect(calls.verify).toBe(1);
+  expect(calls.downloadApk).toBe(0);
+
+  await page.locator('#update-banner-primary').click();
+  await expect(page.locator('#update-banner-text')).toContainText('آمادهٔ نصب است');
+  calls = await page.evaluate(() => window.__updaterCalls);
+  expect(calls.verify).toBe(2);
+  expect(calls.downloadApk).toBe(0);
+
+  await page.locator('#btn-about').click();
+  await expect(page.locator('#about-update-diagnostics')).toContainText('آخرین بررسی');
+  await expect(page.locator('#about-update-diagnostics')).toContainText('آمادهٔ نصب');
+});
+
+test('transient download failure waits for automatic retry; permanent failure explains itself', async ({ page }) => {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const version = `${major}.${minor}.${patch + 1}`;
+  const asset = {
+    name: `gereh-v${version}-android.apk`,
+    version,
+    checksumUrl: `https://github.com/mehditofighi73/gereh-android/releases/download/v${version}/gereh-v${version}-android-apk.sha256`,
+  };
+  await installNativeUpdaterStub(page, {
+    state: nativeUpdateState(asset, 'downloading'),
+    statuses: [{ status: 'failed', reason: 1003, downloadedBytes: 10, totalBytes: 100 }],
+    handleOutcome: { retryScheduled: true, transient: true, kind: 'http-data', attempt: 1 },
+  });
+  await page.goto('/');
+  await expect(page.locator('#update-banner-text')).toContainText('تلاش خودکار بعدی');
+  await expect(page.locator('#update-banner-primary')).toHaveText('تلاش دوباره');
+  const calls = await page.evaluate(() => window.__updaterCalls);
+  expect(calls.handleFailure).toBe(1);
+});
+
+test('insufficient-space download failure shows an accurate permanent message', async ({ page }) => {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const version = `${major}.${minor}.${patch + 1}`;
+  const asset = {
+    name: `gereh-v${version}-android.apk`,
+    version,
+    checksumUrl: `https://github.com/mehditofighi73/gereh-android/releases/download/v${version}/gereh-v${version}-android-apk.sha256`,
+  };
+  await installNativeUpdaterStub(page, {
+    state: nativeUpdateState(asset, 'downloading'),
+    statuses: [{ status: 'failed', reason: 1005, downloadedBytes: 10, totalBytes: 100 }],
+    handleOutcome: { retryScheduled: false, transient: false, kind: 'insufficient-space', attempt: 0 },
+  });
+  await page.goto('/');
+  await expect(page.locator('#update-banner-text')).toContainText('فضای کافی');
+  await expect(page.locator('#update-banner-primary')).toHaveText('تلاش دوباره');
+});
+
+test('paused download waits for network and then resumes to ready', async ({ page }) => {
+  const [major, minor, patch] = VERSION.split('.').map(Number);
+  const version = `${major}.${minor}.${patch + 1}`;
+  const asset = {
+    name: `gereh-v${version}-android.apk`,
+    version,
+    checksumUrl: `https://github.com/mehditofighi73/gereh-android/releases/download/v${version}/gereh-v${version}-android-apk.sha256`,
+  };
+  await installNativeUpdaterStub(page, {
+    state: nativeUpdateState(asset, 'downloading'),
+    statuses: [
+      { status: 'paused', reason: 2, downloadedBytes: 1_000_000, totalBytes: 4_000_000 },
+      { status: 'paused', reason: 2, downloadedBytes: 1_000_000, totalBytes: 4_000_000 },
+      { status: 'successful', downloadedBytes: 4_000_000, totalBytes: 4_000_000 },
+    ],
+    verifyOutcomes: [{ outcome: 'valid', valid: true, state: 'ready' }],
+  });
+  await page.goto('/');
+  await expect(page.locator('#update-banner-text')).toContainText('منتظر برگشتن اینترنت');
+  await expect(page.locator('#update-banner-percent')).toHaveText('۲۵٪');
+  await expect(page.locator('#update-banner-text')).toContainText('آمادهٔ نصب است', { timeout: 5000 });
+});
+
+test('manual update check shows network error and diagnostics without consuming the throttle', async ({ page }) => {
+  const lastCheckAt = Date.now() - 1000;
+  await page.route(
+    'https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest',
+    (route) => route.abort(),
+  );
+  await page.addInitScript(({ currentVersion, lastCheckAt }) => {
+    localStorage.setItem('gereh.v1', JSON.stringify({
+      settings: {
+        lang: 'fa',
+        tutorialDone: true,
+        lastSeenVersion: currentVersion,
+        updateLastCheckAt: lastCheckAt,
+      },
+      progress: { levels: {}, daily: {} },
+    }));
+  }, { currentVersion: VERSION, lastCheckAt });
+  await page.goto('/');
+  await page.locator('#btn-about').click();
+  await expect(page.locator('#about-update-diagnostics')).toContainText('آخرین بررسی');
+  await page.locator('#about-update').click();
+  await expect(page.locator('#about-update-status')).toContainText('ارتباط با شبکه برقرار نشد');
+  await expect(page.locator('#about-update')).toHaveText('تلاش دوباره');
+  const settings = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('gereh.v1')).settings);
+  expect(settings.updateLastCheckAt).toBe(lastCheckAt);
+  expect(settings.updateLastCheckFailureAt).toBeGreaterThan(lastCheckAt);
 });

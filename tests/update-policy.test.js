@@ -4,7 +4,14 @@ import {
   shouldCheckNow,
   decideUpdateAction,
   shouldShowWhatsNew,
+  selectWhatsNew,
+  classifyDownloadFailure,
+  decideDownloadRetry,
+  normalizeVerificationOutcome,
+  pausedReasonKind,
+  canReuseDownload,
   UPDATE_CHECK_INTERVAL_MS,
+  UPDATE_CHECK_FAILURE_BACKOFF_MS,
   UPDATE_REMIND_INTERVAL_MS,
   UPDATE_SNOOZE_MS,
 } from '../src/core/update-policy.js';
@@ -136,4 +143,106 @@ test('release notes excerpt strips markdown and truncates', () => {
   assert.equal(releaseNotesExcerpt(null), '');
   const long = releaseNotesExcerpt({ body: 'word '.repeat(100) }, 40);
   assert.ok(long.length <= 41 && long.endsWith('…'));
+});
+
+
+test('a failed automatic check retries after the short failure backoff, not six hours', () => {
+  const failedAt = NOW - UPDATE_CHECK_INTERVAL_MS;
+  assert.equal(shouldCheckNow({
+    now: NOW,
+    lastCheckAt: failedAt - UPDATE_CHECK_INTERVAL_MS,
+    lastFailureAt: NOW - UPDATE_CHECK_FAILURE_BACKOFF_MS + 1,
+  }), false);
+  assert.equal(shouldCheckNow({
+    now: NOW,
+    lastCheckAt: failedAt - UPDATE_CHECK_INTERVAL_MS,
+    lastFailureAt: NOW - UPDATE_CHECK_FAILURE_BACKOFF_MS,
+  }), true);
+  // A later successful check supersedes an older failure.
+  assert.equal(shouldCheckNow({
+    now: NOW,
+    lastCheckAt: NOW,
+    lastFailureAt: NOW - 1,
+  }), false);
+});
+
+test('verify-pending and retry-waiting are first-class update states', () => {
+  assert.equal(decideUpdateAction({ ...base, downloadState: 'verify-pending' }).action, 'verify-pending');
+  assert.equal(decideUpdateAction({ ...base, downloadState: 'retry-waiting' }).action, 'retry-waiting');
+  // Snooze hides a scheduled retry reminder, but a downloaded file that
+  // only needs re-verification stays visible.
+  assert.equal(decideUpdateAction({
+    ...base,
+    downloadState: 'retry-waiting',
+    snoozedVersion: '2.5.0',
+    snoozedUntil: NOW + UPDATE_SNOOZE_MS,
+  }).action, 'snoozed');
+  assert.equal(decideUpdateAction({
+    ...base,
+    downloadState: 'verify-pending',
+    snoozedVersion: '2.5.0',
+    snoozedUntil: NOW + UPDATE_SNOOZE_MS,
+  }).action, 'verify-pending');
+});
+
+test('download failures classify transient vs permanent and bound automatic retries', () => {
+  assert.deepEqual(classifyDownloadFailure(1003), { transient: true, kind: 'http-data', reason: 1003 });
+  assert.equal(classifyDownloadFailure(1007).transient, true);
+  assert.equal(classifyDownloadFailure(503).transient, true);
+  assert.equal(classifyDownloadFailure(404).transient, false);
+  assert.equal(classifyDownloadFailure(1005).kind, 'insufficient-space');
+  assert.equal(classifyDownloadFailure(1006).transient, false);
+  assert.equal(classifyDownloadFailure(1008).transient, false);
+  assert.equal(decideDownloadRetry({ reason: 1003, attempt: 0 }).retry, true);
+  assert.equal(decideDownloadRetry({ reason: 1003, attempt: 2 }).retry, true);
+  const exhausted = decideDownloadRetry({ reason: 1003, attempt: 3 });
+  assert.equal(exhausted.retry, false);
+  assert.equal(exhausted.exhausted, true);
+  assert.equal(decideDownloadRetry({ reason: 1005, attempt: 0 }).retry, false);
+});
+
+test('paused reasons and verification outcomes normalise for the UI', () => {
+  assert.equal(pausedReasonKind(2), 'waiting-network');
+  assert.equal(pausedReasonKind(1), 'waiting-retry');
+  assert.equal(pausedReasonKind(3), 'queued-wifi');
+  assert.equal(pausedReasonKind(99), 'paused');
+  assert.equal(normalizeVerificationOutcome({ outcome: 'valid', valid: true }), 'valid');
+  assert.equal(normalizeVerificationOutcome({ outcome: 'mismatch', valid: false }), 'mismatch');
+  assert.equal(normalizeVerificationOutcome({ outcome: 'transient', valid: false }), 'transient');
+  assert.equal(normalizeVerificationOutcome({ valid: true }), 'valid');
+  assert.equal(normalizeVerificationOutcome({ valid: false }), 'mismatch');
+});
+
+test('download reuse never crosses versions or resurrects a mismatched file', () => {
+  const reuse = (patch) => canReuseDownload({
+    requestedVersion: '2.4.1', downloadVersion: '2.4.1', status: 'successful', ...patch,
+  });
+  assert.equal(reuse({ state: 'verify-pending' }), true);
+  assert.equal(reuse({ state: 'ready' }), true);
+  assert.equal(reuse({ state: 'failed' }), false);
+  assert.equal(reuse({ downloadVersion: '2.4.0', state: 'verify-pending' }), false);
+  assert.equal(reuse({ status: 'paused', state: 'downloading' }), true);
+  assert.equal(reuse({ status: 'failed', state: 'retry-waiting' }), false);
+});
+
+test("what's-new selects the newest applicable unseen entry per version", () => {
+  assert.equal(selectWhatsNew({
+    lastSeenVersion: '2.4.0', currentVersion: '2.4.1', hasExistingData: true,
+  }).version, '2.4.1');
+  // Skipping 2.4.0 shows the current notes, not stale intermediate bullets.
+  assert.equal(selectWhatsNew({
+    lastSeenVersion: '2.3.0', currentVersion: '2.4.1', hasExistingData: true,
+  }).version, '2.4.1');
+  assert.equal(selectWhatsNew({
+    lastSeenVersion: '2.3.0', currentVersion: '2.4.0', hasExistingData: true,
+  }).version, '2.4.0');
+  assert.equal(selectWhatsNew({
+    lastSeenVersion: '2.4.1', currentVersion: '2.4.1', hasExistingData: true,
+  }), null);
+  assert.equal(selectWhatsNew({
+    lastSeenVersion: null, currentVersion: '2.4.1', hasExistingData: false,
+  }), null);
+  assert.equal(selectWhatsNew({
+    lastSeenVersion: null, currentVersion: '2.4.1', hasExistingData: true,
+  }).version, '2.4.1');
 });

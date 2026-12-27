@@ -47,6 +47,7 @@ import android.os.Build;
 import android.os.Environment;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -61,9 +62,13 @@ import org.json.JSONObject;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
+import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 
@@ -79,6 +84,12 @@ public final class GerehUpdateManager {
     static final String PREFS = "gereh_updater";
     static final String CHANNEL_ID = "gereh_updates";
     static final String WORK_NAME = "gereh-update-check";
+    static final String VERIFY_RETRY_WORK_NAME = "gereh-update-verify-retry";
+    static final String DOWNLOAD_RETRY_WORK_NAME = "gereh-update-download-retry";
+    static final String RETRY_MODE_KEY = "gereh_retry_mode";
+    static final String RETRY_MODE_VERIFY = "verify";
+    static final String RETRY_MODE_DOWNLOAD = "download";
+    static final int MAX_AUTO_DOWNLOAD_RETRIES = 3;
     static final String EXTRA_UPDATE_ACTION = "gereh_update_action";
     static final String EXTRA_UPDATE_VERSION = "gereh_update_version";
     static final String RELEASES_API =
@@ -139,6 +150,7 @@ public final class GerehUpdateManager {
         PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
                 GerehUpdateWorker.class, 12, TimeUnit.HOURS)
             .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
             .build();
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
@@ -146,6 +158,58 @@ public final class GerehUpdateManager {
 
     static void cancelPeriodicChecks(Context context) {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME);
+    }
+
+    /**
+     * One-time checksum re-verification after a transient network failure.
+     * The downloaded APK is kept; only the tiny checksum fetch is retried,
+     * with WorkManager exponential backoff on any connected network.
+     */
+    static void scheduleVerifyRetry(Context context) {
+        Constraints constraints = new Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build();
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(
+                GerehUpdateRetryWorker.class)
+            .setConstraints(constraints)
+            .setInputData(new Data.Builder()
+                .putString(RETRY_MODE_KEY, RETRY_MODE_VERIFY)
+                .build())
+            .setInitialDelay(30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build();
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            VERIFY_RETRY_WORK_NAME, ExistingWorkPolicy.KEEP, request);
+    }
+
+    /**
+     * Bounded automatic re-download after a transient DownloadManager
+     * failure. Respects the metered preference through the network
+     * constraint: unmetered-only unless the user allowed mobile data.
+     */
+    static void scheduleDownloadRetry(Context context, int attempt) {
+        Constraints constraints = new Constraints.Builder()
+            .setRequiredNetworkType(meteredDownloadAllowed(context)
+                ? NetworkType.CONNECTED : NetworkType.UNMETERED)
+            .build();
+        long delayMinutes = attempt <= 1 ? 1L : attempt == 2 ? 5L : 15L;
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(
+                GerehUpdateRetryWorker.class)
+            .setConstraints(constraints)
+            .setInputData(new Data.Builder()
+                .putString(RETRY_MODE_KEY, RETRY_MODE_DOWNLOAD)
+                .build())
+            .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build();
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            DOWNLOAD_RETRY_WORK_NAME, ExistingWorkPolicy.KEEP, request);
+    }
+
+    static void cancelRetryWork(Context context) {
+        WorkManager workManager = WorkManager.getInstance(context);
+        workManager.cancelUniqueWork(VERIFY_RETRY_WORK_NAME);
+        workManager.cancelUniqueWork(DOWNLOAD_RETRY_WORK_NAME);
     }
 
     // ── network / version helpers ────────────────────────────────────────
@@ -211,6 +275,11 @@ public final class GerehUpdateManager {
             + fileName.replace("-android.apk", "-android-apk.sha256");
     }
 
+    static boolean isTransientHttpStatus(int status) {
+        return status == 403 || status == 408 || status == 425 || status == 429
+            || (status >= 500 && status <= 599);
+    }
+
     static final class Release {
         String version;
         String apkName;
@@ -220,8 +289,10 @@ public final class GerehUpdateManager {
 
     /**
      * Fetches and strictly validates the latest stable release.
-     * Returns null when there is no usable stable release; throws on
-     * network failure so WorkManager can retry with backoff.
+     * Returns null when there is no usable stable release (draft,
+     * prerelease, bad tag, missing/untrusted assets, permanent HTTP
+     * error); throws on transient failure (network, 403/429 rate limit,
+     * 408/425, GitHub 5xx) so WorkManager can retry with backoff.
      */
     static Release fetchLatestRelease() throws Exception {
         HttpURLConnection connection = null;
@@ -231,7 +302,14 @@ public final class GerehUpdateManager {
             connection.setReadTimeout(15000);
             connection.setRequestProperty("Accept", "application/vnd.github+json");
             connection.setRequestProperty("User-Agent", "Gereh-Android-Updater");
-            if (connection.getResponseCode() != 200) return null;
+            int responseCode = connection.getResponseCode();
+            if (responseCode != 200) {
+                if (isTransientHttpStatus(responseCode)) {
+                    throw new IOException(
+                        "Transient GitHub release check failure: HTTP " + responseCode);
+                }
+                return null;
+            }
             StringBuilder body = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(connection.getInputStream(), "UTF-8"))) {
@@ -287,10 +365,27 @@ public final class GerehUpdateManager {
         }
     }
 
+    static int downloadReason(Context context, long downloadId) {
+        if (downloadId <= 0) return 0;
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (Cursor cursor = downloadManager(context).query(query)) {
+            if (cursor == null || !cursor.moveToFirst()) return 0;
+            return cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+        } catch (Exception error) {
+            return 0;
+        }
+    }
+
     /**
      * Starts (or reuses) the DownloadManager download for a trusted APK.
      * Returns the download id, or -1 when the request is untrusted.
      * An explicit user tap always wins over a metered-blocked queue entry.
+     *
+     * Reuse is deliberately narrow: same file/version only, in-flight or
+     * paused entries, and completed files that are ready or awaiting
+     * checksum re-verification. A completed file already marked failed
+     * (checksum mismatch) and any different version are always replaced,
+     * so a retry can never install or re-verify a stale file.
      */
     static long enqueueDownload(Context context, String url, String fileName,
                                 String checksumUrl, boolean allowMetered,
@@ -302,12 +397,17 @@ public final class GerehUpdateManager {
 
         SharedPreferences prefs = preferences(context);
         long existingId = prefs.getLong("download_id", -1L);
-        if (existingId > 0 && fileName.equals(prefs.getString("file_name", null))) {
+        boolean sameVersion = version != null
+            && version.equals(prefs.getString("download_version", null));
+        if (existingId > 0 && sameVersion
+                && fileName.equals(prefs.getString("file_name", null))) {
             int status = downloadStatus(context, existingId);
+            String state = prefs.getString("download_state", "none");
             boolean reusable = status == DownloadManager.STATUS_PENDING
                 || status == DownloadManager.STATUS_RUNNING
                 || status == DownloadManager.STATUS_PAUSED
-                || status == DownloadManager.STATUS_SUCCESSFUL;
+                || (status == DownloadManager.STATUS_SUCCESSFUL
+                    && !"failed".equals(state));
             boolean meteredBlocked = !prefs.getBoolean("download_allow_metered", false);
             if (reusable && !(explicitUserAction && allowMetered && meteredBlocked
                     && status != DownloadManager.STATUS_SUCCESSFUL)) {
@@ -318,6 +418,11 @@ public final class GerehUpdateManager {
             downloadManager(context).remove(existingId);
         }
 
+        if (explicitUserAction) {
+            // A manual tap supersedes any scheduled automatic retry and
+            // earns a fresh bounded-retry budget for this version.
+            WorkManager.getInstance(context).cancelUniqueWork(DOWNLOAD_RETRY_WORK_NAME);
+        }
         boolean english = isEnglish(context);
         DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
         request.setTitle(english ? "Gereh update" : "بروزرسانی گره");
@@ -332,69 +437,305 @@ public final class GerehUpdateManager {
         request.setDestinationInExternalFilesDir(
             context, Environment.DIRECTORY_DOWNLOADS, fileName);
         long id = downloadManager(context).enqueue(request);
-        prefs.edit()
+        SharedPreferences.Editor editor = prefs.edit()
             .putLong("download_id", id)
             .putString("file_name", fileName)
             .putString("download_version", version)
+            .putString("download_url", url)
             .putString("download_checksum_url", expectedChecksum)
             .putBoolean("download_allow_metered", allowMetered)
             .putString("download_state", "downloading")
-            .apply();
+            .remove("download_failure_kind")
+            .remove("download_failure_reason")
+            .remove("download_failure_handled_id")
+            .remove("download_failure_handled_reason");
+        if (explicitUserAction || !sameVersion) {
+            editor.putString("download_retry_version", version)
+                .putInt("download_retry_attempt", 0);
+        }
+        if (!sameVersion) {
+            editor.remove("last_failure_notified_key")
+                .remove("last_ready_notified_version");
+        }
+        editor.apply();
         return id;
     }
 
     static void clearDownload(Context context, boolean removeFile) {
         SharedPreferences prefs = preferences(context);
         long id = prefs.getLong("download_id", -1L);
+        cancelRetryWork(context);
         prefs.edit()
             .remove("download_id")
             .remove("file_name")
             .remove("download_version")
+            .remove("download_url")
             .remove("download_checksum_url")
             .remove("download_allow_metered")
             .remove("download_state")
+            .remove("download_failure_kind")
+            .remove("download_failure_reason")
+            .remove("download_failure_handled_id")
+            .remove("download_failure_handled_reason")
+            .remove("download_retry_version")
+            .remove("download_retry_attempt")
             .apply();
         if (removeFile && id > 0) downloadManager(context).remove(id);
     }
 
+    // ── download failure classification + bounded automatic retry ───────
+
+    static boolean isTransientDownloadFailure(int reason) {
+        if (reason >= 500 && reason <= 599) return true;
+        return reason == DownloadManager.ERROR_HTTP_DATA_ERROR
+            || reason == DownloadManager.ERROR_CANNOT_RESUME
+            || reason == DownloadManager.ERROR_UNKNOWN;
+    }
+
+    static String downloadFailureKind(int reason) {
+        if (reason >= 500 && reason <= 599) return "http-server";
+        if (reason >= 400 && reason <= 499) return "http-client";
+        if (reason == DownloadManager.ERROR_HTTP_DATA_ERROR) return "http-data";
+        if (reason == DownloadManager.ERROR_CANNOT_RESUME) return "cannot-resume";
+        if (reason == DownloadManager.ERROR_INSUFFICIENT_SPACE) return "insufficient-space";
+        if (reason == DownloadManager.ERROR_DEVICE_NOT_FOUND) return "device-not-found";
+        if (reason == DownloadManager.ERROR_FILE_ALREADY_EXISTS) return "file-exists";
+        if (reason == DownloadManager.ERROR_FILE_ERROR) return "file-error";
+        if (reason == DownloadManager.ERROR_TOO_MANY_REDIRECTS) return "too-many-redirects";
+        if (reason == DownloadManager.ERROR_UNHANDLED_HTTP_CODE) return "unhandled-http";
+        return "unknown";
+    }
+
+    static final class DownloadFailureOutcome {
+        boolean retryScheduled;
+        boolean transientFailure;
+        boolean exhausted;
+        String kind;
+        int attempt;
+    }
+
+    /**
+     * Records a DownloadManager failure exactly once per download entry
+     * (receiver, worker and foreground polling may all observe it) and
+     * either schedules a bounded automatic retry for transient reasons or
+     * settles into a permanent failed state with one deduped notification.
+     * Paused/waiting states are not failures and never reach this method.
+     */
+    static DownloadFailureOutcome handleDownloadFailure(
+            Context context, long downloadId, int reason) {
+        SharedPreferences prefs = preferences(context);
+        DownloadFailureOutcome outcome = new DownloadFailureOutcome();
+        outcome.kind = downloadFailureKind(reason);
+        outcome.transientFailure = isTransientDownloadFailure(reason);
+        String version = prefs.getString("download_version", null);
+        if (downloadId <= 0 || downloadId != prefs.getLong("download_id", -1L)) {
+            outcome.attempt = prefs.getInt("download_retry_attempt", 0);
+            return outcome;
+        }
+        boolean alreadyHandled = downloadId
+                == prefs.getLong("download_failure_handled_id", -1L)
+            && reason == prefs.getInt("download_failure_handled_reason", Integer.MIN_VALUE);
+        int attempt = version != null
+                && version.equals(prefs.getString("download_retry_version", null))
+            ? prefs.getInt("download_retry_attempt", 0) : 0;
+        outcome.attempt = attempt;
+        if (alreadyHandled) {
+            outcome.retryScheduled = "retry-waiting".equals(
+                prefs.getString("download_state", "none"));
+            outcome.exhausted = outcome.transientFailure
+                && attempt >= MAX_AUTO_DOWNLOAD_RETRIES;
+            return outcome;
+        }
+
+        boolean mayAutoRetry = outcome.transientFailure
+            && attempt < MAX_AUTO_DOWNLOAD_RETRIES
+            && autoDownloadEnabled(context)
+            && !isSnoozed(context, version);
+        outcome.exhausted = outcome.transientFailure
+            && attempt >= MAX_AUTO_DOWNLOAD_RETRIES;
+        if (mayAutoRetry) {
+            int nextAttempt = attempt + 1;
+            outcome.attempt = nextAttempt;
+            outcome.retryScheduled = true;
+            prefs.edit()
+                .putString("download_state", "retry-waiting")
+                .putString("download_failure_kind", outcome.kind)
+                .putInt("download_failure_reason", reason)
+                .putLong("download_failure_handled_id", downloadId)
+                .putInt("download_failure_handled_reason", reason)
+                .putString("download_retry_version", version)
+                .putInt("download_retry_attempt", nextAttempt)
+                .apply();
+            scheduleDownloadRetry(context, nextAttempt);
+            return outcome;
+        }
+
+        // Permanent failure, exhausted retries, or automatic retry not
+        // permitted by preferences: remove the partial entry so a manual
+        // retry always downloads fresh, and notify at most once.
+        downloadManager(context).remove(downloadId);
+        prefs.edit()
+            .remove("download_id")
+            .remove("file_name")
+            .putString("download_state", "failed")
+            .putString("download_failure_kind", outcome.kind)
+            .putInt("download_failure_reason", reason)
+            .putLong("download_failure_handled_id", downloadId)
+            .putInt("download_failure_handled_reason", reason)
+            .apply();
+        if (!isSnoozed(context, version)) {
+            notifyDownloadFailed(context, version, outcome.kind, reason);
+        }
+        return outcome;
+    }
+
+    /** Tri-state checksum verification outcome. */
+    enum VerificationResult {
+        VALID,
+        MISMATCH,
+        TRANSIENT_ERROR
+    }
+
+    private static VerificationResult recordVerificationMismatch(
+            Context context, long downloadId) {
+        downloadManager(context).remove(downloadId);
+        preferences(context).edit()
+            .remove("download_id")
+            .remove("file_name")
+            .putString("download_state", "failed")
+            .putString("download_failure_kind", "mismatch")
+            .apply();
+        return VerificationResult.MISMATCH;
+    }
+
+    private static VerificationResult recordVerificationTransient(Context context) {
+        // Keep the downloaded APK and every preference needed to re-verify
+        // it later; a network error must never delete a good download.
+        preferences(context).edit()
+            .putString("download_state", "verify-pending")
+            .putString("download_failure_kind", "verify-transient")
+            .apply();
+        return VerificationResult.TRANSIENT_ERROR;
+    }
+
+    /**
+     * Fetches the published checksum line with a few short in-call retries
+     * for transient network/HTTP failures. Returns null on transient
+     * failure; throws IllegalStateException for a published checksum file
+     * that is malformed or names a different APK (a real mismatch).
+     */
+    private static String fetchExpectedChecksum(String checksumUrl, String apkFileName) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(checksumUrl).openConnection();
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setRequestProperty("Accept", "text/plain");
+                connection.setRequestProperty("User-Agent", "Gereh-Android-Updater");
+                int responseCode = connection.getResponseCode();
+                if (responseCode != 200) {
+                    if (isTransientHttpStatus(responseCode) || responseCode == 404) {
+                        // 404 can be brief asset-propagation lag right
+                        // after a release is published.
+                        sleepQuietly(500L * (attempt + 1));
+                        continue;
+                    }
+                    throw new IllegalStateException(
+                        "Published checksum unavailable: HTTP " + responseCode);
+                }
+                String checksumLine;
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(connection.getInputStream(), "UTF-8"))) {
+                    checksumLine = reader.readLine();
+                }
+                if (checksumLine == null
+                        || !checksumLine.matches("(?i)^[a-f0-9]{64}[ ]+[*]?.+$")) {
+                    throw new IllegalStateException("Published checksum file is malformed.");
+                }
+                String[] parts = checksumLine.trim().split("[ ]+", 2);
+                if (parts.length != 2 || !parts[1].trim().equals(apkFileName)) {
+                    throw new IllegalStateException(
+                        "Published checksum names a different APK.");
+                }
+                return parts[0].toLowerCase();
+            } catch (IllegalStateException error) {
+                throw error;
+            } catch (Exception error) {
+                sleepQuietly(500L * (attempt + 1));
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
+        return null;
+    }
+
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /**
      * Verifies the downloaded APK against the published SHA-256 checksum.
-     * Must be called off the main thread. On mismatch the file is removed
-     * and the state is recorded as failed.
+     * Must be called off the main thread.
+     *
+     * - VALID: state becomes ready; retry bookkeeping is reset.
+     * - MISMATCH (hash differs, or the published checksum is malformed /
+     *   names another file): the APK is deleted, state becomes failed, and
+     *   a retry downloads fresh.
+     * - TRANSIENT_ERROR (checksum fetch network/HTTP failure, or the APK
+     *   could not be read): the APK and prefs are kept, state becomes
+     *   verify-pending, and a background re-verification is scheduled
+     *   unless the caller is already that retry work.
      */
-    static boolean verifyDownloadedSha256(Context context, long downloadId,
-                                          String checksumUrl, String apkFileName) {
-        String prefix = DOWNLOAD_PREFIX;
-        if (downloadId <= 0 || checksumUrl == null || !checksumUrl.startsWith(prefix)
-                || apkFileName == null || !APK_PATTERN.matcher(apkFileName).matches()
-                || !checksumUrl.endsWith(
-                    "/" + apkFileName.replace("-android.apk", "-android-apk.sha256"))) {
-            return false;
+    static VerificationResult verifyDownloadedSha256(
+            Context context, long downloadId, String checksumUrl, String apkFileName) {
+        return verifyDownloadedSha256(context, downloadId, checksumUrl, apkFileName, true);
+    }
+
+    static VerificationResult verifyDownloadedSha256(
+            Context context, long downloadId, String checksumUrl, String apkFileName,
+            boolean scheduleRetryOnTransient) {
+        String expectedChecksumUrl = null;
+        Matcher apkMatcher = apkFileName == null ? null : APK_PATTERN.matcher(apkFileName);
+        if (apkMatcher != null && apkMatcher.matches()) {
+            expectedChecksumUrl = DOWNLOAD_PREFIX + "v" + apkMatcher.group(1) + "/"
+                + apkFileName.replace("-android.apk", "-android-apk.sha256");
         }
-        HttpURLConnection connection = null;
+        if (downloadId <= 0 || expectedChecksumUrl == null
+                || !expectedChecksumUrl.equals(checksumUrl)) {
+            // An untrusted/misdirected request says nothing about the file
+            // on disk: never install it, but do not delete it either.
+            return recordVerificationTransient(context);
+        }
+        String expected;
         try {
-            connection = (HttpURLConnection) new URL(checksumUrl).openConnection();
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(15000);
-            connection.setRequestProperty("Accept", "text/plain");
-            connection.setRequestProperty("User-Agent", "Gereh-Android-Updater");
-            String checksumLine;
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(connection.getInputStream(), "UTF-8"))) {
-                checksumLine = reader.readLine();
-            }
-            if (checksumLine == null
-                    || !checksumLine.matches("(?i)^[a-f0-9]{64}[ ]+[*]?.+$")) {
-                return false;
-            }
-            String[] parts = checksumLine.trim().split("[ ]+", 2);
-            if (parts.length != 2 || !parts[1].trim().equals(apkFileName)) return false;
-            String expected = parts[0].toLowerCase();
+            expected = fetchExpectedChecksum(checksumUrl, apkFileName);
+        } catch (IllegalStateException error) {
+            return recordVerificationMismatch(context, downloadId);
+        }
+        if (expected == null) {
+            VerificationResult result = recordVerificationTransient(context);
+            if (scheduleRetryOnTransient) scheduleVerifyRetry(context);
+            return result;
+        }
+        try {
             Uri apkUri = downloadManager(context).getUriForDownloadedFile(downloadId);
-            if (apkUri == null) return false;
+            if (apkUri == null) {
+                VerificationResult result = recordVerificationTransient(context);
+                if (scheduleRetryOnTransient) scheduleVerifyRetry(context);
+                return result;
+            }
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream input = context.getContentResolver().openInputStream(apkUri)) {
-                if (input == null) return false;
+                if (input == null) {
+                    VerificationResult result = recordVerificationTransient(context);
+                    if (scheduleRetryOnTransient) scheduleVerifyRetry(context);
+                    return result;
+                }
                 byte[] buffer = new byte[8192];
                 int count;
                 while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
@@ -403,22 +744,21 @@ public final class GerehUpdateManager {
             for (byte value : digest.digest()) {
                 actual.append(String.format("%02x", value & 0xff));
             }
-            boolean valid = actual.toString().equals(expected);
-            if (valid) {
-                preferences(context).edit().putString("download_state", "ready").apply();
-            } else {
-                downloadManager(context).remove(downloadId);
-                preferences(context).edit()
-                    .remove("download_id")
-                    .remove("file_name")
-                    .putString("download_state", "failed")
-                    .apply();
+            if (!actual.toString().equals(expected)) {
+                return recordVerificationMismatch(context, downloadId);
             }
-            return valid;
+            preferences(context).edit()
+                .putString("download_state", "ready")
+                .remove("download_failure_kind")
+                .remove("download_failure_reason")
+                .putInt("download_retry_attempt", 0)
+                .apply();
+            WorkManager.getInstance(context).cancelUniqueWork(VERIFY_RETRY_WORK_NAME);
+            return VerificationResult.VALID;
         } catch (Exception error) {
-            return false;
-        } finally {
-            if (connection != null) connection.disconnect();
+            VerificationResult result = recordVerificationTransient(context);
+            if (scheduleRetryOnTransient) scheduleVerifyRetry(context);
+            return result;
         }
     }
 
@@ -521,7 +861,14 @@ public final class GerehUpdateManager {
         return true;
     }
 
-    static void notifyReadyToInstall(Context context, String version) {
+    /** Ready notification at most once per version. */
+    static boolean notifyReadyToInstall(Context context, String version) {
+        SharedPreferences prefs = preferences(context);
+        if (version != null
+                && version.equals(prefs.getString("last_ready_notified_version", null))) {
+            return false;
+        }
+        if (!notificationsAllowed(context)) return false;
         boolean english = isEnglish(context);
         String title = english
             ? "Gereh " + version + " is ready to install"
@@ -538,21 +885,52 @@ public final class GerehUpdateManager {
                 updateIntent(context, "install", version, 4))
             .build();
         post(context, NOTIFICATION_READY, notification);
+        prefs.edit().putString("last_ready_notified_version", version).apply();
+        return true;
     }
 
-    static void notifyDownloadFailed(Context context, String version) {
+    /**
+     * Failure notification at most once per version + failure kind + reason,
+     * so the periodic worker can never re-notify the same failure every run.
+     */
+    static boolean notifyDownloadFailed(
+            Context context, String version, String kind, int reason) {
+        SharedPreferences prefs = preferences(context);
+        String key = version + "|" + kind + "|" + reason;
+        if (key.equals(prefs.getString("last_failure_notified_key", null))) {
+            return false;
+        }
+        if (!notificationsAllowed(context)) return false;
         boolean english = isEnglish(context);
-        String title = english ? "Gereh update download failed" : "دانلود بروزرسانی گره ناموفق بود";
-        String text = english
-            ? "Tap to try downloading version " + version + " again."
-            : "برای تلاش دوبارهٔ دانلود نسخهٔ " + version + " بزن.";
+        boolean verifyTransient = "verify-transient".equals(kind);
+        String title = verifyTransient
+            ? (english ? "Gereh update check needs a retry"
+                       : "بررسی بروزرسانی گره نیازمند تلاش دوباره است")
+            : (english ? "Gereh update download failed"
+                       : "دانلود بروزرسانی گره ناموفق بود");
+        String text = verifyTransient
+            ? (english
+                ? "Version " + version + " downloaded, but the file check could not "
+                    + "finish because of the network. Tap to retry the check."
+                : "نسخهٔ " + version + " دانلود شد، اما بررسی سلامت فایل به‌خاطر شبکه "
+                    + "کامل نشد؛ برای تلاش دوباره بزن.")
+            : (english
+                ? "Tap to try downloading version " + version + " again."
+                : "برای تلاش دوبارهٔ دانلود نسخهٔ " + version + " بزن.");
         Notification notification = baseNotification(context)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(updateIntent(context, "download", version, 5))
             .build();
         post(context, NOTIFICATION_FAILED, notification);
+        prefs.edit().putString("last_failure_notified_key", key).apply();
+        return true;
+    }
+
+    static boolean notifyDownloadFailed(Context context, String version) {
+        return notifyDownloadFailed(context, version, "unknown", 0);
     }
 
     static void clearNotifications(Context context) {
@@ -595,6 +973,11 @@ import androidx.work.WorkerParameters;
  * the public GitHub releases API for this repository, notifies once per
  * version (with a 3-day reminder), and starts the automatic download on
  * unmetered networks when the user left that setting on.
+ *
+ * Transient failures (network, GitHub rate limit/5xx, checksum fetch)
+ * return Result.retry() a bounded number of times; a genuinely unusable
+ * release is a successful no-op. Failure/ready notifications are deduped
+ * in GerehUpdateManager so this worker can never spam every run.
  */
 public class GerehUpdateWorker extends Worker {
     public GerehUpdateWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -606,21 +989,24 @@ public class GerehUpdateWorker extends Worker {
     public Result doWork() {
         Context context = getApplicationContext();
         try {
-            // If a previous download finished while the app was closed and
-            // the completion receiver was missed, verify and notify here.
-            verifyCompletedDownload(context);
+            // If a previous download finished/failed while the app was
+            // closed and the completion receiver was missed, settle it here.
+            Result settled = settleCompletedDownload(context);
+            if (settled != null) return settled;
 
             if (!GerehUpdateManager.autoCheckEnabled(context)) return Result.success();
             GerehUpdateManager.Release release = GerehUpdateManager.fetchLatestRelease();
+            SharedPreferences prefs = GerehUpdateManager.preferences(context);
+            // Only a completed check (usable release or not) earns the
+            // last-check timestamp; transient failures throw before here.
+            prefs.edit().putLong("last_check_at", System.currentTimeMillis()).apply();
             if (release == null) return Result.success();
             String installed = GerehUpdateManager.installedVersion(context);
             if (installed == null
                     || GerehUpdateManager.compareVersions(installed, release.version) >= 0) {
                 return Result.success();
             }
-            SharedPreferences prefs = GerehUpdateManager.preferences(context);
             prefs.edit()
-                .putLong("last_check_at", System.currentTimeMillis())
                 .putString("known_version", release.version)
                 .putString("known_apk_name", release.apkName)
                 .putString("known_apk_url", release.apkUrl)
@@ -630,7 +1016,6 @@ public class GerehUpdateWorker extends Worker {
                 return Result.success();
             }
 
-            boolean downloading = false;
             String state = prefs.getString("download_state", "none");
             boolean sameVersion = release.version.equals(
                 prefs.getString("download_version", null));
@@ -638,6 +1023,24 @@ public class GerehUpdateWorker extends Worker {
                 GerehUpdateManager.notifyReadyToInstall(context, release.version);
                 return Result.success();
             }
+            if (sameVersion && ("verify-pending".equals(state)
+                    || "retry-waiting".equals(state)
+                    || "failed".equals(state))) {
+                // Verify/download retries are owned by the one-time retry
+                // work (or a manual tap after permanent failure); the
+                // periodic check must not re-download or re-notify here.
+                // Re-arm the retry work in case it ran while snoozed or
+                // automatic downloads were off (unique work dedupes).
+                if ("verify-pending".equals(state)) {
+                    GerehUpdateManager.scheduleVerifyRetry(context);
+                } else if ("retry-waiting".equals(state)
+                        && GerehUpdateManager.autoDownloadEnabled(context)) {
+                    GerehUpdateManager.scheduleDownloadRetry(context,
+                        Math.max(1, prefs.getInt("download_retry_attempt", 1)));
+                }
+                return Result.success();
+            }
+            boolean downloading = false;
             if (GerehUpdateManager.autoDownloadEnabled(context)
                     && (!GerehUpdateManager.isMetered(context)
                         || GerehUpdateManager.meteredDownloadAllowed(context))) {
@@ -649,31 +1052,175 @@ public class GerehUpdateWorker extends Worker {
             GerehUpdateManager.notifyUpdateAvailable(context, release.version, downloading);
             return Result.success();
         } catch (Exception error) {
-            // Transient network failures retry with WorkManager backoff;
-            // the game itself never depends on this check.
-            return Result.retry();
+            // Transient failures retry with WorkManager backoff, bounded so
+            // a long outage cannot drain the battery; the next periodic
+            // run (or foreground check) tries again afterwards.
+            return getRunAttemptCount() < 3 ? Result.retry() : Result.success();
         }
     }
 
-    private void verifyCompletedDownload(Context context) {
+    /**
+     * Returns a Result when a completed download still needs settling and
+     * that settling decides this run's outcome; null to continue checking.
+     */
+    private Result settleCompletedDownload(Context context) {
         SharedPreferences prefs = GerehUpdateManager.preferences(context);
         long id = prefs.getLong("download_id", -1L);
         String fileName = prefs.getString("file_name", null);
         String checksumUrl = prefs.getString("download_checksum_url", null);
         String version = prefs.getString("download_version", null);
-        if (id <= 0 || fileName == null || checksumUrl == null) return;
-        if ("ready".equals(prefs.getString("download_state", "none"))) return;
+        String state = prefs.getString("download_state", "none");
+        if (id <= 0 || fileName == null || checksumUrl == null) return null;
+        if ("ready".equals(state) || "failed".equals(state)
+                || "retry-waiting".equals(state)) {
+            return null;
+        }
+        int status = GerehUpdateManager.downloadStatus(context, id);
+        if (status == DownloadManager.STATUS_FAILED) {
+            GerehUpdateManager.handleDownloadFailure(
+                context, id, GerehUpdateManager.downloadReason(context, id));
+            return null;
+        }
+        if (status != DownloadManager.STATUS_SUCCESSFUL) return null;
+        GerehUpdateManager.VerificationResult result =
+            GerehUpdateManager.verifyDownloadedSha256(
+                context, id, checksumUrl, fileName, false);
+        if (result == GerehUpdateManager.VerificationResult.VALID) {
+            GerehUpdateManager.notifyReadyToInstall(context, version);
+            return null;
+        }
+        if (result == GerehUpdateManager.VerificationResult.MISMATCH) {
+            GerehUpdateManager.notifyDownloadFailed(context, version, "mismatch", 0);
+            return null;
+        }
+        // Transient checksum failure: the APK is kept. Retry this work a
+        // bounded number of times, then leave verify-pending state plus a
+        // single deduped notification for the user/manual retry.
+        if (getRunAttemptCount() < 3) return Result.retry();
+        GerehUpdateManager.scheduleVerifyRetry(context);
+        if (!GerehUpdateManager.isSnoozed(context, version)) {
+            GerehUpdateManager.notifyDownloadFailed(
+                context, version, "verify-transient", 0);
+        }
+        return Result.success();
+    }
+}
+`;
+
+const updateRetryWorker = `package app.gereh.puzzle;
+
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import androidx.annotation.NonNull;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+
+/**
+ * One-time bounded retries scheduled by GerehUpdateManager:
+ * - verify mode re-checks the kept APK's checksum after a transient
+ *   network failure, without downloading anything again;
+ * - download mode re-enqueues the APK after a transient DownloadManager
+ *   failure, respecting auto-download, snooze and metered preferences
+ *   (the metered rule is also encoded as a WorkManager constraint).
+ */
+public class GerehUpdateRetryWorker extends Worker {
+    public GerehUpdateRetryWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+        super(context, params);
+    }
+
+    @NonNull
+    @Override
+    public Result doWork() {
+        Context context = getApplicationContext();
+        String mode = getInputData().getString(GerehUpdateManager.RETRY_MODE_KEY);
+        if (GerehUpdateManager.RETRY_MODE_VERIFY.equals(mode)) {
+            return retryVerification(context);
+        }
+        if (GerehUpdateManager.RETRY_MODE_DOWNLOAD.equals(mode)) {
+            return retryDownload(context);
+        }
+        return Result.success();
+    }
+
+    private Result retryVerification(Context context) {
+        SharedPreferences prefs = GerehUpdateManager.preferences(context);
+        long id = prefs.getLong("download_id", -1L);
+        String fileName = prefs.getString("file_name", null);
+        String checksumUrl = prefs.getString("download_checksum_url", null);
+        String version = prefs.getString("download_version", null);
+        if (id <= 0 || fileName == null || checksumUrl == null) return Result.success();
+        if ("ready".equals(prefs.getString("download_state", "none"))) {
+            GerehUpdateManager.notifyReadyToInstall(context, version);
+            return Result.success();
+        }
         if (GerehUpdateManager.downloadStatus(context, id)
                 != DownloadManager.STATUS_SUCCESSFUL) {
-            return;
+            return Result.success();
         }
-        boolean valid = GerehUpdateManager.verifyDownloadedSha256(
-            context, id, checksumUrl, fileName);
-        if (valid) {
+        GerehUpdateManager.VerificationResult result =
+            GerehUpdateManager.verifyDownloadedSha256(
+                context, id, checksumUrl, fileName, false);
+        if (result == GerehUpdateManager.VerificationResult.VALID) {
             GerehUpdateManager.notifyReadyToInstall(context, version);
-        } else {
-            GerehUpdateManager.notifyDownloadFailed(context, version);
+            return Result.success();
         }
+        if (result == GerehUpdateManager.VerificationResult.MISMATCH) {
+            GerehUpdateManager.notifyDownloadFailed(context, version, "mismatch", 0);
+            return Result.success();
+        }
+        if (getRunAttemptCount() < 3) return Result.retry();
+        if (!GerehUpdateManager.isSnoozed(context, version)) {
+            GerehUpdateManager.notifyDownloadFailed(
+                context, version, "verify-transient", 0);
+        }
+        return Result.success();
+    }
+
+    private Result retryDownload(Context context) {
+        SharedPreferences prefs = GerehUpdateManager.preferences(context);
+        String version = prefs.getString("download_version", null);
+        String fileName = prefs.getString("file_name", null);
+        String url = prefs.getString("download_url", null);
+        String checksumUrl = prefs.getString("download_checksum_url", null);
+        if (version == null || fileName == null || url == null) {
+            // Fall back to the last known release recorded by the checker.
+            version = prefs.getString("known_version", null);
+            fileName = prefs.getString("known_apk_name", null);
+            url = prefs.getString("known_apk_url", null);
+            checksumUrl = prefs.getString("known_checksum_url", null);
+        }
+        if (version == null || fileName == null || url == null) return Result.success();
+        if (!GerehUpdateManager.autoDownloadEnabled(context)
+                || GerehUpdateManager.isSnoozed(context, version)) {
+            return Result.success();
+        }
+        String installed = GerehUpdateManager.installedVersion(context);
+        if (installed != null
+                && GerehUpdateManager.compareVersions(installed, version) >= 0) {
+            return Result.success();
+        }
+        String state = prefs.getString("download_state", "none");
+        if ("ready".equals(state)) {
+            GerehUpdateManager.notifyReadyToInstall(context, version);
+            return Result.success();
+        }
+        if ("verify-pending".equals(state)) {
+            GerehUpdateManager.scheduleVerifyRetry(context);
+            return Result.success();
+        }
+        long existingId = prefs.getLong("download_id", -1L);
+        int status = GerehUpdateManager.downloadStatus(context, existingId);
+        if (status == DownloadManager.STATUS_PENDING
+                || status == DownloadManager.STATUS_RUNNING
+                || status == DownloadManager.STATUS_PAUSED
+                || status == DownloadManager.STATUS_SUCCESSFUL) {
+            return Result.success();
+        }
+        long id = GerehUpdateManager.enqueueDownload(context, url, fileName,
+            checksumUrl, GerehUpdateManager.meteredDownloadAllowed(context), false);
+        return id > 0 ? Result.success() : Result.failure();
     }
 }
 `;
@@ -689,8 +1236,10 @@ import android.content.SharedPreferences;
 /**
  * Reacts to DownloadManager completion even when the game is closed:
  * verifies the SHA-256 checksum on a background thread, then posts the
- * "ready to install" (or failure) notification. Installation itself only
- * ever starts from a user tap inside the app.
+ * "ready to install" notification. A transient checksum-fetch failure
+ * keeps the APK and schedules re-verification; a real mismatch deletes
+ * it. Download failures are classified for bounded automatic retry.
+ * Installation itself only ever starts from a user tap inside the app.
  */
 public class GerehDownloadReceiver extends BroadcastReceiver {
     @Override
@@ -710,17 +1259,21 @@ public class GerehDownloadReceiver extends BroadcastReceiver {
                 int status = GerehUpdateManager.downloadStatus(appContext, completedId);
                 if (status == DownloadManager.STATUS_SUCCESSFUL
                         && fileName != null && checksumUrl != null) {
-                    boolean valid = GerehUpdateManager.verifyDownloadedSha256(
-                        appContext, completedId, checksumUrl, fileName);
-                    if (valid) {
+                    GerehUpdateManager.VerificationResult result =
+                        GerehUpdateManager.verifyDownloadedSha256(
+                            appContext, completedId, checksumUrl, fileName);
+                    if (result == GerehUpdateManager.VerificationResult.VALID) {
                         GerehUpdateManager.notifyReadyToInstall(appContext, version);
-                    } else {
-                        GerehUpdateManager.notifyDownloadFailed(appContext, version);
+                    } else if (result
+                            == GerehUpdateManager.VerificationResult.MISMATCH) {
+                        GerehUpdateManager.notifyDownloadFailed(
+                            appContext, version, "mismatch", 0);
                     }
+                    // TRANSIENT_ERROR: file kept, verify retry scheduled by
+                    // the manager; no misleading failure notification.
                 } else if (status == DownloadManager.STATUS_FAILED) {
-                    GerehUpdateManager.preferences(appContext).edit()
-                        .putString("download_state", "failed").apply();
-                    GerehUpdateManager.notifyDownloadFailed(appContext, version);
+                    GerehUpdateManager.handleDownloadFailure(appContext, completedId,
+                        GerehUpdateManager.downloadReason(appContext, completedId));
                 }
             } finally {
                 pendingResult.finish();
@@ -834,6 +1387,8 @@ public class GerehUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void syncUpdatePreferences(PluginCall call) {
+        boolean previousAutoDownload = GerehUpdateManager.autoDownloadEnabled(getContext());
+        boolean previousAllowMetered = GerehUpdateManager.meteredDownloadAllowed(getContext());
         SharedPreferences.Editor editor = preferences().edit();
         Boolean autoCheck = call.getBoolean("autoCheck");
         Boolean autoDownload = call.getBoolean("autoDownload");
@@ -855,6 +1410,21 @@ public class GerehUpdaterPlugin extends Plugin {
             GerehUpdateManager.schedulePeriodicChecks(getContext());
         } else {
             GerehUpdateManager.cancelPeriodicChecks(getContext());
+        }
+        // Re-arm a waiting retry when the preferences that gate it change,
+        // so toggling automatic/mobile-data downloads cannot strand it.
+        String state = preferences().getString("download_state", "none");
+        if ("retry-waiting".equals(state)
+                && GerehUpdateManager.autoDownloadEnabled(getContext())
+                && (!previousAutoDownload
+                    || previousAllowMetered
+                        != GerehUpdateManager.meteredDownloadAllowed(getContext()))) {
+            androidx.work.WorkManager.getInstance(getContext())
+                .cancelUniqueWork(GerehUpdateManager.DOWNLOAD_RETRY_WORK_NAME);
+            GerehUpdateManager.scheduleDownloadRetry(getContext(),
+                Math.max(1, preferences().getInt("download_retry_attempt", 1)));
+        } else if ("verify-pending".equals(state)) {
+            GerehUpdateManager.scheduleVerifyRetry(getContext());
         }
         call.resolve();
     }
@@ -901,7 +1471,12 @@ public class GerehUpdaterPlugin extends Plugin {
         if ("ready".equals(state)) {
             GerehUpdateManager.notifyReadyToInstall(getContext(), version);
         } else if ("failed".equals(state)) {
-            GerehUpdateManager.notifyDownloadFailed(getContext(), version);
+            GerehUpdateManager.notifyDownloadFailed(getContext(), version,
+                preferences().getString("download_failure_kind", "unknown"),
+                preferences().getInt("download_failure_reason", 0));
+        } else if ("verify-pending".equals(state)) {
+            GerehUpdateManager.notifyDownloadFailed(
+                getContext(), version, "verify-transient", 0);
         } else {
             GerehUpdateManager.notifyUpdateAvailable(
                 getContext(), version, "downloading".equals(state));
@@ -938,6 +1513,9 @@ public class GerehUpdaterPlugin extends Plugin {
         result.put("version", prefs.getString("download_version", null));
         result.put("checksumUrl", prefs.getString("download_checksum_url", null));
         result.put("state", prefs.getString("download_state", "none"));
+        result.put("failureKind", prefs.getString("download_failure_kind", null));
+        result.put("failureReason", prefs.getInt("download_failure_reason", 0));
+        result.put("retryAttempt", prefs.getInt("download_retry_attempt", 0));
         result.put("knownVersion", prefs.getString("known_version", null));
         result.put("knownApkName", prefs.getString("known_apk_name", null));
         result.put("knownApkUrl", prefs.getString("known_apk_url", null));
@@ -1035,7 +1613,10 @@ public class GerehUpdaterPlugin extends Plugin {
             if (total > 0) {
                 result.put("progress", Math.min(100, (int) (downloaded * 100 / total)));
             }
-            if (status == DownloadManager.STATUS_FAILED) {
+            if (status == DownloadManager.STATUS_FAILED
+                    || status == DownloadManager.STATUS_PAUSED) {
+                // Paused reasons distinguish waiting-for-network / retry /
+                // queued-for-Wi-Fi from a generic pause in the UI.
                 result.put("reason", cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
             }
             call.resolve(result);
@@ -1051,12 +1632,44 @@ public class GerehUpdaterPlugin extends Plugin {
         String apkFileName = call.getString("apkFileName");
         // Network + hashing must not block the bridge thread.
         new Thread(() -> {
-            boolean valid = GerehUpdateManager.verifyDownloadedSha256(
-                getContext(), id, checksumUrl, apkFileName);
+            GerehUpdateManager.VerificationResult verification =
+                GerehUpdateManager.verifyDownloadedSha256(
+                    getContext(), id, checksumUrl, apkFileName);
             JSObject result = new JSObject();
-            result.put("valid", valid);
+            // Tri-state outcome plus the legacy boolean for compatibility.
+            result.put("outcome",
+                verification == GerehUpdateManager.VerificationResult.VALID ? "valid"
+                : verification == GerehUpdateManager.VerificationResult.MISMATCH
+                    ? "mismatch" : "transient");
+            result.put("valid",
+                verification == GerehUpdateManager.VerificationResult.VALID);
+            result.put("state",
+                preferences().getString("download_state", "none"));
             call.resolve(result);
         }).start();
+    }
+
+    @PluginMethod
+    public void handleDownloadFailure(PluginCall call) {
+        long id = readDownloadId(call);
+        if (id <= 0) {
+            call.reject("Invalid download ID.");
+            return;
+        }
+        Object rawReason = call.getData().opt("reason");
+        int reason = rawReason instanceof Number
+            ? ((Number) rawReason).intValue()
+            : GerehUpdateManager.downloadReason(getContext(), id);
+        GerehUpdateManager.DownloadFailureOutcome outcome =
+            GerehUpdateManager.handleDownloadFailure(getContext(), id, reason);
+        JSObject result = new JSObject();
+        result.put("retryScheduled", outcome.retryScheduled);
+        result.put("transient", outcome.transientFailure);
+        result.put("exhausted", outcome.exhausted);
+        result.put("kind", outcome.kind);
+        result.put("attempt", outcome.attempt);
+        result.put("state", preferences().getString("download_state", "none"));
+        call.resolve(result);
     }
 
     @PluginMethod
@@ -1097,6 +1710,7 @@ await writeFile(join(javaDir, 'MainActivity.java'), mainActivity);
 await writeFile(join(javaDir, 'GerehUpdaterPlugin.java'), plugin);
 await writeFile(join(javaDir, 'GerehUpdateManager.java'), updateManager);
 await writeFile(join(javaDir, 'GerehUpdateWorker.java'), updateWorker);
+await writeFile(join(javaDir, 'GerehUpdateRetryWorker.java'), updateRetryWorker);
 await writeFile(join(javaDir, 'GerehDownloadReceiver.java'), downloadReceiver);
 
 const manifestPath = join('android', 'app', 'src', 'main', 'AndroidManifest.xml');

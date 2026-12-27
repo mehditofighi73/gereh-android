@@ -14,7 +14,13 @@ export function formatDownloadProgress(progress, t, formatNumber = (value) => St
     return t('about.updateDownloaded', { size });
   }
 
-  if (progress?.status === 'paused') return t('about.updatePaused');
+  if (progress?.status === 'paused') {
+    const reason = Number(progress.reason);
+    if (reason === 2) return t('about.updateWaitingNetwork');
+    if (reason === 1) return t('about.updatePausedRetry');
+    if (reason === 3) return t('about.updateQueuedWifi');
+    return t('about.updatePaused');
+  }
   return t('about.updateStarting');
 }
 

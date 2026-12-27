@@ -199,9 +199,23 @@
                     </span>
                     <span class="menu-card__body">
                       <span class="menu-card__title" data-i18n="menu.mirror">تقارن آینه‌ای</span>
-                      <span class="menu-card__sub" data-i18n="menu.mirror.sub">۹ معمای الهام‌گرفته از هندسهٔ گره‌چینی</span>
+                      <span class="menu-card__sub" data-i18n="menu.mirror.sub">معماهای الهام‌گرفته از هندسهٔ گره‌چینی</span>
                     </span>
-                    <span class="menu-card__xp" id="menu-mirror">۰/۹</span>
+                    <span class="menu-card__xp" id="menu-mirror">۰/۲۴</span>
+                  </button>
+                  <button class="menu-card" type="button" data-action="bridge">
+                    <span class="menu-card__glyph" aria-hidden="true">
+                      <svg viewBox="0 0 28 28" width="22" height="22">
+                        <path d="M4 20 A10 10 0 0 1 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <line x1="14" y1="4" x2="14" y2="24" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+                        <line x1="4" y1="20" x2="24" y2="20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+                      </svg>
+                    </span>
+                    <span class="menu-card__body">
+                      <span class="menu-card__title" data-i18n="menu.bridge">پل زیر و رو</span>
+                      <span class="menu-card__sub" data-i18n="menu.bridge.sub">دو رشته از روی پل از هم می‌گذرند</span>
+                    </span>
+                    <span class="menu-card__xp" id="menu-bridge">۰/۱۲</span>
                   </button>
                   <button class="menu-card" type="button" data-action="live">
                     <span class="menu-card__glyph" aria-hidden="true">◈</span>
@@ -383,6 +397,24 @@
             </div>
           </div>
           <div class="level-grid mirror-grid" id="mirror-grid"></div>
+        </section>
+
+        <!-- ── BRIDGE (OVER / UNDER) ────────────────────────── -->
+        <section class="screen" data-screen="bridge">
+          <div class="levels__head">
+            <button class="icon-btn" type="button" data-action="back-to-menu" data-i18n-aria-label="a11y.back">→</button>
+            <h2 data-i18n="bridge.title">پل زیر و رو</h2>
+          </div>
+          <div class="chapter-summary">
+            <p class="chapter-note" data-i18n="bridge.note">خانهٔ پل‌دار را دو رشته قطع می‌کنند: یکی افقی و یکی عمودی، هر دو مستقیم و بدون پیچیدن روی پل.</p>
+            <div class="chapter-summary__meta">
+              <span id="bridge-stats"></span>
+            </div>
+            <div class="progress-rail" aria-hidden="true">
+              <span class="progress-rail__fill" id="bridge-progress-fill"></span>
+            </div>
+          </div>
+          <div class="level-grid mirror-grid" id="bridge-grid"></div>
         </section>
 
         <!-- ── GAME ─────────────────────────────────────────── -->

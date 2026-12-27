@@ -324,6 +324,35 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Bridge cells («پل زیر و رو»): a gilded arch frame over the crossing
+  // so the player can see where two strands may pass over/under.
+  function drawBridges(state, theme) {
+    if (!state.bridgeCells || !state.bridgeCells.length) return;
+    const { cell } = layout;
+    ctx.save();
+    for (const i of state.bridgeCells) {
+      const [cx, cy] = centerOf(i);
+      const s = cell * 0.92;
+      roundRect(ctx, cx - s / 2, cy - s / 2, s, s, cell * 0.18);
+      ctx.strokeStyle = theme.gold;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = Math.max(1.6, cell * 0.05);
+      ctx.stroke();
+      // Arch: semicircle suggesting the overpass.
+      ctx.globalAlpha = 0.95;
+      ctx.beginPath();
+      ctx.arc(cx, cy + cell * 0.16, cell * 0.3, Math.PI, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - cell * 0.3, cy + cell * 0.16);
+      ctx.lineTo(cx - cell * 0.3, cy + cell * 0.34);
+      ctx.moveTo(cx + cell * 0.3, cy + cell * 0.16);
+      ctx.lineTo(cx + cell * 0.3, cy + cell * 0.34);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawStrands(state, theme, t, colorblind = false) {
     const { cell } = layout;
     const isLight = theme.ink === '#23201a';
@@ -642,6 +671,7 @@ export function createRenderer(canvas) {
     drawCells(state, theme, t);
     drawMirrorAxis(state, theme);
     drawStrands(state, theme, t, opts.colorblind === true);
+    drawBridges(state, theme);
     drawDots(state, theme, t, opts.symbols === true, opts.colorblind === true);
     drawSymmetryViolations(opts.symmetryViolations, t);
     drawHint(opts.hint, theme, t);

@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app';
 import { LEVELS, CHAPTERS } from './data/levels.js';
 import { MIRROR_LEVELS, MIRROR_VARIANTS } from './data/mirror-levels.js';
+import { BRIDGE_LEVELS } from './data/bridge-levels.js';
 import { partnerColorOf } from './core/symmetry.js';
 import { normalizeLevel } from './core/level.js';
 import { generateLevel } from './core/generator.js';
@@ -42,7 +43,7 @@ import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt, isTransientReleaseCheckError } from './core/release-update.js';
-import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes, isQueuedForWifi } from './core/download-progress.js';
+import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes, isQueuedForWifi, createSpeedTracker, formatDownloadSpeed } from './core/download-progress.js';
 import {
   shouldCheckNow,
   decideUpdateAction,
@@ -78,7 +79,7 @@ import {
   renderWorkshopCanvas,
 } from './core/workshop.js';
 import { LIVE_DIFFICULTIES, LIVE_PATTERNS, generateValidatedLivePuzzle } from './core/live-puzzles.js';
-import { localDateKey, buildMonthCalendar, recentArchiveKeys, formatCalendarMonthLabel } from './core/daily-calendar.js';
+import { localDateKey, buildMonthCalendar, buildJalaliMonthCalendar, recentArchiveKeys, formatCalendarMonthLabel, formatDateKeyForLang, calendarMonthOfKey, firstKeyOfCalendarMonth, shiftMonth } from './core/daily-calendar.js';
 import { buildProgressionMap } from './core/missions.js';
 
 let pendingUpdaterPermissionResume = null;
@@ -142,6 +143,7 @@ export function createApp() {
   let currentChapter = 1;
   let currentMirrorVariant = 'full';
   let mirrorLevelIndex = 0;
+  let bridgeLevelIndex = 0;
   let symmetryViolations = [];
   let won = false;
   let knowledgeHintUsed = false;
@@ -168,10 +170,15 @@ export function createApp() {
   let workshopGuides = true;
   let activeWorkshopBlueprint = starterWorkshopBlueprint();
 
-  let dailyCalYear = new Date().getFullYear();
-  let dailyCalMonth = new Date().getMonth() + 1;
+  // Anchor (Gregorian key) inside the browsed daily-calendar month; the
+  // displayed month is derived in the active language's calendar system
+  // (Jalali for fa, Gregorian for en), so switching language keeps the
+  // equivalent month.
+  let dailyCalAnchorKey = localDateKey();
   let updateState = { phase: 'idle', asset: null, notes: '', progress: null, downloadId: null, errorMessage: null, errorKind: null, failureReason: null };
   let updatePollToken = 0;
+  const downloadSpeedTracker = createSpeedTracker();
+  let downloadSpeedBps = null;
   let updatePollPromise = null;
   let updatePollDownloadId = null;
   let updateCheckInFlight = false;
@@ -353,6 +360,11 @@ export function createApp() {
     if (mirrorBadge) {
       const mirrorDone = MIRROR_LEVELS.filter((def) => store.isMirrorDone(def.id)).length;
       mirrorBadge.textContent = `${i18n.num(mirrorDone)}/${i18n.num(MIRROR_LEVELS.length)}`;
+    }
+    const bridgeBadge = el('menu-bridge');
+    if (bridgeBadge) {
+      const bridgeDone = BRIDGE_LEVELS.filter((def) => store.isBridgeDone(def.id)).length;
+      bridgeBadge.textContent = `${i18n.num(bridgeDone)}/${i18n.num(BRIDGE_LEVELS.length)}`;
     }
     const kw = store.knotworkUnlocks();
     const knotworkCount = `${i18n.num(kw.unlockedCount)}/${i18n.num(kw.totalTiles)}`;
@@ -548,6 +560,74 @@ export function createApp() {
     launch();
   }
 
+  /* ── bridge (over / under) select ────────────────── */
+  function renderBridgeLevels() {
+    const doneCount = BRIDGE_LEVELS.filter((def) => store.isBridgeDone(def.id)).length;
+    const stars = BRIDGE_LEVELS.reduce(
+      (sum, def) => sum + (store.bridgeResult(def.id)?.stars || 0), 0);
+    const statsEl = el('bridge-stats');
+    if (statsEl) {
+      statsEl.innerHTML = `<span>${t('bridge.progress', { done: i18n.num(doneCount), total: i18n.num(BRIDGE_LEVELS.length) })}</span><span class="stat-sep" aria-hidden="true">·</span><span>${i18n.num(stars)} / ${i18n.num(BRIDGE_LEVELS.length * 3)} ★</span>`;
+    }
+    const fillEl = el('bridge-progress-fill');
+    if (fillEl) {
+      fillEl.style.transform = `scaleX(${BRIDGE_LEVELS.length ? doneCount / BRIDGE_LEVELS.length : 0})`;
+    }
+    const grid = el('bridge-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    BRIDGE_LEVELS.forEach((def, idx) => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      const done = store.isBridgeDone(def.id);
+      const pips = Array.from({ length: 5 }, (_, k) => `<i class="${k < def.difficulty ? 'on' : ''}"></i>`).join('');
+      cell.className = 'level-cell' + (done ? ' is-done' : '');
+      cell.title = t(`level.${def.id}.name`, def.name);
+      cell.innerHTML = `<span class="level-cell__pips">${pips}</span><span class="mirror-cell__axis" aria-hidden="true">⌒</span><span class="level-cell__size">${i18n.num(def.w)}×${i18n.num(def.h)}</span><span class="level-cell__num">${i18n.num(idx + 1)}</span>${
+        done ? `<span class="level-cell__stars">${'★'.repeat(store.bridgeResult(def.id)?.stars || 1)}</span>` : ''
+      }`;
+      cell.addEventListener('click', () => startBridgeLevel(idx));
+      grid.appendChild(cell);
+    });
+  }
+
+  function openBridgeIntro(onStart) {
+    openModal(`
+      <div class="mirror-intro__mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="28" height="28">
+          <path d="M4 20 A10 10 0 0 1 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <line x1="14" y1="4" x2="14" y2="24" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+        </svg>
+      </div>
+      <h3>${t('bridge.intro.title')}</h3>
+      <p>${t('bridge.intro.body')}</p>
+      <ul class="mirror-intro__list">
+        <li>${t('bridge.intro.tip1')}</li>
+        <li>${t('bridge.intro.tip2')}</li>
+        <li>${t('bridge.intro.tip3')}</li>
+      </ul>
+      <div class="modal__actions">
+        <button class="btn btn--primary" type="button" data-act="bridge-start">${t('bridge.intro.start')}</button>
+      </div>
+    `);
+    modalBody.querySelector('[data-act="bridge-start"]')?.addEventListener('click', () => {
+      store.setSetting('bridgeIntroSeen', true);
+      closeModal();
+      if (typeof onStart === 'function') onStart();
+    });
+  }
+
+  function startBridgeLevel(index) {
+    const def = BRIDGE_LEVELS[index];
+    if (!def) return;
+    const launch = () => startLevel(index, 'bridge', def);
+    if (!store.getSetting('bridgeIntroSeen', false)) {
+      openBridgeIntro(launch);
+      return;
+    }
+    launch();
+  }
+
   /* ── game ────────────────────────────────────────── */
   let gameBaseMeta = '';
 
@@ -570,6 +650,7 @@ export function createApp() {
     levelIndex = index;
     activeCustomDef = customDef || null;
     if (kind === 'mirror') mirrorLevelIndex = index;
+    if (kind === 'bridge') bridgeLevelIndex = index;
     mode = kind;
     level = normalizeLevel(def);
     state = createState(level);
@@ -585,6 +666,8 @@ export function createApp() {
     el('game-name').textContent = t(`level.${def.id}.name`, def.name);
     if (kind === 'mirror' && def.symmetry) {
       gameBaseMeta = mirrorGameMeta(def, level);
+    } else if (kind === 'bridge') {
+      gameBaseMeta = `${t('bridge.title')} · ${t('game.colours', { n: i18n.num(level.colors) })}`;
     } else if (kind === 'live') {
       const uniqKey = def.uniqueness === 'unique'
         ? 'live.unique'
@@ -738,6 +821,8 @@ export function createApp() {
     else if (res.reason === 'mirror-bounds') toastMessage('toast.mirrorBounds');
     else if (res.reason === 'mirror-collision') toastMessage('toast.mirrorCollision');
     else if (res.reason === 'mirror-dot') toastMessage('toast.mirrorDot');
+    else if (res.reason === 'bridge-turn') toastMessage('toast.bridgeTurn');
+    else if (res.reason === 'bridge-blocked' || res.reason === 'bridge-axis' || res.reason === 'bridge-full') toastMessage('toast.bridgeBlocked');
     else if (res.reason === 'complete') toastMessage('toast.locked');
     else playError();
   }
@@ -903,13 +988,18 @@ export function createApp() {
     const stars = capStarsForHints(starsFor(state.moves), hintsUsedThisAttempt);
     const def = mode === 'mirror'
       ? MIRROR_LEVELS[mirrorLevelIndex]
-      : (activeCustomDef || LEVELS[levelIndex]);
+      : mode === 'bridge'
+        ? BRIDGE_LEVELS[bridgeLevelIndex]
+        : (activeCustomDef || LEVELS[levelIndex]);
     let newBest = false;
     if (mode === 'campaign' && def) {
       const res = store.recordLevel(def.id, { time: elapsed, moves: state.moves, stars, par: par(), difficulty: level.difficulty, chapter: def.chapter });
       newBest = res.newBest;
     } else if (mode === 'mirror' && def) {
       const res = store.recordMirror(def.id, { time: elapsed, moves: state.moves, stars });
+      newBest = res.newBest;
+    } else if (mode === 'bridge' && def) {
+      const res = store.recordBridge(def.id, { time: elapsed, moves: state.moves, stars });
       newBest = res.newBest;
     } else if (mode === 'daily') {
       const key = activeDailyDateKey || dailyKey();
@@ -931,6 +1021,8 @@ export function createApp() {
       bestTime = store.levelResult(def.id)?.bestTime ?? elapsed;
     } else if (mode === 'mirror' && def) {
       bestTime = store.mirrorResult(def.id)?.bestTime ?? elapsed;
+    } else if (mode === 'bridge' && def) {
+      bestTime = store.bridgeResult(def.id)?.bestTime ?? elapsed;
     } else if (mode === 'bonus') {
       const result = store.recordBonus({ time: elapsed, moves: state.moves, stars });
       newBest = result.newBest;
@@ -982,6 +1074,7 @@ export function createApp() {
     setTimeout(() => {
       const isLast = mode === 'campaign' && levelIndex >= LEVELS.length - 1;
       const isLastMirror = mode === 'mirror' && mirrorLevelIndex >= MIRROR_LEVELS.length - 1;
+      const isLastBridge = mode === 'bridge' && bridgeLevelIndex >= BRIDGE_LEVELS.length - 1;
       const isBonus = mode === 'bonus';
       const isLive = mode === 'live';
       const starMarkup = [0, 1, 2]
@@ -1013,6 +1106,7 @@ export function createApp() {
         ${newGalleryTile ? `<p class="win-unlock">${t('win.galleryUnlocked')}: ${i18n.lang === 'fa' ? newGalleryTile.titleFa : newGalleryTile.titleEn}</p>` : ''}
         ${newlyUnlocked.length ? `<p class="win-unlock">${t('win.rewardUnlocked')}: ${unlockedText}</p>` : ''}
         ${isLastMirror ? `<p class="win-unlock">${t('mirror.win.last')}</p>` : ''}
+        ${isLastBridge ? `<p class="win-unlock">${t('bridge.win.last')}</p>` : ''}
         <div class="win-knotwork-cta">
           <button type="button" class="btn btn--ghost" data-act="open-knotwork">${t('win.openKnotwork')}</button>
           <button type="button" class="btn btn--ghost" data-act="open-workshop">${t('win.openWorkshop')}</button>
@@ -1024,7 +1118,7 @@ export function createApp() {
           ${
             isLive
               ? `<button class="btn btn--primary" data-act="next-live">${t('win.nextLive')}</button>`
-              : isLast || isLastMirror || isBonus || mode === 'daily'
+              : isLast || isLastMirror || isLastBridge || isBonus || mode === 'daily'
                 ? ''
                 : `<button class="btn btn--primary" data-act="next">${t('win.next')}</button>`
           }
@@ -1123,6 +1217,8 @@ export function createApp() {
             showScreen('daily-hub');
           } else if (mode === 'mirror') {
             startMirrorLevel(mirrorLevelIndex + 1);
+          } else if (mode === 'bridge') {
+            startBridgeLevel(bridgeLevelIndex + 1);
           } else {
             startLevel(levelIndex + 1, 'campaign');
           }
@@ -1431,7 +1527,7 @@ export function createApp() {
         : `${t('dailyHub.streak')}: ${i18n.num(streak)}`;
       todayCard.innerHTML = `
         <div class="daily-today-card__meta">
-          <strong>${t('dailyHub.today')} · ${escapeHtml(i18n.num(today))}</strong>
+          <strong>${t('dailyHub.today')} · ${escapeHtml(formatDateKeyForLang(today, i18n.lang))}</strong>
           <small>${escapeHtml(statusText)}</small>
         </div>
         <button class="btn btn--primary" type="button" id="daily-play-today">${t('dailyHub.playToday')}</button>
@@ -1439,9 +1535,13 @@ export function createApp() {
       el('daily-play-today')?.addEventListener('click', () => startDailyForDate(today));
     }
 
-    const cal = buildMonthCalendar(dailyCalYear, dailyCalMonth, store.exportData().progress.daily || {}, new Date(), 60);
+    const calMonth = calendarMonthOfKey(dailyCalAnchorKey, i18n.lang);
+    const dailyProgress = store.exportData().progress.daily || {};
+    const cal = i18n.lang === 'fa'
+      ? buildJalaliMonthCalendar(calMonth.year, calMonth.month, dailyProgress, new Date(), 60)
+      : buildMonthCalendar(calMonth.year, calMonth.month, dailyProgress, new Date(), 60);
     const calLabel = el('daily-cal-label');
-    if (calLabel) calLabel.textContent = formatCalendarMonthLabel(dailyCalYear, dailyCalMonth, i18n.lang);
+    if (calLabel) calLabel.textContent = formatCalendarMonthLabel(calMonth.year, calMonth.month, i18n.lang);
     const calSummary = el('daily-cal-summary');
     if (calSummary) calSummary.textContent = t('dailyHub.monthSolved', { done: i18n.num(cal.solvedCount) });
 
@@ -1474,7 +1574,7 @@ export function createApp() {
         const solved = Boolean(rec?.done);
         return `<div class="daily-archive__row${solved ? ' is-solved' : ''}">
           <div>
-            <strong>${escapeHtml(i18n.num(key))}</strong>
+            <strong>${escapeHtml(formatDateKeyForLang(key, i18n.lang))}</strong>
             <small>${solved ? `${t('dailyHub.solved')} · ${formatTime(rec.time || 0)} · ${i18n.num(rec.moves || 0)} ${t('game.moves')}` : t('dailyHub.playDay')}</small>
           </div>
           <button type="button" class="btn btn--ghost" data-archive-date="${key}">${t(solved ? 'win.retry' : 'dailyHub.playDay')}</button>
@@ -2681,9 +2781,13 @@ export function createApp() {
       `scaleX(${percentage === null ? 0.35 : Math.max(0, Math.min(1, percentage / 100))})`;
     el(ids.percent).textContent =
       showProgress && percentage !== null ? `${i18n.num(percentage)}٪` : '';
-    const sizes = showProgress
+    const sizeText = showProgress
       ? formatDownloadSizes(progress, t, (value) => i18n.num(Number(value)))
       : '';
+    const speedText = phase === 'downloading'
+      ? formatDownloadSpeed(downloadSpeedBps, t, (value) => i18n.num(Number(value)))
+      : '';
+    const sizes = [sizeText, speedText].filter(Boolean).join(' · ');
     const sizesEl = el(ids.sizes);
     sizesEl.hidden = !sizes;
     sizesEl.textContent = sizes;
@@ -3159,6 +3263,9 @@ export function createApp() {
         } catch { /* notification is optional */ }
         return 'ready';
       }
+      downloadSpeedBps = progress.status === 'paused'
+        ? null
+        : downloadSpeedTracker.sample(progress.downloadedBytes, Date.now());
       setUpdatePhase(progress.status === 'paused' ? 'paused' : 'downloading', {
         asset,
         progress,
@@ -3930,6 +4037,9 @@ export function createApp() {
     } else if (action === 'mirror') {
       renderMirrorLevels(currentMirrorVariant);
       showScreen('mirror');
+    } else if (action === 'bridge') {
+      renderBridgeLevels();
+      showScreen('bridge');
     } else if (action === 'daily') {
       showScreen('daily-hub');
     } else if (action === 'knotwork') {
@@ -3977,6 +4087,10 @@ export function createApp() {
       openMirror: () => {
         renderMirrorLevels(currentMirrorVariant);
         showScreen('mirror');
+      },
+      openBridge: () => {
+        renderBridgeLevels();
+        showScreen('bridge');
       },
       openDailyHub: () => {
         showScreen('daily-hub');
@@ -4081,22 +4195,14 @@ export function createApp() {
     }
   });
 
-  el('daily-prev-month')?.addEventListener('click', () => {
-    dailyCalMonth--;
-    if (dailyCalMonth < 1) {
-      dailyCalMonth = 12;
-      dailyCalYear--;
-    }
+  const shiftDailyCalendar = (delta) => {
+    const current = calendarMonthOfKey(dailyCalAnchorKey, i18n.lang);
+    const next = shiftMonth(current.year, current.month, delta);
+    dailyCalAnchorKey = firstKeyOfCalendarMonth(next.year, next.month, i18n.lang);
     renderDailyHub();
-  });
-  el('daily-next-month')?.addEventListener('click', () => {
-    dailyCalMonth++;
-    if (dailyCalMonth > 12) {
-      dailyCalMonth = 1;
-      dailyCalYear++;
-    }
-    renderDailyHub();
-  });
+  };
+  el('daily-prev-month')?.addEventListener('click', () => shiftDailyCalendar(-1));
+  el('daily-next-month')?.addEventListener('click', () => shiftDailyCalendar(1));
 
   const cancelActiveDrags = () => {
     stopDrag();
@@ -4193,6 +4299,8 @@ export function createApp() {
     },
     startLevel,
     startMirrorLevel,
+    startBridgeLevel,
+    renderBridgeLevels,
     startTutorial,
     startDaily,
     startDailyForDate,

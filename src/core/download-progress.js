@@ -68,3 +68,52 @@ export function formatDownloadSizes(progress, t, formatNumber = (value) => Strin
   }
   return '';
 }
+
+/**
+ * Smoothed download speed from successive byte-count samples.
+ * Returns bytes/sec (EMA) or null until two usable samples exist.
+ * A decreasing byte count (restart) resets the tracker.
+ */
+export function createSpeedTracker() {
+  let lastBytes = null;
+  let lastAt = null;
+  let speed = null;
+  return {
+    sample(downloadedBytes, nowMs) {
+      const bytes = Math.max(0, Number(downloadedBytes) || 0);
+      if (lastBytes === null || bytes < lastBytes) {
+        lastBytes = bytes;
+        lastAt = nowMs;
+        speed = null;
+        return speed;
+      }
+      const dt = (nowMs - lastAt) / 1000;
+      if (dt >= 0.5) {
+        const instant = (bytes - lastBytes) / dt;
+        speed = speed === null ? instant : speed * 0.6 + instant * 0.4;
+        lastBytes = bytes;
+        lastAt = nowMs;
+      }
+      return speed;
+    },
+    reset() {
+      lastBytes = null;
+      lastAt = null;
+      speed = null;
+    },
+  };
+}
+
+/** "۲٫۴ مگابایت/ثانیه" style speed line via i18n keys, '' when unknown. */
+export function formatDownloadSpeed(bytesPerSecond, t, formatNumber = (value) => String(value)) {
+  const speed = Number(bytesPerSecond);
+  if (!Number.isFinite(speed) || speed <= 0) return '';
+  if (speed >= 1024 * 1024) {
+    return t('update.speedMb', {
+      speed: formatNumber((speed / (1024 * 1024)).toFixed(1)),
+    });
+  }
+  return t('update.speedKb', {
+    speed: formatNumber(Math.max(1, Math.round(speed / 1024))),
+  });
+}

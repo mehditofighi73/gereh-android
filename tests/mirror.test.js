@@ -23,6 +23,7 @@ import {
   resetStrands,
 } from '../src/core/state.js';
 import { checkSolved } from '../src/core/validate.js';
+import { countCompletions } from '../src/core/solver.js';
 import { MIRROR_VARIANTS, MIRROR_LEVELS } from '../src/data/mirror-levels.js';
 import { LEVELS } from '../src/data/levels.js';
 import { createStore } from '../src/store.js';
@@ -33,6 +34,88 @@ function memoryStorage() {
     getItem(k) { return map.has(k) ? map.get(k) : null; },
     setItem(k, v) { map.set(k, String(v)); },
     removeItem(k) { map.delete(k); },
+  };
+}
+
+/**
+ * Canonical puzzle signature under all 8 dihedral board symmetries
+ * (rotations/reflections, including reflection across the mirror axis).
+ * Colour labels are erased but dot grouping per colour is kept, so two
+ * levels share a signature only if they are the same puzzle up to symmetry.
+ */
+function canonicalSignature(def) {
+  const transforms = [
+    (x, y, w, h) => [x, y, w, h],
+    (x, y, w, h) => [h - 1 - y, x, h, w],
+    (x, y, w, h) => [w - 1 - x, h - 1 - y, w, h],
+    (x, y, w, h) => [y, w - 1 - x, h, w],
+    (x, y, w, h) => [w - 1 - x, y, w, h],
+    (x, y, w, h) => [x, h - 1 - y, w, h],
+    (x, y, w, h) => [y, x, h, w],
+    (x, y, w, h) => [h - 1 - y, w - 1 - x, h, w],
+  ];
+  let best = null;
+  for (const t of transforms) {
+    const [, , w2, h2] = t(0, 0, def.w, def.h);
+    const idx = ([x, y]) => {
+      const [x2, y2] = t(x, y, def.w, def.h);
+      return y2 * w2 + x2;
+    };
+    const walls = def.walls.map(idx).sort((a, b) => a - b);
+    const byColor = new Map();
+    for (const [x, y, c] of def.dots) {
+      if (!byColor.has(c)) byColor.set(c, []);
+      byColor.get(c).push(idx([x, y]));
+    }
+    const dotGroups = [...byColor.values()]
+      .map((g) => g.sort((a, b) => a - b).join('.'))
+      .sort();
+    const sig = `${w2}x${h2}|${walls.join(',')}|${dotGroups.join(';')}`;
+    if (best === null || sig < best) best = sig;
+  }
+  return best;
+}
+
+/**
+ * Half-board model of a mirror level for the solver: one colour per
+ * non-self symmetry pair, taken from whichever side that colour's dots
+ * live on and mapped into half coordinates. A paired strand can never
+ * cross the axis (the two cells flanking it are mirror images, so a
+ * crossing strand would contain a cell and its own reflection, which its
+ * disjoint twin would also have to contain), so completions of this half
+ * board are exactly the symmetric completions of the full board. The
+ * self-paired axis strand, when present, is the straight axis line and
+ * is not part of the half board.
+ */
+function halfBoardState(def) {
+  const vertical = def.symmetry.axis === 'vertical';
+  const across = Math.floor((vertical ? def.w : def.h) / 2);
+  const along = vertical ? def.h : def.w;
+  const toHalf = ([x, y]) => (vertical ? [x, y] : [y, x]);
+  const pairs = def.symmetry.pairs.filter(([a, b]) => a !== b);
+  const walls = new Uint8Array(across * along);
+  for (const wall of def.walls) {
+    const [u, v] = toHalf(wall);
+    if (u < across) walls[v * across + u] = 1;
+  }
+  const dots = new Int16Array(across * along).fill(-1);
+  const dotCells = pairs.map(([a], ci) => {
+    const ds = def.dots.filter((d) => d[2] === a).map((d) => {
+      let [u, v] = toHalf(d);
+      if (u >= across) u = (vertical ? def.w : def.h) - 1 - u;
+      return v * across + u;
+    });
+    for (const d of ds) dots[d] = ci;
+    return ds;
+  });
+  return {
+    w: across,
+    h: along,
+    colors: pairs.length,
+    walls,
+    dots,
+    dotCells,
+    strands: pairs.map(() => []),
   };
 }
 
@@ -91,14 +174,14 @@ test('normalizeSymmetry rejects invalid axes, variants, non-half-integers, and o
   assert.equal(normalizeSymmetry({ axis: 'vertical', position: 5, variant: 'full', pairs: [] }, 4, 4), null);
 });
 
-test('all 9 introductory mirror levels are structurally valid, distinct from campaign, and solved only by valid mirrored paths', () => {
+test('all mirror levels (at least 24) are structurally valid, distinct from campaign, and solved only by valid mirrored paths', () => {
   assert.equal(MIRROR_VARIANTS.length, 3);
-  assert.equal(MIRROR_LEVELS.length, 9);
+  assert.ok(MIRROR_LEVELS.length >= 24, `mirror pack should have at least 24 levels, has ${MIRROR_LEVELS.length}`);
 
   const campaignIds = new Set(LEVELS.map((l) => l.id));
   for (const variant of MIRROR_VARIANTS) {
     const count = MIRROR_LEVELS.filter((def) => def.symmetry?.variant === variant.id).length;
-    assert.ok(count >= 3, `variant ${variant.id} should have at least 3 levels`);
+    assert.ok(count >= 6, `variant ${variant.id} should have at least 6 levels, has ${count}`);
   }
 
   for (const def of MIRROR_LEVELS) {
@@ -125,6 +208,70 @@ test('all 9 introductory mirror levels are structurally valid, distinct from cam
     assert.equal(check.solved, true, `${def.id} authored solution should solve`);
     assert.equal(check.symmetryValid, true);
     assert.deepEqual(check.symmetryViolations, []);
+  }
+});
+
+test('mirror pack keeps the original 9 ids, has no duplicate puzzles, and every level is solver-unique and drag-solvable', () => {
+  // Progress is stored by id, so the original nine must never disappear or be renamed.
+  const originalIds = [
+    'm-full-01', 'm-full-02', 'm-full-03',
+    'm-half-01', 'm-half-02', 'm-half-03',
+    'm-comb-01', 'm-comb-02', 'm-comb-03',
+  ];
+  const ids = MIRROR_LEVELS.map((def) => def.id);
+  for (const id of originalIds) assert.ok(ids.includes(id), `original mirror level ${id} is missing`);
+  assert.equal(new Set(ids).size, ids.length, 'mirror level ids must be unique');
+  assert.equal(new Set(MIRROR_LEVELS.map((def) => def.name.fa)).size, ids.length, 'fa names must be unique');
+  assert.equal(new Set(MIRROR_LEVELS.map((def) => def.name.en)).size, ids.length, 'en names must be unique');
+
+  // No two levels may be the same puzzle, even rotated or reflected.
+  const signatures = new Map();
+  for (const def of MIRROR_LEVELS) {
+    const sig = canonicalSignature(def);
+    assert.equal(signatures.has(sig), false, `${def.id} duplicates ${signatures.get(sig)} up to symmetry`);
+    signatures.set(sig, def.id);
+  }
+
+  for (const def of MIRROR_LEVELS) {
+    assert.ok(def.name.fa && def.name.en, `${def.id} needs fa/en names`);
+    assert.equal(def.variant, def.symmetry.variant, `${def.id} variant fields disagree`);
+    assert.ok(Number.isInteger(def.difficulty) && def.difficulty >= 1 && def.difficulty <= 5,
+      `${def.id} difficulty out of range`);
+    // The mirror axis always bisects the board.
+    const axisDim = def.symmetry.axis === 'vertical' ? def.w : def.h;
+    assert.equal(def.symmetry.position, (axisDim - 1) / 2, `${def.id} axis is not centered`);
+
+    // Variant semantics: complete-half inlays exactly the first strand;
+    // full and combined start from an empty board.
+    if (def.variant === 'complete-half') {
+      assert.deepEqual(Object.keys(def.prefill), ['0'], `${def.id} should prefill only colour 0`);
+      assert.deepEqual(def.prefill[0], def.solution[0], `${def.id} prefill must be the authored first strand`);
+    } else {
+      assert.deepEqual(def.prefill, {}, `${def.id} should start empty`);
+    }
+
+    // Solver-validated: exactly one completion of the half board, i.e.
+    // exactly one symmetric solution (see halfBoardState).
+    const { count, exhausted } = countCompletions(halfBoardState(def), 2, 2_000_000);
+    assert.equal(exhausted, true, `${def.id} uniqueness search hit the node cap`);
+    assert.equal(count, 1, `${def.id} should have a unique symmetric solution, solver found ${count}`);
+
+    // Playable through the real state machine, not just by assigning the
+    // authored solution: drag each strand the player is responsible for
+    // (in full symmetry the twin is auto-mirrored) and reach a solved board.
+    const level = normalizeLevel(def);
+    const state = createState(level);
+    const toDraw = def.variant === 'full'
+      ? def.symmetry.pairs.map(([a]) => a)
+      : def.solution.map((_, c) => c).filter((c) => !(def.prefill[c]?.length));
+    for (const c of toDraw) {
+      const results = dragPath(state, def.solution[c]);
+      assert.ok(results.every((r) => r.ok), `${def.id} colour ${c} drag was rejected`);
+      endStroke(state);
+    }
+    const check = checkSolved(state);
+    assert.equal(check.solved, true, `${def.id} should be solved after dragging its strands`);
+    assert.equal(check.symmetryValid, true, `${def.id} dragged board must be symmetric`);
   }
 });
 

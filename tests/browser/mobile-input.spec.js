@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { VERSION } from '../../src/version.js';
+import { BRIDGE_LEVELS } from '../../src/data/bridge-levels.js';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -564,7 +565,7 @@ test("what's-new sheet shows once after an upgrade and never on fresh install", 
   });
   await page.goto('/');
   await expect(page.locator('#modal-body h3')).toHaveText('چه‌خبر؟');
-  await expect(page.locator('#modal-body')).toContainText('آموزش آغازین');
+  await expect(page.locator('#modal-body')).toContainText('پل زیر و رو');
   await expect(page.locator('#modal-body')).not.toContainText('اعلان می‌گیری');
   await page.locator('#modal-body [data-close]').click();
   await expect(page.locator('#modal')).toBeHidden();
@@ -776,4 +777,58 @@ test('fresh install tutorial screen is active and its canvas is actually painted
   await expect(page.locator('[data-screen="tutorial"]')).toHaveClass(/is-active/);
   await expect.poll(async () => (await paintedPixels()).painted, { timeout: 5_000 })
     .toBeGreaterThan(500);
+});
+
+
+test('bridge pack: crossing strands solve level 1 end to end', async ({ page }) => {
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.abort());
+  await page.addInitScript((currentVersion) => {
+    localStorage.setItem('gereh.v1', JSON.stringify({
+      settings: { lang: 'fa', tutorialDone: true, bridgeIntroSeen: true, lastSeenVersion: currentVersion },
+      progress: { levels: {}, daily: {} },
+    }));
+  }, VERSION);
+  await page.goto('/');
+  await page.evaluate(() => window.__gereh.startBridgeLevel(0));
+  await expect(page.locator('[data-screen="game"]')).toHaveClass(/is-active/);
+  const def = BRIDGE_LEVELS[0];
+  for (const path of def.solution) {
+    const cells = path.map(([x, y]) => y * def.w + x);
+    await touchSequence(page, cells);
+  }
+  await expect(page.locator('#modal')).toBeVisible({ timeout: 5000 });
+  const done = await page.evaluate(() => window.__gereh.store.isBridgeDone('bridge-01'));
+  expect(done).toBe(true);
+});
+
+test('daily calendar in Persian is a true Jalali month grid', async ({ page }) => {
+  await page.route('https://api.github.com/repos/mehditofighi73/gereh-android/releases/latest', (route) => route.abort());
+  await page.addInitScript((currentVersion) => {
+    localStorage.setItem('gereh.v1', JSON.stringify({
+      settings: { lang: 'fa', tutorialDone: true, lastSeenVersion: currentVersion },
+      progress: { levels: {}, daily: {} },
+    }));
+  }, VERSION);
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.__gereh.renderDailyHub();
+    document.querySelectorAll('.screen').forEach((s) => {
+      s.classList.toggle('is-active', s.dataset.screen === 'daily-hub');
+    });
+  });
+  const cells = page.locator('#daily-cal-grid .daily-day:not(.is-blank)');
+  const count = await cells.count();
+  expect([29, 30, 31]).toContain(count);
+  // Day numbers are Jalali 1..N and the today cell carries today's key.
+  await expect(cells.first()).toHaveText('۱');
+  const today = page.locator('#daily-cal-grid .daily-day.is-today');
+  await expect(today).toHaveCount(1);
+  const todayKey = await today.getAttribute('data-daily-date');
+  const expectedKey = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  expect(todayKey).toBe(expectedKey);
+  // Label is a Jalali month name + 140x year, not a Gregorian label.
+  await expect(page.locator('#daily-cal-label')).toContainText('۱۴۰');
 });

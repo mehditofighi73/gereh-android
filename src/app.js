@@ -42,6 +42,7 @@ import { refreshSettingsLanguage } from './ui/settings-language.js';
 import { createStore, MAX_BACKUP_BYTES, parseBackupJson } from './store.js';
 import { createAudio } from './audio.js';
 import { VERSION } from './version.js';
+import { UPDATER_ENABLED } from './core/build-variant.js';
 import { fetchLatestAndroidRelease, findLatestAndroidAsset, compareVersions, releaseNotesExcerpt, isTransientReleaseCheckError } from './core/release-update.js';
 import { formatDownloadProgress, downloadProgressDetails, formatDownloadSizes, isQueuedForWifi, createSpeedTracker, formatDownloadSpeed } from './core/download-progress.js';
 import {
@@ -2662,6 +2663,7 @@ export function createApp() {
   }
 
   async function syncNativeUpdatePrefs() {
+    if (!UPDATER_ENABLED) return;
     if (!isNative()) return;
     try {
       await GerehUpdater.syncUpdatePreferences({
@@ -2708,6 +2710,7 @@ export function createApp() {
   function renderUpdateBanner() {
     const banner = el('update-banner');
     if (!banner) return;
+    if (!UPDATER_ENABLED) { banner.hidden = true; return; }
     const { phase, asset, notes, progress } = updateState;
     const visible = Boolean(asset) && ['available', 'wait-metered', 'downloading', 'paused', 'verifying', 'verify-pending', 'retry-waiting', 'ready', 'failed'].includes(phase);
     banner.hidden = !visible;
@@ -3072,7 +3075,7 @@ export function createApp() {
   }
 
   async function checkForUpdates({ force = false } = {}) {
-    if (updateCheckInFlight) return;
+    if (!UPDATER_ENABLED || updateCheckInFlight) return;
     const prefs = updatePrefs();
     if (!shouldCheckNow({
       now: Date.now(),
@@ -3418,6 +3421,7 @@ export function createApp() {
   }
 
   async function initUpdates() {
+    if (!UPDATER_ENABLED) { renderUpdateBanner(); return; }
     await syncNativeUpdatePrefs();
     await refreshNotificationPermission();
     await refreshNativeUpdateDiagnostics();
@@ -3605,7 +3609,7 @@ export function createApp() {
         <a href="https://github.com/mehditofighi73/gereh-android" target="_blank" rel="noopener noreferrer">${t('about.project')}</a>
       </div>
       <span class="modal__about-version">${t('about.version', { version: VERSION })}</span>
-      <div class="about-update">
+      ${UPDATER_ENABLED ? `<div class="about-update">
         <button class="btn btn--primary" id="about-update" type="button">${t('about.update')}</button>
         <div class="about-update__progress-row">
           <div class="update-banner__progress about-update__progress" id="about-update-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden>
@@ -3616,12 +3620,12 @@ export function createApp() {
         <p class="update-banner__sizes" id="about-update-sizes" hidden></p>
         <p id="about-update-status" class="about-update__status" role="status" aria-live="polite"></p>
         <p id="about-update-diagnostics" class="about-update__diagnostics"></p>
-      </div>
+      </div>` : ''}
       <div class="modal__actions"><button class="btn" data-close>${t('settings.close')}</button></div>
     `);
     const updateButton = el('about-update');
     const updateStatus = el('about-update-status');
-    updateButton.addEventListener('click', () => updateApplication(updateButton, updateStatus));
+    updateButton?.addEventListener('click', () => updateApplication(updateButton, updateStatus));
     renderAboutUpdate();
     refreshNativeUpdateDiagnostics();
     if (isNative() && updateState.asset && updateState.downloadId
@@ -3726,6 +3730,7 @@ export function createApp() {
           <button data-val="off" class="${reducedMotionPref ? '' : 'is-active'}">${t('settings.off')}</button>
         </div>
       </div>
+      ${UPDATER_ENABLED ? `
       <div class="settings-row">
         <span>${t('settings.updateCheck')}</span>
         <div class="segmented" data-seg="updateCheck">
@@ -3752,6 +3757,7 @@ export function createApp() {
         <span>${t('settings.updateNotifications')}</span>
         <button class="btn btn--ghost" data-act="update-notifications" style="flex:0;min-width:0;padding:8px 14px">${notificationPermission.granted ? t('settings.updateNotificationsOn') : t('settings.updateNotificationsOff')}</button>
       </div>` : ''}
+      ` : ''}
       <div class="settings-row">
         <span>${t('settings.tutorial')}</span>
         <button class="btn btn--ghost" data-act="replay-tutorial" style="flex:0;min-width:0;padding:8px 14px">${t('settings.tutorialReplay')}</button>

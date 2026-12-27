@@ -11,4 +11,4 @@ coverage/
 *.pkcs12
 *.jks
 *.keystore
-android/
+/android/

@@ -5,6 +5,47 @@ const appId = 'app.gereh.puzzle';
 const javaDir = join('android', 'app', 'src', 'main', 'java', ...appId.split('.'));
 await mkdir(javaDir, { recursive: true });
 
+// F-Droid build variant (GEREH_FDROID=1): F-Droid delivers updates itself, so
+// no updater plugin, install/notification/foreground-service permissions,
+// WorkManager dependency or receivers are added, and the Capacitor template's
+// INTERNET permission is removed (the game is fully offline). The generated
+// project's versionCode/versionName are set from src/version.js so the
+// F-Droid build recipe needs no signing init script. The default GitHub
+// build below is unchanged.
+if (process.env.GEREH_FDROID === '1') {
+  const { VERSION } = await import('../src/version.js');
+  const { getAndroidVersionMetadata } = await import('./android-version.mjs');
+  const { versionName, versionCode } = getAndroidVersionMetadata(VERSION);
+
+  await writeFile(join(javaDir, 'MainActivity.java'), [
+    'package app.gereh.puzzle;',
+    '',
+    'import com.getcapacitor.BridgeActivity;',
+    '',
+    'public class MainActivity extends BridgeActivity {}',
+    '',
+  ].join('\n'));
+
+  const manifestPath = join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
+  let manifest = await readFile(manifestPath, 'utf8');
+  manifest = manifest.replace(
+    /\s*<uses-permission android:name="android\.permission\.INTERNET" \/>/,
+    '',
+  );
+  await writeFile(manifestPath, manifest);
+
+  const gradlePath = join('android', 'app', 'build.gradle');
+  let gradle = await readFile(gradlePath, 'utf8');
+  gradle = gradle
+    .replace(/versionCode \d+/, 'versionCode ' + versionCode)
+    .replace(/versionName "[^"]*"/, 'versionName "' + versionName + '"');
+  await writeFile(gradlePath, gradle);
+
+  console.log('F-Droid variant: no updater, no INTERNET permission, version '
+    + versionName + ' (' + versionCode + ').');
+  process.exit(0);
+}
+
 const mainActivity = `package app.gereh.puzzle;
 
 import android.content.Intent;

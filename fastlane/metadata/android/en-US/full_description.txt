@@ -1,0 +1,19 @@
+Gereh is a Persian geometric puzzle shaped by traditional tilework and knotwork. Connect matching knots and fill every tile to complete each board.
+
+Features:
+- Campaign: 180 solver-verified levels across 12 chapters, from 4x4 to 10x10 boards, with walls, prefilled strands, stars, time and move tracking, undo/redo and Zen mode
+- Mirror Symmetry: 24 puzzles across Full, Complete-the-Half and Combined variants, each with a unique solution
+- Over-and-Under Bridge pack: 12 levels where strands cross on bridge cells, each with exactly one solution
+- Daily Calendar and Archive: a true Jalali calendar in Persian and Gregorian in English, with streaks, personal bests and a playable 60-day archive
+- Live Puzzles: deterministic generated puzzles by difficulty and wall pattern
+- My Knotwork World: a pan-and-zoom canvas with 60 Persian geometric tiles in 5 collections, 6 palettes, saved artworks and high-resolution PNG export
+- Knot Workshop, Shamsa Studio kaleidoscope, free Sandbox board and Heritage Tilework Gallery
+- Knowledge Assist: 300 questions in 10 categories; a correct answer completes part of the knot
+- Progression with XP, levels and ranks, daily and weekly missions, achievements, rewards and five themes
+- Accessibility: colour-blind mode with strand patterns and symbols, reduced-motion setting, synthesized Oud, Santur and Chime voices, and optional haptics
+- Bilingual interface: Persian (right-to-left) and English (left-to-right)
+- Local backup and restore of your progress as validated JSON
+
+Gereh works fully offline. There is no account, no server, no ads and no tracking; your progress stays on your device.
+
+Note on updates: the F-Droid build does not update itself. Updates for this build are delivered through F-Droid.
